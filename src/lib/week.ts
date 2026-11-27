@@ -174,7 +174,10 @@ export function resolveWeek(ex: ExerciseRow, week: number): Resolved {
 export function liftOfWeek(ex: ExerciseRow, week: number): ExerciseRow {
   const r = resolveWeek(ex, week)
   if (!r.substitution || !r.name) return ex
-  return { ...ex, name: r.name, slug: r.slug, pattern: classifyPattern(r.name) }
+  // a different lift (not just another implement) names what it replaces, so the
+  // member reads "en lugar de Z Press" instead of thinking the plan went back a cycle
+  const swappedFrom = r.variant ? undefined : (ex.swappedFrom ?? ex.name)
+  return { ...ex, name: r.name, slug: r.slug, pattern: classifyPattern(r.name), ...(swappedFrom ? { swappedFrom } : {}) }
 }
 
 /** The base lift this week's substitute replaces, or null when nothing was swapped. */
@@ -242,12 +245,35 @@ export function currentWeek(startRaw: string, totalWeeks: number, now = new Date
  * (advancing one per real week since), else derived from the plan's start date.
  */
 export function memberCurrentWeek(routine: Routine): number {
-  const total = Math.max(1, routine.totalWeeks || 1)
-  const a = getStartWeek()
+  return anchoredWeek(getStartWeek(), routine.meta.startDate, routine.totalWeeks, localDate())
+}
+
+/**
+ * Pure core of `memberCurrentWeek` (testable without localStorage).
+ *
+ * An anchor set BEFORE the plan's first day counts from that first day, not from the
+ * day it was set. Real case, Matias (Nov 2026): the "Noviembre 2026" sheet was loaded
+ * a few days before its Fecha de Inicio (7/11); the new-cycle gate stored "semana 1"
+ * that day, so the app turned every week over a week early and, on the last day of
+ * Semana 3, opened Día 5 on Semana 4 — the variation week (Press Hombros instead of
+ * Z Press, every accessory swapped). Only a start date up to 14 days AFTER the anchor
+ * counts: a typo'd or far-future date must not freeze the member on week 1.
+ */
+export function anchoredWeek(
+  a: { week: number; date: string } | null,
+  startRaw: string,
+  totalWeeks: number,
+  today: string,
+): number {
+  const total = Math.max(1, totalWeeks || 1)
   if (a && Number.isFinite(a.week)) {
-    const days = Math.floor((Date.parse(localDate() + 'T00:00:00') - Date.parse(a.date + 'T00:00:00')) / 86_400_000)
+    let from = Date.parse(a.date + 'T00:00:00')
+    const start = parseStartDate(startRaw)?.getTime()
+    if (start != null && Number.isFinite(from) && start > from && start - from <= 14 * 86_400_000) from = start
+    const days = Math.floor((Date.parse(today + 'T00:00:00') - from) / 86_400_000)
     // a corrupted/legacy anchor date must not poison the week with NaN
     if (Number.isFinite(days)) return Math.min(total, Math.max(1, a.week + Math.floor(Math.max(0, days) / 7)))
   }
-  return currentWeek(routine.meta.startDate, total)
+  const [y, m, d] = today.split('-').map(Number)
+  return currentWeek(startRaw, total, new Date(y, (m || 1) - 1, d || 1, 12))
 }

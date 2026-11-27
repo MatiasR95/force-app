@@ -75,6 +75,8 @@ export interface ExerciseRow {
   notes: string              // OBSERVACIONES minus the parsed load (free coaching note)
   weeks: Record<number, WeekCell> // per-week overrides (week 2+); week 1 = base fields
   raw: { exercise: string; reps: string; series: string; obs: string }
+  baseCol?: number           // sheet column of the REPS cell (default 2 = C); 3 in the block-code layout
+  swappedFrom?: string       // set by liftOfWeek: the base lift a variation week replaced ("Z Press")
 }
 
 export interface Block {

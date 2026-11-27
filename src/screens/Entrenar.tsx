@@ -988,7 +988,7 @@ function SingleView({ ex, dayId, dayLabel, section, week, done, target, flash, s
   return (
     <>
       <div className="kicker">
-        {SECTION_LABEL[section]}{r.substitution ? ' · variante de esta semana' : ''}
+        {SECTION_LABEL[section]}{r.substitution ? (ex.swappedFrom ? ` · en lugar de ${ex.swappedFrom}` : ' · variante de esta semana') : ''}
       </div>
       <h1 className="heading text-3xl text-white mt-1 mb-1">{liftName(ex) || '—'}</h1>
       <div className="text-gold text-lg font-black">{setsReps(ex, week)} · {loadText(ex, week)}</div>

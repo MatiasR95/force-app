@@ -67,6 +67,7 @@ function PlainBlock({ block, week, onPick }: {
             <AnimatedExercise name={ex.name} pattern={ex.pattern} size="thumb" />
             <div className="flex-1 min-w-0">
               <div className="font-bold text-white truncate">{liftName(ex) || '—'}</div>
+              <SwapNote ex={ex} />
               <div className="text-xs text-white/55 mt-0.5">
                 {setsReps(ex, week)}{showLoad(ex) ? ` · ${loadText(ex, week)}` : ''}
               </div>
@@ -107,6 +108,7 @@ function CircuitCard({ block, week, onPick }: {
               <AnimatedExercise name={ex.name} pattern={ex.pattern} size="thumb" />
               <div className="flex-1 min-w-0">
                 <div className="font-bold text-white text-sm truncate">{liftName(ex) || '—'}</div>
+                <SwapNote ex={ex} />
                 <div className="text-xs text-white/55">
                   {repsOnly(ex, week)}{showLoad(ex) ? ` · ${loadText(ex, week)}` : ''}
                 </div>
@@ -136,4 +138,14 @@ const showLoad = (ex: ExerciseRow) => ex.load.value != null || !!ex.load.band
 function repsOnly(ex: ExerciseRow, week: number): string {
   const r = repsText(ex, week)
   return ex.timeSec != null ? r : `${r} reps`
+}
+
+/** "Esta semana · en lugar de Z Press" — a variation week's swap, said out loud. */
+export function SwapNote({ ex }: { ex: ExerciseRow }) {
+  if (!ex.swappedFrom) return null
+  return (
+    <div className="text-[0.7rem] font-semibold text-gold truncate">
+      Esta semana · en lugar de {ex.swappedFrom}
+    </div>
+  )
 }

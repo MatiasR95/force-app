@@ -18,9 +18,13 @@ import type { ExerciseRow } from './types'
 export interface CellWrite { row: number; col: number; value: string; prev: string }
 export interface ActualEdit { kg?: number; reps?: number; series?: number }
 
+// default layout; a sheet with a block-code column shifts all three one to the right
+// (ExerciseRow.baseCol, set by the parser)
 const REPS_COL = 2
-const SERIES_COL = 3
-const OBS_COL = 4
+const cols = (ex: ExerciseRow) => {
+  const r = ex.baseCol ?? REPS_COL
+  return { reps: r, series: r + 1, obs: r + 2 }
+}
 
 // Values we already wrote back this session, keyed "row:col". A SECOND edit to
 // the same cell must fingerprint against what we last wrote (now live in the
@@ -69,7 +73,7 @@ export function buildCellWrites(ex: ExerciseRow, week: number, edit: ActualEdit)
     // base row is a non-linear per-series plan ("3X2+2X2") — overwriting reps/series
     // would destroy the scheme; only kg is safe to rewrite.
     const writes: CellWrite[] = []
-    if (edit.kg != null) writes.push(cellWrite(ex.row, OBS_COL, replaceKg(ex.raw.obs, edit.kg), ex.raw.obs))
+    if (edit.kg != null) writes.push(cellWrite(ex.row, cols(ex).obs, replaceKg(ex.raw.obs, edit.kg), ex.raw.obs))
     return writes
   }
   const writes: CellWrite[] = []
@@ -85,8 +89,9 @@ export function buildCellWrites(ex: ExerciseRow, week: number, edit: ActualEdit)
   if (hasWeekCol && touched && cell !== w!.raw) writes.push(cellWrite(ex.row, w!.col, cell, w!.raw))
 
   // Fields not owned by the week cell fall back to the base reps/series/OBS cells.
-  if (edit.reps != null && !(w && w.reps != null)) writes.push(cellWrite(ex.row, REPS_COL, String(edit.reps), ex.raw.reps))
-  if (edit.series != null && ex.setOrdinal == null && !(w && w.sets != null)) writes.push(cellWrite(ex.row, SERIES_COL, String(edit.series), ex.raw.series))
-  if (edit.kg != null && !(w && w.load != null)) writes.push(cellWrite(ex.row, OBS_COL, replaceKg(ex.raw.obs, edit.kg), ex.raw.obs))
+  const c = cols(ex)
+  if (edit.reps != null && !(w && w.reps != null)) writes.push(cellWrite(ex.row, c.reps, String(edit.reps), ex.raw.reps))
+  if (edit.series != null && ex.setOrdinal == null && !(w && w.sets != null)) writes.push(cellWrite(ex.row, c.series, String(edit.series), ex.raw.series))
+  if (edit.kg != null && !(w && w.load != null)) writes.push(cellWrite(ex.row, c.obs, replaceKg(ex.raw.obs, edit.kg), ex.raw.obs))
   return writes
 }

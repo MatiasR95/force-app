@@ -253,38 +253,75 @@ function currentRoutineFile_(folder) {
 /**
  * "Agosto 2026" → 2026*12+7 for ordering. -1 when the title isn't a cycle name.
  *
- * The title must BE the cycle ("Agosto 2026", "Rutina Julio 2026", "Agosto 2026 (v2)")
- * — not merely mention a month. Client folders also hold things like "Evaluación
- * inicial Julio 2026" or "Test de fuerza junio 2026"; treating those as the newest
- * plan would serve an assessment sheet as the routine, and (unlike the old
- * modified-date rule) editing the real plan would never win it back.
+ * The title must BE the cycle ("Agosto 2026", "Rutina Julio 2026", "Agosto 2026 (v2)",
+ * "Copia de Junio 2026", "Diciembre X4 2025") — not merely mention a month. Client
+ * folders also hold things like "Evaluación inicial Julio 2026" or "Test de fuerza junio
+ * 2026"; treating those as the newest plan would serve an assessment sheet as the
+ * routine, and (unlike the old modified-date rule) editing the real plan would never
+ * win it back.
+ *
+ * Coaches misspell the month ("Novimebre 2026", "Noviemre 2026", "Novimbre 2026" — all
+ * live in Nov 2026): a near miss (≤2 edits) on a long month name still counts, or the
+ * misspelled NEW plan would score -1 and lose to last month's correctly spelled sheet.
  */
-function titleMonthKey_(name) {
+function titleMonthKey_(name, now) {
   var s = String(name || '').toLowerCase()
-    .normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .replace(/\.(xlsx?|gsheet)$/, '')
     .replace(/[([].*$/, '')          // drop a trailing "(copia)" / "[v2]"
+    .replace(/^\s*copia\s+de\s+/, '') // Drive's "Copia de Junio 2026" is still June
     .replace(/\b(?:rutina|plan|programa|mes)\b/g, ' ')
     .replace(/\bde\b/g, ' ')
+    .replace(/\bx\s*\d\b/g, ' ')      // "Diciembre X4 2025", "Agosto X2 2025" (frequency tags)
+    .replace(/[^a-z0-9\s]+/g, ' ')    // emoji / punctuation ("Octubre 🇪🇸 2024")
     .replace(/[-–_]+/g, ' ')
     .replace(/\s+/g, ' ').trim()
+  var m = s.match(/^([a-z]+)\s*(20\d{2})?$/)
+  if (!m) return -1
+  var i = monthIndex_(m[1])
+  if (i < 0) return -1
+  if (m[2]) return parseInt(m[2], 10) * 12 + i
+  // No year written: the cycle is this month, the next one (a coach writes December's
+  // plan in late November) or one already past — never ~10 months AHEAD. Picking the
+  // year "nearest to today" made a leftover "Febrero" (Feb 2026) read as Feb 2027 in
+  // November and beat the client's real "Abril 2026" plan (real case, Agustín Aguirre).
+  now = now || new Date()
+  var key = now.getFullYear() * 12 + now.getMonth()
+  var cand = now.getFullYear() * 12 + i
+  if (cand > key + 1) cand -= 12
+  return cand
+}
+
+/** Month index (0–11) of a Spanish month word, tolerating small typos; -1 if none. */
+function monthIndex_(w) {
   var MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto',
-    'septiembre|setiembre', 'octubre', 'noviembre', 'diciembre']
-  for (var i = 0; i < MONTHS.length; i++) {
-    var m = s.match(new RegExp('^(?:' + MONTHS[i] + ')\\s*(20\\d{2})?$'))
-    if (!m) continue
-    if (m[1]) return parseInt(m[1], 10) * 12 + i
-    // No year written: pick the year that puts this month nearest to today, so a
-    // leftover "DICIEMBRE" doesn't outrank "Enero 2027" every January.
-    var now = new Date(), key = now.getFullYear() * 12 + now.getMonth()
-    var best = null
-    for (var dy = -1; dy <= 1; dy++) {
-      var cand = (now.getFullYear() + dy) * 12 + i
-      if (best === null || Math.abs(cand - key) < Math.abs(best - key)) best = cand
-    }
-    return best
+    'septiembre', 'octubre', 'noviembre', 'diciembre']
+  if (w === 'setiembre') return 8
+  for (var i = 0; i < MONTHS.length; i++) if (w === MONTHS[i]) return i
+  // fuzzy only for long names: "mayo"/"junio"/"julio" are too close to each other
+  if (w.length < 6) return -1
+  var best = -1, bestD = 3
+  for (var j = 0; j < MONTHS.length; j++) {
+    if (MONTHS[j].length < 6) continue
+    var d = editDistance_(w, MONTHS[j])
+    if (d < bestD) { bestD = d; best = j }
   }
-  return -1
+  return bestD <= 2 ? best : -1
+}
+
+/** Optimal-string-alignment distance (insert/delete/substitute/adjacent swap). */
+function editDistance_(a, b) {
+  var d = []
+  for (var i = 0; i <= a.length; i++) { d[i] = [i] }
+  for (var j = 1; j <= b.length; j++) d[0][j] = j
+  for (i = 1; i <= a.length; i++) {
+    for (j = 1; j <= b.length; j++) {
+      var cost = a[i - 1] === b[j - 1] ? 0 : 1
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost)
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1)
+    }
+  }
+  return d[a.length][b.length]
 }
 
 /** App-managed sheets that must never be mistaken for a routine. */
@@ -331,13 +368,18 @@ function dedupeLogged_(items) {
     if (hit) continue
     fresh.push(it)
   }
-  var keys = Object.keys(seen)
-  if (keys.length) {
-    var map = {}
-    for (var k = 0; k < keys.length; k++) map[keys[k]] = '1'
-    try { cache.putAll(map, 21600) } catch (e) { /* best-effort */ } // 6 h
-  }
   return fresh
+}
+
+// Marked only AFTER the rows are in the sheet: marking them first meant an append
+// that failed (Drive timeout) turned every retry of the batch into a silent skip.
+function markLogged_(items) {
+  var map = {}, n = 0
+  for (var i = 0; i < (items || []).length; i++) {
+    if (items[i] && items[i].id) { map['log:' + items[i].id] = '1'; n++ }
+  }
+  if (!n) return
+  try { CacheService.getScriptCache().putAll(map, 21600) } catch (e) { /* best-effort */ } // 6 h
 }
 
 function logInput_(token, items) {
@@ -360,6 +402,7 @@ function logInput_(token, items) {
     ]
   })
   if (rows.length) sheet.getRange(sheet.getLastRow() + 1, 1, rows.length, rows[0].length).setValues(rows)
+  markLogged_(items)
   // Mirror the free-text comments into the gym-wide coach digest so coaches read
   // them all in one place. Best-effort: a digest hiccup must never fail the member's
   // sync (their input is already safely in the per-client sheet above).

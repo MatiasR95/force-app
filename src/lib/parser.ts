@@ -67,6 +67,9 @@ function tagInfo(a: string): { tag: SectionTag; title: string } | null {
 const titleCase = (s: string): string =>
   s.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()).trim()
 
+// A block code in column B ("1.a", "2.b", "3)c") — the coded-superset layout.
+const BLOCK_CODE = /^\d+\s*[.)]\s*[a-z]\s*$/i
+
 // A numbered day marker in column A: "DÍA 1", "DIA 1", or English "DAY 1".
 const isDayMarker = (a: string): RegExpMatchArray | null => deburr(a).match(/^(?:dia|day)\s*(\d+)/)
 
@@ -141,8 +144,15 @@ export function parseLoad(obs: string): Load {
     if (kg[1] === '↓' && value != null) value = -value
   } else {
     // (a two-part rep count "8+8" isn't a weight either)
-    const bare = scan.replace(SCHEME, ' ').replace(/\d+\s*\+\s*\d+/g, ' ').trim()
+    // …and a percentage is an intensity, not kilos: "80% (32,5kg x lado)" is 32,5 per
+    // side (real case, Macarena Martínez — it showed an 80 kg-per-side squat)
+    const bare = scan.replace(SCHEME, ' ').replace(/\d+\s*\+\s*\d+/g, ' ')
+      .replace(/\d+(?:[.,]\d+)?\s*%/g, ' ').trim()
     if (/^-?\d/.test(bare)) value = toNum(bare)
+    else if (/\d\s*%/.test(scan)) {
+      const inner = raw.match(/(\d+(?:[.,]\d+)?)\s*kg/i)
+      if (inner) value = toNum(inner[1])
+    }
   }
   const load: Load = { value, perSide, unit: 'kg', raw }
   if (delta) load.delta = true
@@ -432,7 +442,28 @@ export function parseWeekCell(raw: string, week: number, col = -1, base = ''): W
   const body = (swap ? s.replace(swap, ' ') : stripLeadingName(s, base))
     .replace(/\b(\d+)\s*pasos(?:\s*totales)?\s*(?=[xX]\s*\d)/i, '$1') // "16 pasos X3" = 16 × 3
     .replace(/\s+/g, ' ').trim()
-  const m = body.match(/^(\d+)\s*[xX]\s*(\d+)\s*(.*)$/)
+    // load written BEFORE the scheme ("32,5kg x lado 2X5") → the usual "2X5 32,5kg x lado"
+    .replace(/^(\d+(?:[.,]\d+)?\s*kg(?:\s*(?:x|\/|por)\s*lado)?)\s+(\d+\s*[xX]\s*\d+)\s*$/i, '$2 $1')
+  // the sets number must not be the start of a weight: "10X 25kg" is 10 reps at 25 kg
+  // (real case, Agu Rivera / Mili Franco S8), not 10 × 25 series
+  const m = body.match(/^(\d+)\s*[xX]\s*(\d+)(?![.,]?\d|\s*kg)\s*(.*)$/i)
+  // a missing space glued the series to the weight: "5X427kg x lado" = 5×4 @ 27 kg
+  // (real case, Agustín Spinedi S4 — read as 427 kg it would prefill an absurd weight)
+  const glued = !m && body.match(/^(\d+)\s*[xX]\s*(\d)(\d{2}(?:[.,]\d+)?\s*kg.*)$/i)
+  if (glued) {
+    return withSwap({ week, reps: parseInt(glued[1], 10), sets: parseInt(glued[2], 10), load: parseLoad(glued[3]), raw: s, complex: false, inherit: false, col })
+  }
+  const repsAtLoad = !m && body.match(/^(\d+)\s*[xX]\s+(\d+(?:[.,]\d+)?\s*kg.*)$/i)
+  if (repsAtLoad) {
+    return withSwap({ week, reps: parseInt(repsAtLoad[1], 10), sets: null, load: parseLoad(repsAtLoad[2]), raw: s, complex: false, inherit: false, col })
+  }
+  // three or more parts per set: "6+6+6X3", "5 + 5 + 5 X3" (a drop/mechanical set, or
+  // one set of each side + both) — one target, done N times
+  const multi = body.match(/^(\d+(?:\s*\+\s*\d+){2,})\s*[xX]\s*(\d+)\s*(.*)$/)
+  if (multi) {
+    const rest = multi[3].trim()
+    return withSwap({ week, reps: null, sets: parseInt(multi[2], 10), load: rest ? parseLoad(rest) : null, raw: s, complex: false, inherit: false, col, repsRaw: multi[1].replace(/\s+/g, '') })
+  }
   // what follows the scheme may be a weight, a band, a note or a pause ("10X4 + 5"
   // Finales", "25X3 + banda") — only ANOTHER scheme behind it ("5X1+4X3", "4X2+3-2-2")
   // makes it a per-series plan instead
@@ -583,14 +614,26 @@ export function parseRoutine(rows: string[][], title = 'Rutina'): Routine {
   let weekCols: Array<{ week: number; col: number }> = []
   let lastDayIndex = 0 // for weekday-named days, which carry no number
   const explicitDayIdx = new Set<number>() // numbers claimed by real "DÍA N" markers
+  // Column offset of the reps/series/obs block. 0 = the standard sheet (B name, C reps,
+  // D series, E obs). 1 = a coach who inserted a block-code column ("1.a", "2.b" in B,
+  // name in C, reps in D…) — real case, Macarena Martínez, Oct 2026: every lift was
+  // named "1.a" and the reps column was read as series. Set from the EJERCICIO header.
+  let co = 0
+  // the lift's name: in the code layout it sits in C (B holds the code, or is blank on
+  // a row with no code); the ramp rows above the blocks still name it in B
+  const nameOf = (cells: string[]): string => {
+    const b = norm(cells[1])
+    if (!co) return b
+    return !b || BLOCK_CODE.test(b) ? norm(cells[2]) : b
+  }
 
   const pushExercise = (cells: string[], rowIdx: number) => {
     if (!day) return
-    const b = norm(cells[1])
+    const b = nameOf(cells)
     if (!b) return
-    const c = repsCell(cells[2])
-    const d = repsCell(cells[3])
-    const e = norm(cells[4])
+    const c = repsCell(cells[2 + co])
+    const d = repsCell(cells[3 + co])
+    const e = norm(cells[4 + co])
     const load = parseLoad(e)
     const setOrdinalMatch = d.match(/(\d+)\s*°/)
     const isRamp = !!setOrdinalMatch || (!seenBig && section === 'ramp')
@@ -624,6 +667,7 @@ export function parseRoutine(rows: string[][], title = 'Rutina'): Routine {
       notes: extractNote(e, load),
       weeks,
       raw: { exercise: b, reps: c, series: d, obs: e },
+      ...(co ? { baseCol: 2 + co } : {}),
     }
     const tag = row.section
     let block = labelBlock && labelBlock.tag === tag ? labelBlock : day.blocks.find((bl) => bl.tag === tag)
@@ -642,13 +686,16 @@ export function parseRoutine(rows: string[][], title = 'Rutina'): Routine {
     const c = norm(cells[2])
     const dCol = norm(cells[3])
 
-    // meta header rows: label in col C, value in col D
-    if (!a && c) {
-      const key = deburr(c)
-      if (key.includes('sesiones')) meta.sessionsPerWeek ||= dCol
-      else if (key.includes('inicio')) meta.startDate ||= dCol
-      else if (key.includes('semanas')) meta.weeks ||= dCol
-      else if (key.includes('objetivo')) meta.goal ||= dCol
+    // meta header rows: label in col C, value in col D — or one column further right
+    // when the coach inserted a code column (label in D, value in E)
+    const shifted = !a && !norm(cells[1]) && !c && !!dCol
+    if (!a && (c || shifted)) {
+      const key = deburr(shifted ? dCol : c)
+      const val = shifted ? norm(cells[4]) : dCol
+      if (key.includes('sesiones')) meta.sessionsPerWeek ||= val
+      else if (key.includes('inicio')) meta.startDate ||= val
+      else if (key.includes('semanas')) meta.weeks ||= val
+      else if (key.includes('objetivo')) meta.goal ||= val
     }
 
     // new day — numbered ("DÍA 3"/"DAY 3") or weekday-named ("SÁBADOS"/"LUNES").
@@ -677,8 +724,19 @@ export function parseRoutine(rows: string[][], title = 'Rutina'): Routine {
       seenBig = false
       exIdx = 0
       labelBlock = null
+      co = 0
       weekCols = scanWeekCols(cells)
       continue
+    }
+
+    // "Semana N" headers on a row of their own (Macarena's sheets carry them on a
+    // second header row, next to a stray copied "DÍA 2" in column D)
+    if (day && !a && !norm(cells[1])) {
+      const extra = scanWeekCols(cells)
+      if (extra.length >= 2) {
+        for (const wc of extra) if (!weekCols.some((w) => w.col === wc.col)) weekCols.push(wc)
+        continue
+      }
     }
 
     const info = tagInfo(a)
@@ -704,11 +762,29 @@ export function parseRoutine(rows: string[][], title = 'Rutina'): Routine {
       // keep the current `section`/`seenBig`/`weekCols`; no real day boundary
     }
 
-    if (info && info.tag === 'warmup') {
-      day.warmup = norm(cells[1]) || c
+    // A "WARM-UP" label on a row that prescribes series ("2° T c/ envión | 5 | 1°") is
+    // a warm-up RAMP set, not the free-text warm-up line — keep it as an exercise.
+    let warmLine = false
+    const isHeader = (row: string[] | undefined) => deburr(norm(row?.[1])) === 'ejercicio'
+    const seriesCell = norm(cells[3 + co])
+    if (info && info.tag === 'warmup' && !(day.warmup && /\d/.test(seriesCell))) {
+      day.warmup = nameOf(cells) || c || dCol
       continue
     }
-    if (deburr(norm(cells[1])) === 'ejercicio') {
+    // The warm-up line is the row right above the EJERCICIO header. Some coaches label
+    // it with something else ("POTENCIA" — Lean Noya's plans) or leave column A blank,
+    // and the whole chained warm-up became an exercise named "Buenos Días 10 x 2 + …".
+    const filled = cells.slice(1, 7).map(norm).filter(Boolean)
+    if (!day.warmup && !day.blocks.some((bl) => bl.exercises.length) && isHeader(safeRows[r + 1]) && filled.length === 1) {
+      const line = filled[0]
+      if (/\+/.test(line)) {
+        day.warmup = line
+        warmLine = true // its label ("POTENCIA") still opens the section below
+      }
+    }
+    if (isHeader(cells)) {
+      // a blank column between EJERCICIO and REPETICIONES = the block-code layout
+      co = !norm(cells[2]) && /^repetic/.test(deburr(norm(cells[3]))) ? 1 : 0
       // column-header row may carry the "Semana N" headers — merge them in
       for (const wc of scanWeekCols(cells)) if (!weekCols.some((w) => w.col === wc.col)) weekCols.push(wc)
       continue
@@ -729,7 +805,8 @@ export function parseRoutine(rows: string[][], title = 'Rutina'): Routine {
       }
     }
 
-    if (norm(cells[1])) pushExercise(cells, r)
+    if (warmLine) continue
+    if (nameOf(cells)) pushExercise(cells, r)
     else if (a && !info) warnings.push(`Fila sin estructura clara: "${a}"`)
    } catch {
     // a single malformed row must never abort the whole parse
