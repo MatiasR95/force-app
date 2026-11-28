@@ -1,5 +1,5 @@
 import type { ExerciseRow, Block, Load, Routine, WeekCell } from './types'
-import { getStartWeek, localDate } from './store'
+import { getStartWeek, localDate, getSessions, getCycleBaseline, getStartDay, getStartDayAfter } from './store'
 import { isHangingLoad } from './plates'
 import { slugify, classifyPattern } from './normalize'
 
@@ -245,7 +245,92 @@ export function currentWeek(startRaw: string, totalWeeks: number, now = new Date
  * (advancing one per real week since), else derived from the plan's start date.
  */
 export function memberCurrentWeek(routine: Routine): number {
-  return anchoredWeek(getStartWeek(), routine.meta.startDate, routine.totalWeeks, localDate())
+  const anchor = getStartWeek()
+  const today = localDate()
+  const next = routine.days[suggestedDayIndex(routine)]
+  return rotationWeek({
+    sessions: getSessions().slice(getCycleBaseline()),
+    dayIds: routine.days.map((d) => d.id),
+    nextDayId: next?.id ?? null,
+    calendarWeekAt: (date) => anchoredWeek(anchor, routine.meta.startDate, routine.totalWeeks, date),
+    since: anchor?.date ?? null,
+    today,
+    totalWeeks: routine.totalWeeks,
+  })
+}
+
+/**
+ * The day the member trains next: the plan advancing ONE day at a time, in sequence.
+ *  • already trained today → keep THAT day (it's still "hoy")
+ *  • otherwise → the day AFTER the most recent session (wraps; skip-aware)
+ *  • the day they told us they start on wins until they log a session after saying so
+ *    (first run AND a brand-new routine: the old plan's sessions must not decide it)
+ */
+export function suggestedDayIndex(routine: Pick<Routine, 'days'>): number {
+  const sessions = getSessions()
+  const dayIndexOf = (id: string) => routine.days.findIndex((d) => d.id === id)
+  const byDateDesc = [...sessions]
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
+    .reverse()
+  const doneToday = byDateDesc.find((s) => s.date === localDate() && dayIndexOf(s.dayId) >= 0)
+  const mostRecent = byDateDesc.find((s) => dayIndexOf(s.dayId) >= 0)
+  let idx = 0
+  if (doneToday) idx = dayIndexOf(doneToday.dayId)
+  else if (mostRecent) idx = (dayIndexOf(mostRecent.dayId) + 1) % Math.max(1, routine.days.length)
+  const startDayId = getStartDay()
+  const chosenAfter = getStartDayAfter()
+  const chosenStillFresh = sessions.length === 0 || (chosenAfter >= 0 && sessions.length <= chosenAfter)
+  if (startDayId && chosenStillFresh) {
+    const i = dayIndexOf(startDayId)
+    if (i >= 0) idx = i
+  }
+  return idx
+}
+
+/**
+ * The plan week, following the member's ROTATION instead of the calendar alone.
+ *
+ * The day comes from the session sequence (the day after the last one), but the week
+ * used to come only from the calendar — and the two drift apart whenever the member's
+ * training week doesn't line up with the plan's start weekday. Real case, Matias (Nov
+ * 2026): plan starts Saturday 7/11, so the calendar turns the week every Saturday; he
+ * trains Día 6 on Saturdays, so on 28/11 the app opened his Semana 3 Día 6 as Semana 4
+ * — the variation week. The week now turns over when the rotation does: a day already
+ * trained in the current week starts the next one.
+ *
+ * The calendar still counts: the week never lags it by more than one (a member who
+ * stopped for weeks comes back to where the plan is, not where they left), and a wrap
+ * jumps straight to the calendar week when the member skipped one entirely.
+ */
+export function rotationWeek(o: {
+  sessions: { date: string; dayId: string }[] // this cycle's sessions, any order
+  dayIds: string[]
+  nextDayId: string | null                  // the day the member trains next
+  calendarWeekAt: (date: string) => number  // calendar/anchor week on a given date
+  since: string | null                      // a week anchor's date: earlier sessions don't count
+  today: string
+  totalWeeks: number
+}): number {
+  const total = Math.max(1, o.totalWeeks || 1)
+  const clamp = (w: number) => Math.min(total, Math.max(1, w))
+  const cal = (d: string) => o.calendarWeekAt(d)
+  const list = o.sessions
+    .filter((s) => o.dayIds.includes(s.dayId) && s.date <= o.today && (!o.since || s.date >= o.since))
+    .map((s, i) => ({ s, i }))
+    .sort((a, b) => (a.s.date < b.s.date ? -1 : a.s.date > b.s.date ? 1 : a.i - b.i))
+    .map((x) => x.s)
+  if (!list.length) return clamp(cal(o.today))
+  let week = cal(list[0].date)
+  let seen = new Set<string>([list[0].dayId])
+  for (const s of list.slice(1)) {
+    if (seen.has(s.dayId)) { week = Math.max(week + 1, cal(s.date)); seen = new Set() }
+    else week = Math.max(week, cal(s.date) - 1)
+    seen.add(s.dayId)
+  }
+  // trained today: today's day is "hoy" and belongs to the week it was trained in
+  if (list[list.length - 1].date === o.today) return clamp(week)
+  if (o.nextDayId && seen.has(o.nextDayId)) return clamp(Math.max(week + 1, cal(o.today)))
+  return clamp(Math.max(week, cal(o.today) - 1))
 }
 
 /**

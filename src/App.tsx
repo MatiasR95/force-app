@@ -2,9 +2,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Routine } from './lib/types'
 import { fetchRoutine, fetchRecords, isDemo, syncOutbox } from './lib/api'
 import { runRivalWatch } from './lib/rivalWatch'
-import { getToken, setToken, getClientName, setClientName, getSessions, localDate, getGender, setGender, getStartDay, getStartDayAfter, setStartDay, setStartWeek, getSessionProgress, sessionIdleMin, getIntroSeen, setIntroSeen, extractToken, routineFingerprint, getRoutineId, setRoutineId, resetForNewRoutine, dropStaleWeekAnchor, closeAbandonedSession, clearSessionProgress, relDay } from './lib/store'
+import { getToken, setToken, getClientName, setClientName, getSessions, localDate, getGender, setGender, getStartDay, setStartDay, setStartWeek, getSessionProgress, sessionIdleMin, getIntroSeen, setIntroSeen, extractToken, routineFingerprint, getRoutineId, setRoutineId, resetForNewRoutine, dropStaleWeekAnchor, closeAbandonedSession, clearSessionProgress, relDay } from './lib/store'
 import type { Gender } from './lib/records'
-import { memberCurrentWeek, parseStartDate } from './lib/week'
+import { memberCurrentWeek, suggestedDayIndex, parseStartDate } from './lib/week'
 import { currentEventTheme } from './lib/eventTheme'
 import { Home } from './screens/Home'
 import { Hoy } from './screens/Hoy'
@@ -267,34 +267,11 @@ export default function App() {
   // event accents (celeste is ≈2:1 on paper) without touching ordinary days.
   const eventAccent = eventTheme?.accent
 
-  // Suggested day = the plan advancing ONE day at a time, in sequence:
-  //  • already trained today → keep THAT day highlighted (it's still "hoy")
-  //  • otherwise → the day AFTER your most recent session (wraps around; skip-aware,
-  //    so missing a day never strands you — you just continue from where you were)
-  //  • first run (nothing logged) → the day you chose on launch, else Día 1
-  // The old logic ("first day not trained in the last 7 days") ignored order and, for
-  // a 5–6×/week plan, would jump to whatever single day was still "undone" (e.g. Día 6)
-  // instead of the next day in your rotation.
-  const sessions = getSessions()
-  const dayIndexOf = (id: string) => routine.days.findIndex((d) => d.id === id)
-  const byDateDesc = [...sessions]
-    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
-    .reverse()
-  const doneToday = byDateDesc.find((s) => s.date === localDate() && dayIndexOf(s.dayId) >= 0)
-  const mostRecent = byDateDesc.find((s) => dayIndexOf(s.dayId) >= 0)
-  let suggestedDay = 0
-  if (doneToday) suggestedDay = dayIndexOf(doneToday.dayId)
-  else if (mostRecent) suggestedDay = (dayIndexOf(mostRecent.dayId) + 1) % routine.days.length
-  // The day the member told us they're starting on wins until they log a session
-  // AFTER telling us. That covers first run AND a brand-new routine: their sessions
-  // on the finished plan must not decide where the new plan starts.
-  const startDayId = getStartDay()
-  const chosenAfter = getStartDayAfter()
-  const chosenStillFresh = sessions.length === 0 || (chosenAfter >= 0 && sessions.length <= chosenAfter)
-  if (startDayId && chosenStillFresh) {
-    const idx = dayIndexOf(startDayId)
-    if (idx >= 0) suggestedDay = idx
-  }
+  // Suggested day = the plan advancing ONE day at a time, in sequence (see
+  // suggestedDayIndex). The old logic ("first day not trained in the last 7 days")
+  // ignored order and jumped to whatever single day was still "undone".
+  // `currentWk` above follows the same rotation, so day and week never disagree.
+  const suggestedDay = suggestedDayIndex(routine)
 
   return (
     <div data-event={eventTheme?.id} className="fixed inset-x-0 top-0 max-w-[448px] mx-auto overflow-hidden flex flex-col"
