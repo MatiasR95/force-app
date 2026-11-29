@@ -4,7 +4,7 @@
 // variability. The Big One's name is classified with `pickMove` (same mapping the
 // animator uses) so the tip always matches the movement on screen.
 
-import { pickMove } from '../components/AnimatedExercise'
+import { pickMove, tipFamily } from './exerciseMotion'
 
 export interface CoachTip { title: string; tip: string }
 
@@ -122,20 +122,12 @@ const POOLS: Record<string, { title: string; tips: string[] }> = {
   },
 }
 
-// move-key → pool key
-const POOL_FOR: Record<string, keyof typeof POOLS> = {
-  squat: 'squat', bench: 'bench', deadlift: 'deadlift', overhead: 'overhead', row: 'row',
-  pulldown: 'pulldown', hipthrust: 'hipthrust', lunge: 'lunge', curl: 'curl',
-  plank: 'core', crunch: 'core', rollout: 'core', stirpot: 'core',
-  pushdown: 'general', generic: 'general',
-}
-
 const KEY = 'force.lastTip'
 
 /** A coaching tip matched to today's Big One (by name), avoiding a repeat. */
 export function coachTip(bigOneName?: string | null): CoachTip {
   const move = bigOneName ? pickMove(bigOneName, 'other') : 'generic'
-  const pool = POOLS[POOL_FOR[move] ?? 'general']
+  const pool = POOLS[tipFamily(move)] ?? POOLS.general
   let last = -1
   try { last = parseInt(localStorage.getItem(KEY) || '-1', 10) } catch { /* ignore */ }
   let i = Math.floor((last + 1) % pool.tips.length)
