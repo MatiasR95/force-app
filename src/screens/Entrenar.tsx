@@ -196,6 +196,9 @@ export function Entrenar({ day, week, lastWeek, onClose }: {
     const gender = getGender()
     if (!lift || !gender || marked <= 0) return false
     const r = resolveWeek(ex, week)
+    // a band in the LOAD cell ("Dominadas Pronas · Banda Azul", "50kg x lado Violeta")
+    // is assistance on a pull-up and accommodating resistance on a bar — never a mark
+    if (r.load.band) return false
     const barbell = detectImpl(ex.name) === 'barbell'
     // prefer what the member actually did: explicit edit > note mention > prescription.
     // With per-series logging the record is judged on the HEAVIEST series, not on an

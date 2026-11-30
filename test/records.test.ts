@@ -30,11 +30,44 @@ describe('matchRecordLift', () => {
     expect(matchRecordLift('Militar Press')).toBe('press-militar')
     expect(matchRecordLift('Sentadillas')).toBe('sentadilla')
   })
-  it('maps "Press Hombros" to the military press but excludes KB/DB variants', () => {
-    expect(matchRecordLift('Press Hombros')).toBe('press-militar')
-    expect(matchRecordLift('Press de Hombros')).toBe('press-militar')
+  // Nov 2026: "Press Hombros Parada 7,5kg" (dumbbells) put a 36 kg military press on
+  // the women's board. In this gym "Press Hombros" is the DB press — the same routine
+  // has "Press Militar 5kg x lado" next to "Press Hombros 17,5kg x lado".
+  it('"Press Hombros" is a dumbbell press — only counts when the bar is named', () => {
+    expect(matchRecordLift('Press Hombros')).toBeNull()
+    expect(matchRecordLift('Press de Hombros')).toBeNull()
+    expect(matchRecordLift('Press Hombros Parada')).toBeNull()
+    expect(matchRecordLift('Press Hombro')).toBeNull()
     expect(matchRecordLift('Press Hombros KB Sentado')).toBeNull()
     expect(matchRecordLift('Press Hombros KB')).toBeNull()
+    expect(matchRecordLift('Press Hombros Barra')).toBe('press-militar')
+    expect(matchRecordLift('Press de Hombros Barra')).toBe('press-militar')
+    expect(matchRecordLift('Press hombro Barra Suiza')).toBeNull()
+  })
+  it('stance and single-arm military variants are not the strict press', () => {
+    expect(matchRecordLift('Militar UL')).toBeNull()
+    expect(matchRecordLift('Press militar UL')).toBeNull()
+    expect(matchRecordLift('Press Militar PDV')).toBeNull()
+    expect(matchRecordLift('Press Militar Split')).toBeNull()
+    expect(matchRecordLift('press hombro estocada')).toBeNull()
+    expect(matchRecordLift('Press Z militar')).toBeNull()
+    expect(matchRecordLift('Press militar')).toBe('press-militar')
+  })
+  // Nov 2026 women's-routines sweep
+  it('excludes stiff-leg, single-arm, band-resisted, cyclist and negative variants', () => {
+    expect(matchRecordLift('Peso muerto SL')).toBeNull()
+    expect(matchRecordLift('Peso muerto SL - TB')).toBeNull()
+    expect(matchRecordLift('Press Plano UL UP')).toBeNull()
+    expect(matchRecordLift('Press Plano resistido')).toBeNull()
+    expect(matchRecordLift('Press plano resisitdo')).toBeNull()
+    expect(matchRecordLift('Press Plano resitido')).toBeNull()
+    expect(matchRecordLift('Sentadilla Ciclista')).toBeNull()
+    expect(matchRecordLift('Dominadas bajada 4"')).toBeNull()
+    // the plain lifts are untouched
+    expect(matchRecordLift('Peso Muerto')).toBe('peso-muerto')
+    expect(matchRecordLift('Press Plano+1"')).toBe('press-banca')
+    expect(matchRecordLift('Sentadillas')).toBe('sentadilla')
+    expect(matchRecordLift('Dominadas Supinas')).toBe('dominadas')
   })
   // The gym-wide audit: matchRecordLift run over the 192 exercise names the coaches
   // actually write. Three ways a name earned an exclusion (see the doc comment):
