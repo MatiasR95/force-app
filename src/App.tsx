@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Routine } from './lib/types'
 import { fetchRoutine, fetchRecords, isDemo, syncOutbox } from './lib/api'
 import { runRivalWatch } from './lib/rivalWatch'
+import { shouldAutoRestore, restoreFromServer } from './lib/restore'
 import { getToken, setToken, getClientName, setClientName, getSessions, localDate, getGender, setGender, getStartDay, setStartDay, setStartWeek, getSessionProgress, sessionIdleMin, getIntroSeen, setIntroSeen, extractToken, routineFingerprint, getRoutineId, setRoutineId, resetForNewRoutine, dropStaleWeekAnchor, closeAbandonedSession, clearSessionProgress, relDay } from './lib/store'
 import type { Gender } from './lib/records'
 import { memberCurrentWeek, suggestedDayIndex, parseStartDate } from './lib/week'
@@ -120,6 +121,25 @@ export default function App() {
     setNewCycle(true)
     setAskStartDay(true)
   }, [routine, training])
+
+  // New phone: rachas, Panel, medals and "mis récords" read this device's storage,
+  // which starts empty — rebuild it from the server once (see lib/restore). Bumping
+  // histRev remounts the screens so they re-read what was restored.
+  const [histRev, setHistRev] = useState(0)
+  const restoreTried = useRef(false)
+  useEffect(() => {
+    if (!routine || restoreTried.current || !shouldAutoRestore()) return
+    restoreTried.current = true
+    const start = parseStartDate(routine.meta.startDate)
+    restoreFromServer(start ? localDate(start) : null)
+      .then((n) => {
+        if (!n.checkins && !n.sessions && !n.records) return
+        if (getGender()) setAskGender(false)
+        if (n.sessions && !newCycle) setAskStartDay(false) // the day now follows her last session
+        setHistRev((v) => v + 1)
+      })
+      .catch(() => { restoreTried.current = false }) // offline / old backend: try on the next load
+  }, [routine, newCycle])
 
   // The screen locking mid-session is normal; iOS THROWING AWAY the page while it's
   // locked is what hurts — a relaunch is a cold start with `training` back to null,
@@ -289,7 +309,7 @@ export default function App() {
           --event-accent from this container → blue on 9 de Julio, gold otherwise) */}
       <div className="aurora-mesh" aria-hidden />
       {prefs.simple ? (
-        <SimpleShell routine={routine} week={currentWk} suggestedDay={suggestedDay}
+        <SimpleShell key={histRev} routine={routine} week={currentWk} suggestedDay={suggestedDay}
           onTrain={(dayIdx, w) => setTraining({ dayIdx, week: w })} />
       ) : (
         <>
@@ -320,7 +340,7 @@ export default function App() {
           </div>
         )}
 
-        <ErrorBoundary key={tab}>
+        <ErrorBoundary key={`${tab}-${histRev}`}>
           <div className={navDir === 0 ? 'screen-in' : navDir > 0 ? 'screen-in-right' : 'screen-in-left'}>
             {tab === 'inicio' && <Home routine={routine} week={currentWk} suggestedDay={suggestedDay} onTrain={(dayIdx, w) => setTraining({ dayIdx, week: w })} onGoRecords={() => go('records')} onRefresh={refreshNow} />}
             {tab === 'hoy' && <Hoy routine={routine} currentWk={currentWk} suggestedDay={suggestedDay}

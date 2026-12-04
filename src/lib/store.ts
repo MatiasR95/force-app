@@ -304,6 +304,48 @@ export function dropStaleWeekAnchor(planStartMs: number | null): boolean {
   return true
 }
 
+/**
+ * Merge history rebuilt from the server into this device — a new phone starts
+ * empty while every check-in, session and record already lives in the sheets.
+ * Writes straight to storage and NEVER enqueues: these rows came from the server,
+ * posting them back would duplicate the coach's Seguimiento log and the board.
+ * Merge, not replace: anything the device already has wins (it is newer or richer
+ * — a restored session has no week/duration/tonnage).
+ *
+ * `planStart` (YYYY-MM-DD): sessions from before the current plan are earlier
+ * cycles, so the cycle baseline is set past them — the Plan matrix and the
+ * rotation week must not read last month's Día 3 as this cycle's.
+ */
+export function importHistory(h: {
+  checkins: string[]
+  sessions: SessionLog[]
+  records: RecordEntry[]
+  gender: Gender | null
+  maxStreak: number
+  planStart?: string | null
+}): { checkins: number; sessions: number; records: number } {
+  const ci = new Set(getCheckins())
+  const ciBefore = ci.size
+  for (const d of h.checkins) ci.add(d)
+  write(KEYS.checkins, [...ci].sort())
+
+  const local = getSessions()
+  const have = new Set(local.map((s) => `${s.date}|${s.dayId}`))
+  const added = h.sessions.filter((s) => !have.has(`${s.date}|${s.dayId}`))
+  const sessions = [...local, ...added].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
+  write(KEYS.sessions, sessions)
+  if (h.planStart) write(KEYS.cycleBaseline, sessions.filter((s) => s.date < h.planStart!).length)
+
+  const mine = getMyRecords()
+  const ids = new Set(mine.map((e) => e.id))
+  const recs = h.records.filter((e) => !ids.has(e.id))
+  write(KEYS.myRecords, [...mine, ...recs])
+
+  if (h.gender && !getGender()) setGender(h.gender)
+  if (h.maxStreak > getMaxStreak()) write(KEYS.maxStreak, h.maxStreak)
+  return { checkins: ci.size - ciBefore, sessions: added.length, records: recs.length }
+}
+
 export const getMyRecords = (): RecordEntry[] => read<RecordEntry[]>(KEYS.myRecords, [])
 export function addMyRecord(entry: RecordEntry): RecordEntry[] {
   const all = [...getMyRecords(), entry]

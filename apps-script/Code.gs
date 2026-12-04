@@ -12,6 +12,7 @@
  * Endpoints (GET ?action=...):
  *   getRoutine&token=...   → { title, values }     (current sheet as 2D array)
  *   getHistory&token=...   → [ { id, title } ]      (past cycles in Historial/)
+ *   getMyLog&token=...     → { genero, rows }       (own check-ins/sessions, new-phone restore)
  * POST (JSON body):
  *   { action:'logInput', token, items:[...] }       → appends to Seguimiento
  *
@@ -55,6 +56,7 @@ function doGet(e) {
     if (action === 'getBirthdays') return json(getBirthdays_(e.parameter.token))
     if (action === 'getNews') return json(getNews_(e.parameter.token))
     if (action === 'getPago') return json(getPago_(e.parameter.token))
+    if (action === 'getMyLog') return json(getMyLog_(e.parameter.token))
     if (action === 'ping') return json({ ok: true })
     return json({ error: 'unknown action: ' + action }, 400)
   } catch (err) {
@@ -829,6 +831,35 @@ function fmtDateCell_(v) {
   }
   var s = String(v).trim()
   return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : ''
+}
+
+// ---- getMyLog: the member's own training history, for a new phone ----------
+/**
+ * Everything the app shows about a member's past (rachas, heatmap, Panel, medals)
+ * is built from the phone's localStorage. A new phone starts empty even though
+ * every check-in and session already reached the per-client Seguimiento log, so
+ * the app calls this once on a device with no history and rebuilds from it.
+ * Only `checkin` and `session` rows are returned (sets/cells/notes are coach-side
+ * detail the app doesn't replay), trimmed to the columns the client parses:
+ * [timestamp, tipo, dia, rpe, nota]. Read-only: never creates the sheet.
+ */
+function getMyLog_(token) {
+  var c = clientFor_(token)
+  var out = { genero: c.genero || '', rows: [] }
+  var files = DriveApp.getFolderById(c.folderId).getFilesByName('Seguimiento — ' + (c.nombre || 'Cliente'))
+  if (!files.hasNext()) return out
+  var values = SpreadsheetApp.openById(files.next().getId()).getSheets()[0].getDataRange().getValues()
+  for (var i = 1; i < values.length; i++) {
+    var r = values[i]
+    var kind = String(r[1] || '')
+    if (kind !== 'checkin' && kind !== 'session') continue
+    var ts = r[0] instanceof Date ? r[0].toISOString() : String(r[0] || '')
+    var nota = r[7] instanceof Date
+      ? Utilities.formatDate(r[7], 'America/Argentina/Buenos_Aires', 'yyyy-MM-dd')
+      : String(r[7] || '')
+    out.rows.push([ts, kind, String(r[2] || ''), r[6] === '' ? '' : Number(r[6]), nota])
+  }
+  return out
 }
 
 /** A per-client "Seguimiento" spreadsheet (created once, kept beside the routine). */

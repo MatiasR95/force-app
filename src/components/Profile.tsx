@@ -9,9 +9,12 @@ import {
 } from '../lib/store'
 import type { Gender } from '../lib/records'
 import { weightClass } from '../lib/records'
-import { memberCurrentWeek } from '../lib/week'
+import { memberCurrentWeek, parseStartDate } from '../lib/week'
+import { restoreFromServer } from '../lib/restore'
+import { isDemo } from '../lib/api'
+import { localDate } from '../lib/store'
 import type { Routine } from '../lib/types'
-import { User, Cake, Scale, Check, CalendarRange, Minus, Plus, BookOpen, Palette, ChevronRight, Trash2, Wallet } from 'lucide-react'
+import { User, Cake, Scale, Check, CalendarRange, Minus, Plus, BookOpen, Palette, ChevronRight, Trash2, Wallet, RotateCcw } from 'lucide-react'
 import { PagoPerfil } from './PagoCard'
 import type { PagoConfig, PagoInfo } from '../lib/pagos'
 
@@ -134,10 +137,48 @@ export function Profile({ open, onClose, routine, pago, pagoConfig }: {
           {saved ? <><Check size={18} /> Guardado</> : 'Guardar'}
         </button>
 
+        <RestoreHistory planStart={routine ? parseStartDate(routine.meta.startDate) : null} />
         <ResetRecords />
       </div>
       <AppearanceSheet open={appearance} onClose={() => setAppearance(false)} />
     </BottomSheet>
+  )
+}
+
+// Changed phones (or cleared the browser)? Rachas, medals and "mis récords" live on
+// the device, but every session and mark is also on the server — this pulls them
+// back. Safe to tap any time: it merges, never overwrites what's on the phone.
+function RestoreHistory({ planStart }: { planStart: Date | null }) {
+  const [state, setState] = useState<'idle' | 'busy' | 'done' | 'error'>('idle')
+  const [msg, setMsg] = useState('')
+  if (isDemo()) return null
+
+  const run = () => {
+    setState('busy')
+    restoreFromServer(planStart ? localDate(planStart) : null)
+      .then((n) => {
+        const got = n.sessions + n.records
+        setMsg(got === 0
+          ? 'Ya tenías todo en este teléfono.'
+          : `Recuperamos ${n.sessions} entrenamiento${n.sessions === 1 ? '' : 's'} y ${n.records} marca${n.records === 1 ? '' : 's'}.`)
+        setState('done')
+        // every screen reads history at mount: reopen the app on what was restored
+        if (got > 0) window.setTimeout(() => window.location.reload(), 1600)
+      })
+      .catch(() => { setMsg('No pudimos conectarnos. Probá de nuevo en un rato.'); setState('error') })
+  }
+
+  return (
+    <div className="mt-6">
+      <button onClick={run} disabled={state === 'busy' || state === 'done'}
+        className="w-full flex items-center justify-center gap-2 min-h-[44px] rounded-full bg-white/5 border border-white/10 text-white/80 text-sm font-bold active:scale-95 disabled:opacity-60">
+        <RotateCcw size={15} className={state === 'busy' ? 'animate-spin' : ''} />
+        {state === 'busy' ? 'Buscando tu historial…' : 'Recuperar mi historial'}
+      </button>
+      <p className={`text-[0.62rem] mt-1.5 text-center ${state === 'done' ? 'text-gold/90 font-bold' : 'text-white/55'}`}>
+        {msg || '¿Cambiaste de teléfono? Traemos tus entrenamientos, rachas y récords.'}
+      </p>
+    </div>
   )
 }
 

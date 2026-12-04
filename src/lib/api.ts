@@ -144,6 +144,27 @@ export async function fetchRecords(token: string | null): Promise<RecordEntry[]>
   return list
 }
 
+/** One Seguimiento row as `getMyLog` serves it: [timestamp, tipo, dia, rpe, nota]. */
+export type MyLogRow = [string, string, string, number | '', string]
+
+/** The member's own check-ins + sessions from their Seguimiento log (new-phone
+ *  restore). A rejected read throws — a restore must never "succeed" empty. */
+export async function fetchMyLog(token: string): Promise<{ genero: '' | 'M' | 'F'; rows: MyLogRow[] }> {
+  const res = await call<{ genero?: string; rows?: MyLogRow[]; error?: string }>('getMyLog', { token })
+  if (!res || res.error || !Array.isArray(res.rows)) throw new Error(`getMyLog → ${res?.error ?? 'respuesta inesperada'}`)
+  const g = res.genero === 'M' || res.genero === 'F' ? res.genero : ''
+  return { genero: g, rows: res.rows }
+}
+
+/** Streak board, read-only (no upsert): a restore must not post this device's
+ *  empty streak before the history is back. */
+export async function fetchStreaks(token: string): Promise<StreakEntry[]> {
+  const list = await call<StreakEntry[] | { error?: string }>('getStreaks', { token })
+  if (!Array.isArray(list)) throw new Error(`getStreaks → ${list?.error ?? 'respuesta inesperada'}`)
+  cacheSet('force.cache.streaks', list)
+  return list
+}
+
 /** Apps Script answers 200 with `{ error: '…' }` on a rejected write, so an
  *  un-inspected response looks like success. Every record write goes through here:
  *  a rejected PR must fail loudly enough to stay queued in the outbox, never be
