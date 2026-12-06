@@ -4,9 +4,9 @@ import { RECORD_LIFTS, rankUnique, bestOf, sameClient, epley1RM, liftLabel, WEIG
 import { fetchRecords, syncStreak, cachedRecords, cachedStreaks } from '../lib/api'
 import { getToken, getGender, getClientName, getCheckins, getMaxStreak, getMyRecords, getOutbox } from '../lib/store'
 import { currentStreakWeeks } from '../lib/metrics'
-import { Pill } from '../components/ui'
+import { Pill, BottomSheet } from '../components/ui'
 import { StreakFlame } from '../components/StreakFlame'
-import { Trophy, Crown, Sparkles, Flame } from 'lucide-react'
+import { Trophy, Crown, Sparkles, Flame, Dumbbell, SlidersHorizontal, ChevronDown, Check } from 'lucide-react'
 
 // Chip labels for the lift picker. `label.split(' ')[0]` made three lifts read
 // "Peso" and three read "Press" — indistinguishable.
@@ -16,21 +16,33 @@ const SHORT: Record<string, string> = {
   'dominadas': 'Dominadas', 'press-militar': 'Militar',
 }
 
-export function Records() {
+export function Records({ embedded = false }: { embedded?: boolean }) {
   const [view, setView] = useState<'records' | 'rachas'>('records')
   const client = getClientName() ?? 'Vos'
 
   return (
-    <div className="px-4 pt-[calc(var(--safe-top)+1rem)] pb-24">
-      <div className="kicker flex items-center gap-1.5"><Trophy size={13} className="text-gold" /> Salón de la fama</div>
-      <h1 className="heading text-2xl text-white mb-3 glow-text">Récords FORCE</h1>
+    <div className={embedded ? '' : 'px-4 pt-[calc(var(--safe-top)+1rem)] pb-24'}>
+      {!embedded && <>
+        <div className="kicker flex items-center gap-1.5"><Trophy size={13} className="text-gold" /> Salón de la fama</div>
+        <h1 className="heading text-2xl text-white mb-3 glow-text">Récords FORCE</h1>
+      </>}
 
-      <div className="flex gap-2 mb-5">
-        <Pill active={view === 'records'} onClick={() => setView('records')}>🏋️ Récords</Pill>
-        <Pill active={view === 'rachas'} onClick={() => setView('rachas')}>🔥 Rachas</Pill>
+      {/* quiet underline tabs: Panel already owns the big segmented control */}
+      <div className="relative flex gap-6 mb-5 border-b border-white/[0.08]" role="tablist">
+        {([['records', 'Récords', <Dumbbell key="d" size={14} />], ['rachas', 'Rachas', <Flame key="f" size={14} />]] as const).map(([v, label, icon]) => (
+          <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)}
+            className={`relative inline-flex items-center gap-1.5 min-h-[44px] text-xs font-black uppercase tracking-wide transition-colors
+              ${view === v ? 'text-white' : 'text-white/45'}`}>
+            <span className={view === v ? 'text-gold' : ''}>{icon}</span>{label}
+            <span aria-hidden className={`absolute -bottom-px left-0 right-0 h-[2px] rounded-full bg-gold transition-transform duration-300 origin-left
+              ${view === v ? 'scale-x-100' : 'scale-x-0'}`} />
+          </button>
+        ))}
       </div>
 
-      {view === 'records' ? <RecordsView client={client} /> : <RachasView client={client} />}
+      <div key={view} className="swap-in">
+        {view === 'records' ? <RecordsView client={client} /> : <RachasView client={client} />}
+      </div>
     </div>
   )
 }
@@ -49,6 +61,7 @@ function RecordsView({ client }: { client: string }) {
   const [lift, setLift] = useState(lifts[0].key)
   const [gender, setG] = useState<Gender>(getGender() ?? 'M')
   const [wc, setWc] = useState<string>('all') // 'all' | weight-class key
+  const [filtros, setFiltros] = useState(false)
   // marks that haven't reached the gym board yet (offline, or a write the server
   // refused). Silence here was how a PR could be celebrated and then vanish.
   const [pending, setPending] = useState(0)
@@ -84,8 +97,8 @@ function RecordsView({ client }: { client: string }) {
 
   return (
     <>
-      <p className="text-white/45 text-xs mb-4 flex items-center gap-1.5">
-        <Sparkles size={12} className="text-gold/70" /> Se cargan solos cuando terminás una serie de estos ejercicios.
+      <p className="text-white/45 text-xs mb-4">
+        <Sparkles size={12} className="inline -mt-0.5 mr-1.5 text-gold/70" />Se cargan solos cuando terminás una serie de estos ejercicios.
       </p>
 
       {pending > 0 && (
@@ -94,24 +107,43 @@ function RecordsView({ client }: { client: string }) {
         </p>
       )}
 
-      <div className="flex gap-2 mb-3">
-        <Pill active={gender === 'F'} onClick={() => { setG('F'); setWc('all') }}>Mujeres</Pill>
-        <Pill active={gender === 'M'} onClick={() => { setG('M'); setWc('all') }}>Hombres</Pill>
-      </div>
-
-      <div className="flex gap-2 overflow-x-auto no-scrollbar mb-3 -mx-1 px-1">
+      {/* one row of lifts; who you compare against (gender + category) is a single
+          line that opens a sheet — three stacked pill rows read as a control panel */}
+      <div className="flex gap-2 overflow-x-auto no-scrollbar mb-2 -mx-1 px-1">
         {lifts.map((l) => (
-          <Pill key={l.key} active={l.key === lift} onClick={() => setLift(l.key)}>{l.emoji} {SHORT[l.key] ?? l.label}</Pill>
+          <Pill key={l.key} active={l.key === lift} onClick={() => setLift(l.key)}>{SHORT[l.key] ?? l.label}</Pill>
         ))}
       </div>
-
-      {/* bodyweight category */}
-      <div className="flex gap-2 overflow-x-auto no-scrollbar mb-5 -mx-1 px-1">
-        <Pill active={wc === 'all'} onClick={() => setWc('all')}>Todas las categorías</Pill>
-        {WEIGHT_CLASSES[gender].map((w) => (
-          <Pill key={w.key} active={wc === w.key} onClick={() => setWc(w.key)}>{w.label}</Pill>
-        ))}
-      </div>
+      <button onClick={() => setFiltros(true)}
+        className="press mb-5 inline-flex items-center gap-2 min-h-[40px] rounded-full border border-white/10 bg-white/[0.04] pl-3 pr-3.5 text-xs font-bold text-white/75">
+        <SlidersHorizontal size={14} className="text-gold" />
+        {gender === 'F' ? 'Mujeres' : 'Hombres'} · {wc === 'all' ? 'Todas las categorías' : WEIGHT_CLASSES[gender].find((w) => w.key === wc)?.label}
+        <ChevronDown size={14} className="text-white/40" />
+      </button>
+      <BottomSheet open={filtros} onClose={() => setFiltros(false)} label="Filtrar tablero">
+        <div className="px-5 pb-8 pt-1">
+          <div className="kicker mb-3">Comparate con</div>
+          <div className="seg mb-5" role="tablist">
+            <span aria-hidden className="seg-thumb" style={{ width: 'calc((100% - 8px) / 2)', translate: `${gender === 'F' ? 0 : 100}% 0` }} />
+            {(['F', 'M'] as const).map((g) => (
+              <button key={g} role="tab" aria-selected={gender === g} onClick={() => { setG(g); setWc('all') }}
+                className={`text-xs font-black uppercase tracking-wide ${gender === g ? 'text-gold' : 'text-white/55'}`}>
+                {g === 'F' ? 'Mujeres' : 'Hombres'}
+              </button>
+            ))}
+          </div>
+          <div className="kicker mb-2">Categoría de peso</div>
+          <div className="card divide-y divide-white/[0.06] overflow-hidden">
+            {[{ key: 'all', label: 'Todas las categorías' }, ...WEIGHT_CLASSES[gender]].map((w) => (
+              <button key={w.key} onClick={() => { setWc(w.key); setFiltros(false) }}
+                className="w-full flex items-center justify-between px-4 min-h-[50px] text-left text-sm font-bold active:bg-white/[0.04]">
+                <span className={wc === w.key ? 'text-white' : 'text-white/70'}>{w.label}</span>
+                {wc === w.key && <Check size={17} className="text-gold" />}
+              </button>
+            ))}
+          </div>
+        </div>
+      </BottomSheet>
 
       <h2 className="heading text-lg text-white mb-2">{liftLabel(lift)}
         {wc !== 'all' && <span className="text-gold/80 text-sm font-bold"> · {WEIGHT_CLASSES[gender].find((w) => w.key === wc)?.label}</span>}
@@ -143,7 +175,7 @@ function RecordsView({ client }: { client: string }) {
           <div className="flex items-end justify-between">
             <div className="text-gold text-3xl font-black tabular-nums">{mine.kg}<span className="text-lg"> kg</span> <span className="text-white/50 text-base font-bold">× {mine.reps}</span></div>
             <div className="text-right text-xs text-white/60">
-              {gap === 0 ? <span className="text-gold font-black">🏆 ¡Tenés el récord!</span>
+              {gap === 0 ? <span className="text-gold font-black inline-flex items-center gap-1"><Crown size={14} /> ¡Tenés el récord!</span>
                 : gap != null ? <>Te faltan <b className="text-gold">{gap} kg</b> para el #1</> : null}
             </div>
           </div>
@@ -157,7 +189,7 @@ function RecordsView({ client }: { client: string }) {
 
       <div className="space-y-2">
         {board.length === 0 && (
-          <p className="text-white/45 text-sm text-center py-8">Todavía no hay récords de {liftLabel(lift)}.<br />¡Hacé una serie y entrá al ranking! 🚀</p>
+          <p className="text-white/45 text-sm text-center py-8">Todavía no hay récords de {liftLabel(lift)}.<br />¡Hacé una serie y entrá al ranking!</p>
         )}
         {(board.length >= 3 ? board.slice(3, 20) : board.slice(0, 20)).map((e, i) => {
           const isMe = sameClient(e.client, client)
@@ -309,14 +341,14 @@ function RachasView({ client }: { client: string }) {
       {historic && historic.max > 0 && (
         <div className="rounded-card border border-gold/30 bg-gold/[0.08] p-3 mb-5 flex items-center gap-2.5">
           <Trophy size={16} className="text-gold shrink-0" />
-          <p className="text-white/85 text-sm">Récord histórico del gimnasio: <b className="text-gold">{historic.max} semanas</b>{historic.client ? ` — ${historic.client}` : ''} 🔥</p>
+          <p className="text-white/85 text-sm">Récord histórico de FORCE: <b className="text-gold">{historic.max} semanas</b>{historic.client ? ` — ${historic.client}` : ''}</p>
         </div>
       )}
 
       <h2 className="heading text-lg text-white mb-2">Top 10 rachas activas</h2>
       <div className="space-y-2">
         {board.length === 0 && (
-          <p className="text-white/45 text-sm text-center py-8">Todavía no hay rachas.<br />¡Vení cada semana y encabezá la tabla! 🔥</p>
+          <p className="text-white/45 text-sm text-center py-8">Todavía no hay rachas.<br />¡Vení cada semana y encabezá la tabla!</p>
         )}
         {board.map((s, i) => {
           const isMe = s.client === client

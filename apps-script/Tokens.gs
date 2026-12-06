@@ -163,7 +163,7 @@ function backfillClientIds() {
   if (col < 0) throw new Error('Falta la columna `clientid` en el tab `clientes`.')
 
   // socios de la planilla de pagos (ClientID + nombre completo)
-  var cl = SpreadsheetApp.openById(PAGOS_SHEET_ID).getSheetByName('Clients').getDataRange().getValues()
+  var cl = hojaDe_(SpreadsheetApp.openById(pagosSheetId_(new Date().getFullYear())), ['Clientes', 'Clients']).getDataRange().getValues()
   var cId = headerIndex_(cl[0], 'clientid')
   var cName = headerIndex_(cl[0], 'nombreapellido')
   var socios = []

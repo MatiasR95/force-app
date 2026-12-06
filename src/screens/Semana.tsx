@@ -27,7 +27,7 @@ export function Semana({ routine, week, currentWk, setWeek, initialDay = 0 }: {
   useEffect(() => { fetchHistory(getToken()).then(setHistory).catch(() => {}) }, [])
 
   return (
-    <div className="px-4 pt-[calc(var(--safe-top)+1rem)] pb-24">
+    <div className="px-4 pt-[calc(var(--safe-top)+1rem)] pb-24 stagger">
       <div className="kicker">{routine.title}</div>
       <h1 className="heading text-2xl text-white mb-4">El plan completo</h1>
 
@@ -143,7 +143,8 @@ function FragmentRow({ w, routine, week, dayIdx, currentWk, trained, onPick }: {
         return (
           <button key={d.id} onClick={() => onPick(w, i)}
             aria-label={`Semana ${w}, ${d.label}${done ? ' (entrenado)' : ''}`}
-            className={`h-9 rounded-[6px] transition active:scale-95
+            style={{ animationDelay: `${260 + (w - 1 + i) * 38}ms` }}
+            className={`cell-in h-9 rounded-[6px] transition active:scale-95
               ${done ? 'bg-gold-fill' : isCur ? 'bg-white/[0.09]' : 'bg-white/[0.05]'}
               ${sel ? 'ring-2 ring-gold' : 'ring-1 ring-white/[0.06]'}`} />
         )

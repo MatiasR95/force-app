@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import type { Routine } from '../lib/types'
 import emblem from '../assets/logo/emblem_gold_t.png'
 import { ArgentinaFlag } from '../components/ArgentinaFlag'
@@ -16,17 +16,17 @@ import {
   getClientName, getCheckins, getMaxStreak, localDate,
   isBirthdayToday, bodyweightAgeDays, getBodyweight, getSessions, getBirthday, getToken,
 } from '../lib/store'
-import { fetchBirthdays, cachedBirthdays, fetchPago, isDemo, type BirthdayEntry } from '../lib/api'
+import { fetchBirthdays, cachedBirthdays, type BirthdayEntry } from '../lib/api'
 import { PagoCard, PagoLinea } from '../components/PagoCard'
-import {
-  DEMO_CONFIG, demoPago, estadoDePago, visibilidadEnInicio,
-  type DemoRol, type PagoEstado, type PagoInfo,
-} from '../lib/pagos'
+import { visibilidadEnInicio } from '../lib/pagos'
+import { useCuenta } from '../lib/useCuenta'
+import { proximoTurno, cuandoTurno } from '../lib/cuenta'
+import { WeatherIcon } from '../components/WeatherIcon'
 import { topAlert, type AlertKind } from '../lib/homeAlerts'
 import { sameClient } from '../lib/records'
 import { WeekRing } from '../components/WeekRing'
 import { recapMonth, dismissRecap, RecapStory } from '../components/MonthlyRecap'
-import { Dumbbell, Flame, CalendarDays, Quote, UserCog, Cake, Scale, ChevronRight, RefreshCw, X, Disc3, Check } from 'lucide-react'
+import { Dumbbell, Flame, CalendarDays, Quote, UserCog, Cake, Scale, ChevronRight, RefreshCw, X, Disc3, Check, PartyPopper } from 'lucide-react'
 
 const TODAY_LONG = () =>
   new Date().toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' })
@@ -40,12 +40,15 @@ export const saludo = () => {
   return h < 12 ? 'Buen día' : h < 19 ? 'Buenas tardes' : 'Buenas noches'
 }
 
-export function Home({ routine, week, suggestedDay, onTrain, onGoRecords, onRefresh }: {
+export function Home({ routine, week, suggestedDay, onTrain, onGoRecords, onGoCuenta, onPagar, onRefresh }: {
   routine: Routine
   week: number
   suggestedDay: number
   onTrain: (dayIdx: number, week: number) => void
   onGoRecords: () => void
+  onGoCuenta?: () => void
+  /** Mi cuenta with the pass already turned to "cómo pagar" */
+  onPagar?: () => void
   onRefresh?: () => Promise<unknown>
 }) {
   const [weather, setWeather] = useState<WeatherBundle | null>(null)
@@ -54,12 +57,10 @@ export function Home({ routine, week, suggestedDay, onTrain, onGoRecords, onRefr
   const [recapOpen, setRecapOpen] = useState(false)
   const [refresh, setRefresh] = useState<'idle' | 'busy' | 'ok'>('idle')
   const [rivals, setRivals] = useState(() => getRivalPending())
-  // MUESTRA: sin backend no hay planilla de pagos, así que la tarjeta arranca en el
-  // estado que corresponde a la fecha de hoy y el selector de abajo deja ver los otros
-  // tres. Cuando exista `getPago`, esto se reemplaza por la respuesta del backend.
-  const [pagoDemo, setPagoDemo] = useState<PagoEstado>(() => estadoDePago(false))
-  const [rolDemo, setRolDemo] = useState<DemoRol>('sola')
-  const [pagoReal, setPagoReal] = useState<PagoInfo | null>(null)
+  // cuota + turnos: one shared read (also feeds Cuenta and Perfil). In demo, the
+  // sample states are switched from the Cuenta tab.
+  const cuenta = useCuenta()
+  const prox = proximoTurno(cuenta.turnos)
   const name = getClientName()
   const day = routine.days[suggestedDay]
   const bigOne = day?.blocks.find((b) => b.tag === 'big')?.exercises[0]?.name
@@ -79,11 +80,11 @@ export function Home({ routine, week, suggestedDay, onTrain, onGoRecords, onRefr
 
   // Cuánto lugar merece la cuota hoy. "Al día" no aparece acá (está en Perfil) y
   // los primeros días del mes tampoco: ver `visibilidadEnInicio`.
-  const pago = isDemo() ? demoPago(pagoDemo, rolDemo) : pagoReal
+  const pago = cuenta.pago
   // Los datos de transferencia vienen del backend (tab `pagos_config`). Los de demo
   // son inventados a propósito: el repo es público y un CVU ahí se raspa solo.
-  const pagoConfig = pago?.config ?? DEMO_CONFIG
-  const pagoVis = pago ? visibilidadEnInicio(pago.estado, new Date(), pago.grupo) : 'oculta'
+  const pagoConfig = cuenta.config
+  const pagoVis = pago ? visibilidadEnInicio(pago.estado, new Date(), pago.grupo, pago.activo) : 'oculta'
 
   // UN solo bloque de atención. El resto espera al día siguiente sin perderse:
   // el recap sigue ofrecido hasta que lo descarta, el récord robado queda pendiente
@@ -96,11 +97,6 @@ export function Home({ routine, week, suggestedDay, onTrain, onGoRecords, onRefr
   ].filter(Boolean) as AlertKind[])
 
   useEffect(() => { getWeather().then(setWeather) }, [])
-
-  // La cuota se lee aparte y nunca bloquea Inicio: si falla, no hay tarjeta y listo.
-  useEffect(() => {
-    if (!isDemo()) fetchPago(getToken()).then(setPagoReal).catch(() => {})
-  }, [])
 
   // The gym's cumpleaños board. Paints from the last known list instantly, then
   // refreshes — and the same call upserts the member's own date, so saving it in
@@ -133,7 +129,7 @@ export function Home({ routine, week, suggestedDay, onTrain, onGoRecords, onRefr
   }
 
   return (
-    <div className="px-4 pt-[calc(var(--safe-top)+1rem)] pb-24">
+    <div className="px-4 pt-[calc(var(--safe-top)+1rem)] pb-24 stagger">
       {/* hero — tilt-reactive gold foil: the sheen tracks the phone's tilt */}
       <FoilTilt className="hero-card rounded-card p-5 mb-4">
         <div className="flex items-start justify-between">
@@ -157,10 +153,23 @@ export function Home({ routine, week, suggestedDay, onTrain, onGoRecords, onRefr
             </button>
           </div>
         </div>
-        <h1 className="heading text-3xl text-white mt-4 glow-text">
-          {name ? <>{saludo()}, <span className="text-gold">{name.split(' ')[0]}</span></> : 'Bienvenido a FORCE'}
+        <h1 className="heading text-3xl text-white mt-4 glow-text" aria-label={name ? `${saludo()}, ${name.split(' ')[0]}` : 'Bienvenido a FORCE'}>
+          <Words text={name ? `${saludo()},` : 'Bienvenido a'} />{' '}
+          <Words text={name ? name.split(' ')[0] : 'FORCE'} start={name ? saludo().split(' ').length : 2} className="text-gold" />
         </h1>
-        <div className="text-white/45 text-sm mt-1 first-letter:uppercase">{TODAY_LONG()}</div>
+        <div className="text-white/45 text-sm mt-1 first-letter:uppercase rise" style={{ ['--d' as string]: '380ms' }}>{TODAY_LONG()}</div>
+        {prox && (
+          <button onClick={onGoCuenta}
+            className="press rise mt-3 -ml-1 inline-flex items-center gap-2 min-h-[36px] pl-2 pr-2.5 rounded-full bg-white/[0.05] border border-white/10 text-left"
+            style={{ ['--d' as string]: '480ms' }}>
+            {cuandoTurno(prox).dia === 'hoy' ? <span className="live-dot" aria-hidden /> : <span className="h-2 w-2 rounded-full bg-gold/70" aria-hidden />}
+            <span className="text-white/75 text-[0.78rem] font-semibold tabular-nums">
+              {prox.recupero ? 'Recuperás ' : 'Tu turno '}<span className="text-white font-bold">{cuandoTurno(prox).dia} {prox.hora}</span>
+              {cuandoTurno(prox).resto && <span className="text-white/50"> · {cuandoTurno(prox).resto}</span>}
+            </span>
+            <ChevronRight size={14} className="text-white/40 shrink-0" />
+          </button>
+        )}
       </FoilTilt>
 
       {/* event-aware banner (patrias, Navidad, fin de año, Malvinas) — date-driven */}
@@ -172,11 +181,7 @@ export function Home({ routine, week, suggestedDay, onTrain, onGoRecords, onRefr
       {/* estado de cuota — solo lectura de la planilla de pagos (docs/PLAN-PAGOS.md).
           Tarjeta entera solo si ganó el slot de atención; la línea fina de los días
           5 a 9 va abajo, con el recordatorio de peso. */}
-      {pago && alerta === 'cuota' && <PagoCard pago={pago} config={pagoConfig} />}
-      {isDemo() && (
-        <PagoDemoSwitch estado={pagoDemo} onChange={setPagoDemo} vis={pagoVis}
-          rol={rolDemo} onRol={setRolDemo} />
-      )}
+      {pago && alerta === 'cuota' && <PagoCard pago={pago} config={pagoConfig} onVer={onPagar} />}
 
       {/* last month's recap, offered once when the month turns */}
       {alerta === 'recap' && recap && (
@@ -201,7 +206,7 @@ export function Home({ routine, week, suggestedDay, onTrain, onGoRecords, onRefr
           <Flame size={20} className="text-gold shrink-0 mt-0.5" />
           <div className="flex-1 min-w-0">
             <div className="font-bold text-white text-sm">¡Te pasaron un récord!</div>
-            <p className="text-white/75 text-xs mt-0.5 leading-snug">{rivals[rivals.length - 1].text} Entrená inteligente y seguí al coach — la revancha se gana con constancia. 💪</p>
+            <p className="text-white/75 text-xs mt-0.5 leading-snug">{rivals[rivals.length - 1].text} Entrená inteligente y seguí al coach — la revancha se gana con constancia.</p>
             <button onClick={onGoRecords} className="mt-2 text-gold text-xs font-black uppercase tracking-wide">Ver récords →</button>
           </div>
           <button onClick={() => { clearRivalPending(); setRivals([]) }} aria-label="Cerrar" className="text-white/40 shrink-0"><X size={16} /></button>
@@ -214,7 +219,7 @@ export function Home({ routine, week, suggestedDay, onTrain, onGoRecords, onRefr
       {alerta === 'cumple' && (
         <div className="rounded-card border border-gold/40 bg-gold/[0.10] p-4 mb-4 flex items-center gap-3">
           <Cake size={22} className="text-gold shrink-0" />
-          <p className="text-white/90 text-sm">¡Feliz cumpleaños{name ? `, ${name.split(' ')[0]}` : ''}! 🎉 Hoy entrenás con todo. La sala te festeja. 💪</p>
+          <p className="text-white/90 text-sm">¡Feliz cumpleaños{name ? `, ${name.split(' ')[0]}` : ''}! Hoy entrenás con todo. La sala te festeja.</p>
         </div>
       )}
       {otherBdays.length > 0 && (
@@ -225,7 +230,7 @@ export function Home({ routine, week, suggestedDay, onTrain, onGoRecords, onRefr
             <p className="text-white font-bold text-sm leading-snug">
               {otherBdays.map((b) => b.client.split(' ')[0]).join(', ')}
             </p>
-            <p className="text-white/50 text-xs mt-0.5">Si {otherBdays.length > 1 ? 'los cruzás' : 'lo cruzás'} en la sala, saludá. 🎉</p>
+            <p className="text-white/50 text-xs mt-0.5">Si {otherBdays.length > 1 ? 'los cruzás' : 'lo cruzás'} en la sala, saludá.</p>
           </div>
         </div>
       )}
@@ -235,7 +240,7 @@ export function Home({ routine, week, suggestedDay, onTrain, onGoRecords, onRefr
         <button onClick={() => onTrain(suggestedDay, week)}
           className="beam hero-card rounded-card p-4 mb-4 w-full text-left active:scale-[0.99] block">
           <div className="flex items-center justify-between">
-            <div className="kicker">🔥 Hoy te toca</div>
+            <div className="kicker flex items-center gap-1.5"><Flame size={13} className="text-gold" /> Hoy te toca</div>
             {/* this week at a glance: días entrenados / total */}
             {totalDays > 1 && (
               <div className="flex items-center gap-2 shrink-0">
@@ -263,7 +268,7 @@ export function Home({ routine, week, suggestedDay, onTrain, onGoRecords, onRefr
 
           {/* today, in detail */}
           <div className="flex items-center gap-3 pb-3 mb-3 border-b border-white/10">
-            <div className="text-4xl leading-none">{weather.now.emoji}</div>
+            <WeatherIcon code={weather.now.code} size={40} className="text-gold shrink-0" />
             <div className="min-w-0">
               <div className="flex items-baseline gap-1.5">
                 <span className="text-white text-3xl font-black tabular-nums leading-none">{weather.now.tempC}°</span>
@@ -273,7 +278,7 @@ export function Home({ routine, week, suggestedDay, onTrain, onGoRecords, onRefr
                 Sensación {weather.now.feelsC}°
                 <span className="text-white/25"> · </span>
                 Máx {weather.days[0].max}° / Mín {weather.days[0].min}°
-                {weather.days[0].rainProb >= 20 && <><span className="text-white/25"> · </span>🌧️ {weather.days[0].rainProb}%</>}
+                {weather.days[0].rainProb >= 20 && <><span className="text-white/25"> · </span>Lluvia {weather.days[0].rainProb}%</>}
               </div>
             </div>
             <div className="ml-auto text-right shrink-0">
@@ -287,7 +292,7 @@ export function Home({ routine, week, suggestedDay, onTrain, onGoRecords, onRefr
             {weather.days.slice(1, 4).map((f) => (
               <div key={f.date} className="text-center">
                 <div className="text-[0.6rem] uppercase tracking-micro text-white/45 font-bold capitalize">{shortDay(f.date)}</div>
-                <div className="text-2xl my-1">{f.emoji}</div>
+                <WeatherIcon code={f.code} size={24} className="mx-auto my-1.5 text-white/80" />
                 <div className="text-white font-black text-sm tabular-nums">{f.max}°</div>
                 <div className="text-white/40 text-xs tabular-nums">{f.min}°</div>
               </div>
@@ -299,7 +304,7 @@ export function Home({ routine, week, suggestedDay, onTrain, onGoRecords, onRefr
               and as its own card it made Inicio one more equal-weight block to scroll */}
           {fer && (
             <div className="mt-3 pt-3 border-t border-white/10 flex items-center gap-3">
-              <div className="text-2xl shrink-0">{fer.emoji}</div>
+              <span className="h-9 w-9 shrink-0 grid place-items-center rounded-xl bg-gold/[0.1] border border-gold/25 text-gold"><PartyPopper size={17} /></span>
               <div className="flex-1 min-w-0">
                 <div className="text-[0.55rem] uppercase tracking-micro text-white/45 font-bold">Próximo feriado</div>
                 <div className="text-white font-bold text-sm leading-snug truncate">{fer.name}</div>
@@ -323,7 +328,7 @@ export function Home({ routine, week, suggestedDay, onTrain, onGoRecords, onRefr
           own card so the information doesn't disappear with the forecast */}
       {fer && !(weather && weather.days.length > 0) && (
         <div className="card p-4 mb-4 flex items-center gap-3">
-          <div className="text-3xl shrink-0">{fer.emoji}</div>
+          <span className="h-10 w-10 shrink-0 grid place-items-center rounded-xl bg-gold/[0.1] border border-gold/25 text-gold"><PartyPopper size={18} /></span>
           <div className="flex-1 min-w-0">
             <div className="kicker mb-0.5">Próximo feriado</div>
             <div className="text-white font-bold text-sm leading-snug">{fer.name}</div>
@@ -350,7 +355,7 @@ export function Home({ routine, week, suggestedDay, onTrain, onGoRecords, onRefr
         </div>
       </button>
 
-      {pago && pagoVis === 'linea' && <PagoLinea pago={pago} config={pagoConfig} />}
+      {pago && pagoVis === 'linea' && <PagoLinea pago={pago} config={pagoConfig} onVer={onPagar} />}
 
       {/* bodyweight nudge */}
       {needBw && (
@@ -364,47 +369,21 @@ export function Home({ routine, week, suggestedDay, onTrain, onGoRecords, onRefr
       )}
 
       <Profile open={profile} onClose={() => setProfile(false)} routine={routine}
-        pago={pago} pagoConfig={pagoConfig} />
+        pago={pago} pagoConfig={pagoConfig} onVerCuenta={onPagar} />
     </div>
   )
 }
 
-/** Selector de estados — SOLO MUESTRA, se borra cuando la tarjeta lea el backend.
- *  Existe para poder mirar los cuatro estados sin esperar a que cambie el mes. */
-function PagoDemoSwitch({ estado, onChange, vis, rol, onRol }: {
-  estado: PagoEstado; onChange: (e: PagoEstado) => void; vis: 'oculta' | 'linea' | 'tarjeta'
-  rol: DemoRol; onRol: (r: DemoRol) => void
-}) {
-  const estados: Array<[PagoEstado, string]> = [
-    ['al_dia', 'Al día'],
-    ['por_vencer', 'Por vencer'],
-    ['ultimo_dia', 'Día 10'],
-    ['vencida', 'Vencida'],
-  ]
-  const roles: Array<[DemoRol, string]> = [
-    ['sola', 'Paga lo suyo'],
-    ['pagadora', 'Paga al grupo'],
-    ['me_pagan', 'Se la pagan'],
-  ]
-  const pill = (activo: boolean) =>
-    `shrink-0 rounded-full px-2.5 py-1 text-[0.65rem] font-bold uppercase tracking-wide border ${
-      activo ? 'bg-gold text-ink border-gold' : 'bg-white/5 text-white/50 border-white/10'}`
+/** The greeting, word by word: each word rises out of its own mask. */
+function Words({ text, start = 0, className = '' }: { text: string; start?: number; className?: string }) {
   return (
-    <div className="-mt-2 mb-4 space-y-1.5">
-      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-        <span className="text-white/25 text-[0.6rem] uppercase tracking-micro font-bold shrink-0">
-          Muestra · {vis === 'tarjeta' ? 'tarjeta' : vis === 'linea' ? 'línea abajo' : 'en Perfil'}
-        </span>
-        {estados.map(([v, label]) => (
-          <button key={v} onClick={() => onChange(v)} className={pill(estado === v)}>{label}</button>
-        ))}
-      </div>
-      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-        <span className="text-white/25 text-[0.6rem] uppercase tracking-micro font-bold shrink-0">Quién paga</span>
-        {roles.map(([v, label]) => (
-          <button key={v} onClick={() => onRol(v)} className={pill(rol === v)}>{label}</button>
-        ))}
-      </div>
-    </div>
+    <span className={className} aria-hidden>
+      {text.split(' ').map((w, i, all) => (
+        <Fragment key={i}>
+          <span className="word-rise"><span style={{ ['--w' as string]: start + i }}>{w}</span></span>
+          {i < all.length - 1 ? ' ' : ''}
+        </Fragment>
+      ))}
+    </span>
   )
 }

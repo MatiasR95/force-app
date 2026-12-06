@@ -21,11 +21,11 @@ import type { PagoConfig, PagoInfo } from '../lib/pagos'
 // Member profile: name, gender (record categories), birthday (cumpleaños board),
 // current bodyweight (record weight class + monthly nudge) and — for weekly plans —
 // "mi semana actual" so a member who joined mid-cycle can fix their week. All local-first.
-export function Profile({ open, onClose, routine, pago, pagoConfig }: {
+export function Profile({ open, onClose, routine, pago, pagoConfig, onVerCuenta }: {
   open: boolean; onClose: () => void; routine?: Routine
   // La cuota vive acá: "al día" no ocupa lugar en Inicio para no decir nada, pero
   // el socio tiene que poder mirarla cuando quiere.
-  pago?: PagoInfo | null; pagoConfig?: PagoConfig
+  pago?: PagoInfo | null; pagoConfig?: PagoConfig; onVerCuenta?: () => void
 }) {
   const [name, setName] = useState(getClientName() ?? '')
   const [gender, setG] = useState<Gender>(getGender() ?? 'M')
@@ -67,7 +67,7 @@ export function Profile({ open, onClose, routine, pago, pagoConfig }: {
 
         {pago && pagoConfig && (
           <Field icon={<Wallet size={15} />} label="Mi cuota">
-            <PagoPerfil pago={pago} config={pagoConfig} />
+            <PagoPerfil pago={pago} config={pagoConfig} onVer={onVerCuenta ? () => { onClose(); onVerCuenta() } : undefined} />
           </Field>
         )}
 

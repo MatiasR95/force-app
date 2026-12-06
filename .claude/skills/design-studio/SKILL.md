@@ -105,10 +105,11 @@ beauty. Respect brand constraints on faces/text in imagery.
 
 ## Verify what you build
 
-After a visual change, use the preview tools to confirm it: `preview_screenshot`
-for the look, `preview_inspect` for exact colors/spacing/fonts (more reliable
-than eyeballing a screenshot), `preview_resize` for responsive + dark mode, and
-check `preview_console_logs` for errors. Fix, then show proof — don't ask the
+After a visual change, confirm it in the Browser pane (`preview_start` with the
+dev server): a `computer` screenshot for the look, `javascript_tool` reading
+computed styles for exact colors/spacing/fonts (more reliable than eyeballing a
+screenshot), `resize_window` for responsive + dark mode, and
+`read_console_messages` for errors. Fix, then show proof — don't ask the
 user to eyeball it.
 
 ---

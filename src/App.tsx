@@ -11,7 +11,7 @@ import { Home } from './screens/Home'
 import { Hoy } from './screens/Hoy'
 import { Semana } from './screens/Semana'
 import { Dashboard } from './screens/Dashboard'
-import { Records } from './screens/Records'
+import { Cuenta } from './screens/Cuenta'
 import { Intro } from './screens/Intro'
 import { Entrenar } from './screens/Entrenar'
 import { EventDecor } from './components/EventDecor'
@@ -23,16 +23,17 @@ import { HomeSkeleton } from './components/HomeSkeleton'
 import { usePullToRefresh, PullDial } from './components/PullToRefresh'
 import { SimpleShell } from './screens/simple/SimpleShell'
 import { useUiPrefs } from './lib/UiPrefsContext'
-import { House, CalendarDays, LayoutGrid, BarChart3, Trophy, Play, Check, X as XIcon } from 'lucide-react'
+import { House, CalendarDays, LayoutGrid, BarChart3, WalletCards, Play, Check, X as XIcon } from 'lucide-react'
 import emblem from './assets/logo/emblem_gold_t.png'
 
-type Tab = 'inicio' | 'hoy' | 'semana' | 'panel' | 'records'
+type Tab = 'inicio' | 'hoy' | 'semana' | 'cuenta' | 'panel'
 // visual order of the bottom-nav tabs — drives the sliding indicator position and
 // the direction each screen glides in from (forward = from the right).
-const TAB_ORDER: Tab[] = ['inicio', 'hoy', 'semana', 'records', 'panel']
+// Récords lives inside Panel (Progreso | Récords) since Cuenta took its slot.
+const TAB_ORDER: Tab[] = ['inicio', 'hoy', 'semana', 'cuenta', 'panel']
 // what the sticky glass bar says once the screen's own heading has scrolled away
 const TAB_TITLE: Record<Tab, string> = {
-  inicio: 'Inicio', hoy: 'Hoy', semana: 'El plan completo', records: 'Récords FORCE', panel: 'Panel',
+  inicio: 'Inicio', hoy: 'Hoy', semana: 'El plan completo', cuenta: 'Mi cuenta', panel: 'Panel',
 }
 
 // Capture the magic-link token (?t=…) synchronously, before React renders, so the
@@ -67,11 +68,15 @@ export default function App() {
   const [error, setError] = useState<string | null>(null)
   const [tab, setTab] = useState<Tab>('inicio')
   const [navDir, setNavDir] = useState(0) // -1 back, +1 forward, 0 first paint
+  const [panelView, setPanelView] = useState<'progreso' | 'records'>('progreso')
+  const [pagarAlAbrir, setPagarAlAbrir] = useState(false) // Cuenta opens on the back of the pass
+  const [lensMoving, setLensMoving] = useState(false)
   // all tab changes go through here: sets the glide direction + a tiny haptic tick
   const go = (t: Tab) => {
     if (t === tab) return
     setNavDir(Math.sign(TAB_ORDER.indexOf(t) - TAB_ORDER.indexOf(tab)))
     setTab(t)
+    setLensMoving(true); window.setTimeout(() => setLensMoving(false), 560)
     // leaving Plan drops its browse week, so Plan reopens on today's cell
     if (tab === 'semana') setWeek(null)
     try { navigator.vibrate?.(8) } catch { /* no-op */ }
@@ -269,7 +274,7 @@ export default function App() {
   // empty plan (no days parsed): show a calm, on-brand message instead of letting
   // a day-indexing screen crash. The nav/screens below all assume routine.days[0].
   if (routine.days.length === 0)
-    return <Splash sub={'Tu rutina todavía no tiene días cargados.\nAvisale a tu coach y volvé a entrar. 💪'} onRetry={load} retryLabel="Volver a buscar" />
+    return <Splash sub={'Tu rutina todavía no tiene días cargados.\nAvisale a tu coach y volvé a entrar.'} onRetry={load} retryLabel="Volver a buscar" />
 
   // the member's current week: from their chosen start-week anchor (advancing each
   // real week), else the plan's start date. `week` is a transient manual override.
@@ -342,13 +347,13 @@ export default function App() {
 
         <ErrorBoundary key={`${tab}-${histRev}`}>
           <div className={navDir === 0 ? 'screen-in' : navDir > 0 ? 'screen-in-right' : 'screen-in-left'}>
-            {tab === 'inicio' && <Home routine={routine} week={currentWk} suggestedDay={suggestedDay} onTrain={(dayIdx, w) => setTraining({ dayIdx, week: w })} onGoRecords={() => go('records')} onRefresh={refreshNow} />}
+            {tab === 'inicio' && <Home routine={routine} week={currentWk} suggestedDay={suggestedDay} onTrain={(dayIdx, w) => setTraining({ dayIdx, week: w })} onGoRecords={() => { setPanelView('records'); go('panel') }} onGoCuenta={() => go('cuenta')} onPagar={() => { setPagarAlAbrir(true); go('cuenta') }} onRefresh={refreshNow} />}
             {tab === 'hoy' && <Hoy routine={routine} currentWk={currentWk} suggestedDay={suggestedDay}
               onPickWeek={(w) => { setStartWeek(w); setWeek(null) }}
               onTrain={(dayIdx, w) => setTraining({ dayIdx, week: w })} />}
             {tab === 'semana' && <Semana routine={routine} week={wk} currentWk={currentWk} setWeek={setWeek} initialDay={suggestedDay} />}
-            {tab === 'panel' && <Dashboard routine={routine} />}
-            {tab === 'records' && <Records />}
+            {tab === 'cuenta' && <Cuenta abrirPago={pagarAlAbrir} onAbierto={() => setPagarAlAbrir(false)} />}
+            {tab === 'panel' && <Dashboard routine={routine} view={panelView} onView={setPanelView} />}
           </div>
         </ErrorBoundary>
       </div>
@@ -410,13 +415,15 @@ export default function App() {
         pb-[env(safe-area-inset-bottom)]">
         {eventTheme && <div className="absolute inset-x-0 -top-px h-0.5" style={{ background: eventAccent, opacity: 0.7 }} />}
         <div className="relative grid grid-cols-5">
-          {/* hilo de oro: ONE indicator that springs to the active tab */}
+          {/* a liquid-glass lens glides under the active tab, with the gold thread on top */}
+          <span aria-hidden className="nav-lens" data-moving={lensMoving ? '1' : '0'}
+            style={{ translate: `${TAB_ORDER.indexOf(tab) * 100}% 0` }} />
           <span aria-hidden className="nav-thread"
             style={{ transform: `translateX(${TAB_ORDER.indexOf(tab) * 100}%)` }} />
           <NavBtn active={tab === 'inicio'} onClick={() => go('inicio')} icon={<House size={19} />} label="Inicio" />
           <NavBtn active={tab === 'hoy'} onClick={() => go('hoy')} icon={<CalendarDays size={19} />} label="Hoy" />
           <NavBtn active={tab === 'semana'} onClick={() => go('semana')} icon={<LayoutGrid size={19} />} label="Plan" />
-          <NavBtn active={tab === 'records'} onClick={() => go('records')} icon={<Trophy size={19} />} label="Récords" />
+          <NavBtn active={tab === 'cuenta'} onClick={() => go('cuenta')} icon={<WalletCards size={19} />} label="Cuenta" />
           <NavBtn active={tab === 'panel'} onClick={() => go('panel')} icon={<BarChart3 size={19} />} label="Panel" />
         </div>
       </nav>
@@ -488,7 +495,7 @@ function StartGate({ routine, defaultWeek, newCycle = false, onPick }: {
     return (
       <GateShell
         kicker={newCycle ? `Rutina nueva · ${routine.title}` : 'Para arrancar'}
-        title={newCycle ? 'Tenés rutina nueva 💪' : '¿Con qué día arrancás hoy?'}
+        title={newCycle ? 'Tenés rutina nueva' : '¿Con qué día arrancás hoy?'}
         sub={newCycle
           ? 'Tu coach te cargó un plan nuevo. Elegí con qué día arrancás y seguimos.'
           : 'Después la app te va guiando sola, día a día.'}>

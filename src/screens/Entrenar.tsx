@@ -965,7 +965,7 @@ function PrProximity({ ex, week }: { ex: ExerciseRow; week: number }) {
       <div className="flex items-baseline justify-between gap-2 text-[0.6rem] font-bold">
         <span className="uppercase tracking-micro text-white/40">Hoy vs tu récord</span>
         <span className={atPr ? 'text-gold' : 'text-white/50'}>
-          {atPr ? `¡Podés superar tus ${kg(prev.kg)} kg! 🏆` : `${pct}% de ${kg(prev.kg)} kg`}
+          {atPr ? `¡Podés superar tus ${kg(prev.kg)} kg!` : `${pct}% de ${kg(prev.kg)} kg`}
         </span>
       </div>
       <div className="mt-1 h-1.5 rounded-full bg-white/[0.08] overflow-hidden">
@@ -1147,7 +1147,7 @@ function OverviewSheet({ items, week, done, current, onPick, onClose }: {
 // rioplatense lines about showing up + finishing (for the shareable finish card)
 const COMMIT_QUOTES = [
   'Viniste, la peleaste y la terminaste. Eso es lo que te hace fuerte.',
-  'No fue suerte: fue que apareciste. Otro día que sumás. 💪',
+  'No fue suerte: fue que apareciste. Otro día que sumás.',
   'El que vuelve siempre, gana siempre. Bien ahí por no faltar.',
   'Lo difícil no era el peso, era venir — y viniste.',
   'Cada sesión terminada es una promesa que te cumplís. Seguí así.',
@@ -1223,7 +1223,7 @@ function MedalIntro({ cards, onContinue }: { cards: ShareData[]; onContinue: () 
   return (
     <div className="fixed inset-0 z-[55] flex items-center justify-center px-6 bg-black/90 backdrop-blur-sm max-w-[448px] mx-auto">
       <FoilBurst />
-      <div className="relative z-[58] w-full text-center animate-[pop_.35s_ease]">
+      <div className="relative z-[58] w-full text-center stagger">
         <div className="ring-pop mx-auto mb-4 h-24 w-24 rounded-full border-2 border-gold bg-gold/[0.12] grid place-items-center">
           <Trophy size={44} className="text-gold-pale" />
         </div>
@@ -1243,11 +1243,10 @@ function MedalIntro({ cards, onContinue }: { cards: ShareData[]; onContinue: () 
           ))}
         </div>
         <button onClick={onContinue}
-          className="btn-glow w-full rounded-full bg-gold-fill text-ink font-black uppercase py-4 active:scale-[0.98]">
+          className="press btn-glow w-full rounded-full bg-gold-fill text-ink font-black uppercase py-4">
           Ver y compartir
         </button>
       </div>
-      <style>{`@keyframes pop { from { transform: scale(.9); opacity: 0 } to { transform: none; opacity: 1 } }`}</style>
     </div>
   )
 }
@@ -1326,7 +1325,7 @@ function Finish({ day, week, lastWeek, prHits, prCards, simple, startedAt, readi
           title={`${day.label.replace('DÍA', 'Día')} completado`}
           stats={{ totalKg: s.kg, series: s.series, streak: currentStreakWeeks(getCheckins()), durationMin }}
           intense={prHits.size > 0 || queue.length > 0}
-          extra={lastWeek ? 'Cerraste la última semana del ciclo. ¡Avisale a tu coach para armar el próximo! 💪' : undefined}
+          extra={lastWeek ? 'Cerraste la última semana del ciclo. ¡Avisale a tu coach para armar el próximo!' : undefined}
           onClose={() => (queue.length ? setPhase('medalIntro') : onClose())}
           onShare={() => setShareFinish(true)}
         />
@@ -1342,7 +1341,7 @@ function Finish({ day, week, lastWeek, prHits, prCards, simple, startedAt, readi
     return <ShareCard data={card} onClose={() => { setQueue((q) => q.slice(1)); if (queue.length <= 1) onClose() }} />
   }
   return (
-    <div className="fixed inset-0 z-40 bg-dark-stage flex flex-col px-5 pt-[calc(var(--safe-top)+1rem)] max-w-[448px] mx-auto">
+    <div className="stagger fixed inset-0 z-40 bg-dark-stage flex flex-col px-5 pt-[calc(var(--safe-top)+1rem)] max-w-[448px] mx-auto">
       <button onClick={onBack} className="flex items-center gap-1 text-white/55 text-sm font-bold -ml-1 mb-3 self-start">
         <ChevronLeft size={18} /> Volver al entrenamiento
       </button>
@@ -1379,8 +1378,8 @@ function Finish({ day, week, lastWeek, prHits, prCards, simple, startedAt, readi
           placeholder:text-white/30 focus:border-gold/40 outline-none resize-none" />
 
       <div className="mt-auto mb-[calc(env(safe-area-inset-bottom)+1.25rem)] pt-6 flex gap-3">
-        <button onClick={skip} className="px-5 rounded-full bg-white/5 text-white/60 font-bold py-4">Saltar</button>
-        <button onClick={save} className="btn-glow flex-1 rounded-full bg-gold-fill text-ink font-black uppercase py-4">
+        <button onClick={skip} className="press px-5 rounded-full bg-white/5 text-white/60 font-bold py-4">Saltar</button>
+        <button onClick={save} className="press btn-glow flex-1 rounded-full bg-gold-fill text-ink font-black uppercase py-4">
           Guardar y cerrar
         </button>
       </div>

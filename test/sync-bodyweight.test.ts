@@ -93,4 +93,30 @@ describe('syncOutbox', () => {
     expect(left).toHaveLength(1)
     expect((left[0].payload as { id: string }).id).toBe('r-bad')
   })
+
+  it('a log batch the server rejects with a 200 + { error } stays queued', async () => {
+    // Apps Script can't send error statuses: res.ok alone read a refused batch as
+    // written and wiped the whole session's logs off the phone.
+    store.enqueue('set', { exerciseId: 'e1', dayId: 'd1', done: true })
+    store.enqueue('cell', { row: 3, col: 4, value: '80 kg', prev: '75 kg' })
+    mockFetch(async () => ({ ok: true, json: async () => ({ error: 'No pudimos procesar el pedido.' }) }))
+
+    await expect(syncOutbox('tok')).rejects.toThrow()
+    expect(store.getOutbox()).toHaveLength(2)
+  })
+
+  it('overlapping flushes post each item once', async () => {
+    store.enqueue('set', { exerciseId: 'e1', dayId: 'd1', done: true })
+    let posts = 0
+    mockFetch(async () => {
+      posts++
+      await new Promise((r) => setTimeout(r, 5))
+      return { ok: true, json: async () => ({ ok: true }) }
+    })
+
+    // app open: load() and visibilitychange both flush in the same tick
+    await Promise.all([syncOutbox('tok'), syncOutbox('tok')])
+    expect(posts).toBe(1)
+    expect(store.getOutbox()).toHaveLength(0)
+  })
 })

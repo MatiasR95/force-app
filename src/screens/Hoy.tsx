@@ -71,7 +71,7 @@ export function Hoy({ routine, currentWk, suggestedDay, onPickWeek, onTrain }: {
     trainedThisWeek.some((s) => s.dayId === d.id || (!!s.dayLabel && s.dayLabel === d.label))
 
   return (
-    <div className="px-4 pt-[calc(var(--safe-top)+1rem)] pb-24">
+    <div className="px-4 pt-[calc(var(--safe-top)+1rem)] pb-24 stagger">
       <header className="flex items-center justify-between mb-3">
         <div className="kicker capitalize">Hoy · {TODAY()}</div>
         <img src={emblem} alt="FORCE" className="h-9 w-9 object-contain opacity-90" />
@@ -79,7 +79,7 @@ export function Hoy({ routine, currentWk, suggestedDay, onPickWeek, onTrain }: {
 
       {/* the session, unmistakably */}
       <div className="hero-card rounded-card p-4 mb-3">
-        <div className="kicker">{isToday ? `🔥 ${name ? `${name.split(' ')[0]}, hoy` : 'Hoy'} te toca` : 'Estás viendo'}</div>
+        <div className="kicker">{isToday ? `${name ? `${name.split(' ')[0]}, hoy` : 'Hoy'} te toca` : 'Estás viendo'}</div>
         <h1 className="heading text-3xl text-white mt-1 glow-text">
           {day.label.replace('DÍA', 'Día')}
           {weekly && <><span className="text-white/30"> · </span><span className="text-gold">Sem {effWeek}</span></>}
@@ -112,7 +112,7 @@ export function Hoy({ routine, currentWk, suggestedDay, onPickWeek, onTrain }: {
         <div className="rounded-card border border-gold/30 bg-gold/[0.08] p-3 mb-3 flex gap-2.5">
           <TriangleAlert size={16} className="text-gold shrink-0 mt-0.5" />
           <p className="text-white/85 text-sm leading-snug">
-            <b>Última semana de tu planificación.</b> Avisale a tu coach para que prepare el próximo ciclo. 💪
+            <b>Última semana de tu planificación.</b> Avisale a tu coach para que prepare el próximo ciclo.
           </p>
         </div>
       )}

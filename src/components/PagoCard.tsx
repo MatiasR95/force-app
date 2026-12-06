@@ -18,7 +18,8 @@ import {
  *  Cuánto lugar ocupa cada estado lo decide `visibilidadEnInicio()`, no esta
  *  tarjeta: al día no aparece en Inicio (está en Perfil) y del 1 al 4 tampoco.
  */
-export function PagoCard({ pago, config }: { pago: PagoInfo; config: PagoConfig }) {
+/** `onVer`: open Mi cuenta on the back of the pass (how to pay) instead of the local sheet. */
+export function PagoCard({ pago, config, onVer }: { pago: PagoInfo; config: PagoConfig; onVer?: () => void }) {
   const [comoPagar, setComoPagar] = useState(false)
   const mes = mesDe(pago.periodo)
   const monto = pago.monto != null ? formatARS(pago.monto) : null
@@ -59,7 +60,7 @@ export function PagoCard({ pago, config }: { pago: PagoInfo; config: PagoConfig 
         </div>
 
         <div className="flex items-center gap-2 mt-3">
-          <button onClick={() => setComoPagar(true)}
+          <button onClick={() => (onVer ? onVer() : setComoPagar(true))}
             className="rounded-full bg-gold-fill text-ink text-xs font-black uppercase tracking-wide px-4 py-2.5 active:scale-95">
             Cómo pagar
           </button>
@@ -80,13 +81,13 @@ export function PagoCard({ pago, config }: { pago: PagoInfo; config: PagoConfig 
 
 /** Días 5 a 9: todavía no hay nada que reclamar, así que pesa lo mismo que el
  *  recordatorio de peso corporal y va abajo, lejos del slot de atención. */
-export function PagoLinea({ pago, config }: { pago: PagoInfo; config: PagoConfig }) {
+export function PagoLinea({ pago, config, onVer }: { pago: PagoInfo; config: PagoConfig; onVer?: () => void }) {
   const [comoPagar, setComoPagar] = useState(false)
   const mes = mesDe(pago.periodo)
   const monto = pago.monto != null ? formatARS(pago.monto) : null
   return (
     <>
-      <button onClick={() => setComoPagar(true)}
+      <button onClick={() => (onVer ? onVer() : setComoPagar(true))}
         className="rounded-card border border-gold/25 bg-white/[0.03] p-3.5 mb-2 w-full text-left flex items-center gap-3 active:scale-[0.99]">
         <Banknote size={20} className="text-gold/80 shrink-0" />
         <p className="text-white/75 text-sm flex-1">
@@ -103,7 +104,7 @@ export function PagoLinea({ pago, config }: { pago: PagoInfo; config: PagoConfig
 
 /** La fila de Perfil. Es el único lugar donde "al día" se muestra: ahí lo mirás
  *  cuando querés, en vez de ocupar Inicio todos los días para no decir nada. */
-export function PagoPerfil({ pago, config }: { pago: PagoInfo; config: PagoConfig }) {
+export function PagoPerfil({ pago, config, onVer }: { pago: PagoInfo; config: PagoConfig; onVer?: () => void }) {
   const [comoPagar, setComoPagar] = useState(false)
   const mes = mesDe(pago.periodo)
   const monto = pago.monto != null ? formatARS(pago.monto) : null
@@ -152,7 +153,7 @@ export function PagoPerfil({ pago, config }: { pago: PagoInfo; config: PagoConfi
             Cuota de {mes} pendiente{monto ? ` · ${monto}` : ''}.
           </p>
           <div className="flex items-center gap-3 mt-1.5">
-            <button onClick={() => setComoPagar(true)} className="text-gold text-xs font-black uppercase tracking-wide">
+            <button onClick={() => (onVer ? onVer() : setComoPagar(true))} className="text-gold text-xs font-black uppercase tracking-wide">
               Cómo pagar
             </button>
             <YaLaPague config={config} mes={mes} />

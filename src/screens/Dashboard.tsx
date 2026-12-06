@@ -13,9 +13,49 @@ import { Medallero } from '../components/Medallero'
 import { StreakHeatmap } from '../components/StreakHeatmap'
 import { Reveal, useInView } from '../components/Reveal'
 import { CountUp } from '../components/NumberTicker'
-import { Flame, TrendingUp, Dumbbell, Activity, LineChart, ArrowUp, Award } from 'lucide-react'
+import { Flame, TrendingUp, Dumbbell, Activity, LineChart, ArrowUp, Award, Trophy } from 'lucide-react'
+import { Records } from './Records'
 
-export function Dashboard({ routine }: { routine: Routine }) {
+export function Dashboard({ routine, view = 'progreso', onView }: {
+  routine: Routine; view?: 'progreso' | 'records'; onView?: (v: 'progreso' | 'records') => void
+}) {
+  return (
+    <div className="px-4 pt-[calc(var(--safe-top)+1rem)] pb-24">
+      <div className="stagger">
+        <div className="kicker">{view === 'records' ? 'Salón de la fama' : 'Tu progreso'}</div>
+        <h1 className="heading text-2xl text-white mb-4">Panel</h1>
+        <Segmented value={view} onChange={(v) => onView?.(v)}
+          options={[['progreso', 'Progreso', <TrendingUp key="p" size={15} />], ['records', 'Récords', <Trophy key="r" size={15} />]]} />
+      </div>
+      <div key={view} className="swap-in mt-5">
+        {view === 'records' ? <Records embedded /> : <Progreso routine={routine} />}
+      </div>
+    </div>
+  )
+}
+
+/** iOS-style segmented control: one thumb that springs between options. */
+function Segmented<T extends string>({ value, onChange, options }: {
+  value: T; onChange: (v: T) => void; options: Array<[T, string, React.ReactNode]>
+}) {
+  const i = Math.max(0, options.findIndex(([v]) => v === value))
+  return (
+    <div className="seg" role="tablist">
+      <span aria-hidden className="seg-thumb"
+        style={{ width: `calc((100% - 8px) / ${options.length})`, translate: `${i * 100}% 0` }} />
+      {options.map(([v, label, icon]) => (
+        <button key={v} role="tab" aria-selected={v === value}
+          onClick={() => { if (v !== value) { onChange(v); try { navigator.vibrate?.(6) } catch { /* no-op */ } } }}
+          className={`inline-flex items-center justify-center gap-1.5 text-xs font-black uppercase tracking-wide
+            ${v === value ? 'text-gold' : 'text-white/55'}`}>
+          {icon}{label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function Progreso({ routine }: { routine: Routine }) {
   const [volRef, volOn] = useInView<HTMLDivElement>()
   const checkins = getCheckins()
   const sessions = getSessions()
@@ -42,9 +82,7 @@ export function Dashboard({ routine }: { routine: Routine }) {
   }).sort((a, b) => b.best - a.best)
 
   return (
-    <div className="px-4 pt-[calc(var(--safe-top)+1rem)] pb-24">
-      <div className="kicker">Tu progreso</div>
-      <h1 className="heading text-2xl text-white mb-5">Panel</h1>
+    <div>
 
       {/* personal medals (constancia ladders + strength by category) */}
       <Reveal>

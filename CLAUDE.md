@@ -38,7 +38,11 @@ see `.claude/launch.json`. For terminal commands, prefix PATH:
   animated SVGs (`AnimatedExercise.tsx`), implement-aware.
 
 ## Screens
-`Inicio` (Home landing — welcome, La Plata forecast, próximo feriado, coach tip, rachas, birthdays,
-Perfil sheet), `Hoy` (today's session, unmistakable), `Semana`/Plan, `Récords`, `Panel` (dashboard);
-`Entrenar` is the full-screen lifting mode. 5-tab nav + week state in `src/App.tsx`. The S&C coach
+`Inicio` (Home landing — welcome, next turno chip → Cuenta, La Plata forecast, próximo feriado, coach
+tip, rachas, birthdays, Perfil sheet), `Hoy` (today's session, unmistakable), `Semana`/Plan,
+`Cuenta` (Dec 2026: El Pase — Wallet-style flip card with next turno + week of turnos, cuota bezel
+dial, turnos list, .ics calendar export, prices; data via `src/lib/useCuenta.ts`), `Panel` (dashboard,
+with a Progreso | Récords segmented control — Récords lives inside Panel since Cuenta took its tab);
+`Entrenar` is the full-screen lifting mode. 5-tab nav + week state in `src/App.tsx`. Motion system
+(stagger entrances, nav lens, pass flip, bezel) lives in `src/styles/motion.css`. The S&C coach
 agent (`.claude/agents/sc-coach.md`) owns exercise accuracy: animated icons, `coachTips.ts`, plan audits.

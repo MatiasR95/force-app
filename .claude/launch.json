@@ -6,6 +6,13 @@
       "runtimeExecutable": "C:\\Users\\Matia\\run-force-dev.cmd",
       "runtimeArgs": [],
       "port": 5173
+    },
+    {
+      "name": "force-test",
+      "runtimeExecutable": "C:\\Users\\Matia\\node-portable\\node-v24.16.0-win-x64\\node.exe",
+      "runtimeArgs": ["node_modules/vite/bin/vite.js", "preview", "--host", "--port", "4173", "--strictPort"],
+      "port": 4173,
+      "url": "http://localhost:4173"
     }
   ]
 }

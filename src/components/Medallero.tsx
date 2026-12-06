@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { RECORD_LIFTS, liftLabel, wcLabel, weightClass } from '../lib/records'
+import { liftLabel, wcLabel, weightClass } from '../lib/records'
 import { getGender, getBodyweight, getMyRecords, getSessions, getCheckins, getClientName } from '../lib/store'
 import { currentStreakWeeks } from '../lib/metrics'
 import {
@@ -34,7 +34,7 @@ export function Medallero() {
   const [share, setShare] = useState<ShareData | null>(null)
   const gender = getGender()
   if (!gender) {
-    return <p className="text-white/45 text-sm text-center py-6">Elegí tu categoría (Mujeres / Hombres) al entrar para ver tus medallas. 🏅</p>
+    return <p className="text-white/45 text-sm text-center py-6">Elegí tu categoría (Mujeres / Hombres) al entrar para ver tus medallas.</p>
   }
   const cat = (weightClass(gender, getBodyweight())?.key ?? defaultCat(gender)) as never
   const records = getMyRecords()
@@ -51,9 +51,11 @@ export function Medallero() {
 
   return (
     <>
-      <p className="text-white/45 text-xs mb-4 flex items-center gap-1.5">
-        <Sparkles size={12} className="text-gold/70" /> Se desbloquean solas cuando entrenás y rompés tus marcas. Tocá una para conocer su historia. Categoría: <b className="text-white/70">{wcLabel(cat)}</b>.
-      </p>
+      <div className="mb-4 flex items-start gap-2.5">
+        <Sparkles size={13} className="text-gold/70 shrink-0 mt-0.5" />
+        <p className="flex-1 text-white/50 text-xs leading-relaxed">Se desbloquean solas cuando entrenás y rompés tus marcas. Tocá una para conocer su historia.</p>
+        <span className="shrink-0 whitespace-nowrap rounded-full border border-gold/30 bg-gold/[0.07] px-2.5 py-1 text-[0.62rem] font-black uppercase tracking-wide text-gold tabular-nums">{wcLabel(cat)}</span>
+      </div>
 
       <Section icon={<Flame size={14} />}>Constancia</Section>
       <div className="space-y-2 mb-6">
@@ -74,7 +76,6 @@ export function Medallero() {
       <Section icon={<Dumbbell size={14} />}>Fuerza · por categoría</Section>
       <div className="space-y-2">
         {lifts.map((m) => {
-          const lift = RECORD_LIFTS.find((l) => l.key === m.lift)!
           const isDom = m.lift === 'dominadas'
           const open = () => setDetail({
             kind: 'lift', title: liftLabel(m.lift), icon: <Dumbbell size={38} />, tier: m.tier, lift: m.lift,
@@ -84,10 +85,10 @@ export function Medallero() {
           })
           return (
             <button key={m.lift} onClick={open}
-              className="card w-full p-3 flex items-center gap-3 text-left active:scale-[0.99]">
+              className="press card w-full p-3 flex items-center gap-3 text-left">
               <Medal tier={m.tier} icon={<Dumbbell size={22} />} size={52} locked={!m.tier} shine />
               <div className="flex-1 min-w-0">
-                <div className="font-bold text-white text-sm truncate">{lift.emoji} {liftLabel(m.lift)}</div>
+                <div className="font-bold text-white text-sm truncate">{liftLabel(m.lift)}</div>
                 {m.tier
                   ? <div className="text-xs"><span style={{ color: TIER_COLOR[m.tier] }} className="font-black">{TIER_LABEL[m.tier]}</span><span className="text-white/45"> · tu mejor {fmt(m.value)}{isDom ? ' kg lastre' : ' kg'}</span></div>
                   : <div className="text-xs text-white/45">Sin medalla todavía</div>}
@@ -155,7 +156,7 @@ function MedalSheet({ detail, onClose, onShare }: {
             <Share2 size={17} /> Compartir medalla
           </button>
         ) : (
-          <p className="mt-5 text-white/50 text-xs">Todavía no es tuya — pero ya sabés lo que pide. 💪</p>
+          <p className="mt-5 text-white/50 text-xs">Todavía no es tuya — pero ya sabés lo que pide.</p>
         )}
       </div>
     </BottomSheet>
@@ -170,7 +171,7 @@ function LadderRow({ label, icon, value, unit, state, onOpen }: {
   const nextN = state.next?.n ?? null
   const pct = nextN ? Math.min(100, Math.round(((value - prevN) / (nextN - prevN)) * 100)) : 100
   return (
-    <button onClick={onOpen} className="card w-full p-3 flex items-center gap-3 text-left active:scale-[0.99]">
+    <button onClick={onOpen} className="press card w-full p-3 flex items-center gap-3 text-left">
       <Medal tier={cur} icon={icon} size={52} locked={!cur} shine />
       <div className="flex-1 min-w-0">
         <div className="font-bold text-white text-sm">{label}: <span className="text-gold">{fmt(value)}</span> {unit}</div>
@@ -180,7 +181,7 @@ function LadderRow({ label, icon, value, unit, state, onOpen }: {
             <div className="h-1.5 rounded-bar bg-white/8 overflow-hidden mt-1.5"><div className="h-full rounded-bar bg-gold-fill" style={{ width: `${pct}%` }} /></div>
             <div className="text-[0.62rem] text-white/40 mt-1">Próxima a {fmt(nextN)} {unit}</div>
           </>
-          : <div className="text-[0.62rem] text-gold/80 mt-1">¡Máximo nivel! Y sigue contando 🔥</div>}
+          : <div className="text-[0.62rem] text-gold/80 mt-1">¡Máximo nivel! Y sigue contando</div>}
       </div>
       <ChevronRight size={16} className="text-white/25 shrink-0" />
     </button>

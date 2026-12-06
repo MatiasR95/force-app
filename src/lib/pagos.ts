@@ -41,6 +41,11 @@ export interface PagoInfo {
   actualizadoAl: string    // 'YYYY-MM-DD': último pago cargado en la planilla del mes
   grupo?: PagoGrupo | null // null / ausente = paga lo suyo
   config?: PagoConfig      // alias/CVU/recargo, del tab `pagos_config`
+  dias?: number | null     // veces por semana según el padrón (`DaysPerWeek`)
+  /** ¿Entrena hoy? Tiene turno vigente en el Panel o pagó el mes pasado. `false` =
+   *  se fue sin que nadie marcara la baja: no se le reclama nada en Hoy. */
+  activo?: boolean
+  precios?: Array<{ dias: number; monto: number }> // tabla `Cuotas` del mes
 }
 
 /** ¿El grupo tiene el mes cubierto?
@@ -64,6 +69,8 @@ export interface PagoConfig {
   titular?: string
   whatsapp?: string           // para "ya la pagué, avisanos"
   recargoSemanal?: number     // $ por cada semana de atraso pasado el día 10
+  diaLimite?: number          // `dia_limite` en pagos_config; si no está, el 10
+  banco?: string              // dónde está la cuenta ("Mercado Pago", "Brubank"…)
 }
 
 /** Último día para abonar sin recargo. */
@@ -119,13 +126,16 @@ export type PagoVisibilidad = 'oculta' | 'linea' | 'tarjeta'
 export const DIA_PRIMER_AVISO = 5
 
 export function visibilidadEnInicio(
-  estado: PagoEstado, hoy = new Date(), grupo?: PagoGrupo | null,
+  estado: PagoEstado, hoy = new Date(), grupo?: PagoGrupo | null, activo?: boolean,
 ): PagoVisibilidad {
   // A quien no paga nunca se le reclama: no puede pagar una cuota que paga otro, así
   // que ponerle un cartel de deuda es pasarle un problema ajeno. Su estado
   // vive en Perfil, en tono neutro, y el aviso del 10 le llega al pagador.
   if (grupo && !grupo.soyPagador) return 'oculta'
   if (estado === 'al_dia') return 'oculta'
+  // Sin turno y sin pago el mes pasado: lo más probable es que ya no entrene.
+  // Reclamarle una cuota a quien se fue es lo peor que puede decir esta tarjeta.
+  if (activo === false) return 'oculta'
   if (estado === 'ultimo_dia' || estado === 'vencida') return 'tarjeta'
   return hoy.getDate() >= DIA_PRIMER_AVISO ? 'linea' : 'oculta'
 }
@@ -184,8 +194,12 @@ export function demoPago(estado: PagoEstado, rol: DemoRol = 'sola', hoy = new Da
           cuotasRegistradas: pagado ? 3 : 0, cuotasTotales: 3,
         }
         : null
-  const monto = rol === 'pagadora' ? 141000 : 49000
-  const base: PagoInfo = { periodo, estado, monto, actualizadoAl: '2026-09-13', grupo }
-  if (pagado) return { ...base, pagadoEl: '2026-09-02', medio: 'Transferencia' }
+  const monto = rol === 'pagadora' ? 159000 : 53000
+  const actualizadoAl = `${periodo}-${String(Math.max(1, hoy.getDate() - 1)).padStart(2, '0')}`
+  const base: PagoInfo = {
+    periodo, estado, monto, actualizadoAl, grupo, dias: 3, activo: true,
+    precios: [1, 2, 3, 4, 5, 6].map((d) => ({ dias: d, monto: [49000, 51000, 53000, 55000, 57000, 60000][d - 1] })),
+  }
+  if (pagado) return { ...base, pagadoEl: `${periodo}-02`, medio: 'Transferencia' }
   return base
 }

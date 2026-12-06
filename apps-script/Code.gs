@@ -13,6 +13,8 @@
  *   getRoutine&token=...   → { title, values }     (current sheet as 2D array)
  *   getHistory&token=...   → [ { id, title } ]      (past cycles in Historial/)
  *   getMyLog&token=...     → { genero, rows }       (own check-ins/sessions, new-phone restore)
+ *   getCuenta&token=...    → { pago, turnos, socio } (cuota + turnos from the Panel sheets)
+ *   getPago&token=...      → pago only (older app builds)
  * POST (JSON body):
  *   { action:'logInput', token, items:[...] }       → appends to Seguimiento
  *
@@ -44,6 +46,20 @@ var COACH_NOTES_SHEET_ID = '1xcsMv97SA8PMwFAkDgc1G6aO_J6a6-eDybCSjt0E0pM'
 // está compartida con la cuenta del gym como **Lector**: este backend solo la lee y
 // no puede escribirla ni por error. Ver docs/PLAN-PAGOS.md.
 var PAGOS_SHEET_ID = '1h_aGDJv6uEHFn7lnkD5GzzJnnkclnyTbQIfZm-DqdSY'
+// The file has the YEAR in its name ("Pagos FORCE 2026"). On January 1st the month tab
+// lives in next year's file: load its id in `pagos_config` as `planilla_pagos_2027`
+// (any year) and nothing here has to change. `planilla_pagos` alone overrides this
+// constant for every year. Both stay server-side: they never reach a phone.
+
+// "FORCE Panel — Datos": the coaches' Panel (malu-brand/6-clientes/force/panel). The
+// app READS three tabs: `Turnos_Plantilla` (who trains when, by ClientID — the ONLY
+// source of schedules since 2026-11-04), `Socios_Estado` (bajas / pausas, and the
+// "duplicada: queda X" redirects) and `Socios_Alias` (renames). Owned by Matías'
+// personal account: share it with the gym account as VIEWER, never editor (its
+// `Panel_Usuarios` tab decides who is admin). `planilla_panel` in `pagos_config`
+// overrides this id. If it can't be read, turnos just don't show and cuota falls back
+// to the payments sheet alone.
+var PANEL_SHEET_ID = '1IxIJVGUs05n3PUI5O7guaeXI5poUsGiilyRVCteAnt0'
 
 // ---- routing --------------------------------------------------------------
 function doGet(e) {
@@ -56,6 +72,7 @@ function doGet(e) {
     if (action === 'getBirthdays') return json(getBirthdays_(e.parameter.token))
     if (action === 'getNews') return json(getNews_(e.parameter.token))
     if (action === 'getPago') return json(getPago_(e.parameter.token))
+    if (action === 'getCuenta') return json(getCuenta_(e.parameter.token))
     if (action === 'getMyLog') return json(getMyLog_(e.parameter.token))
     if (action === 'ping') return json({ ok: true })
     return json({ error: 'unknown action: ' + action }, 400)
@@ -815,6 +832,13 @@ function getNews_(token) {
     var titulo = String(r[2] || '').trim()
     if (!titulo) continue
     var desde = fmtDateCell_(r[0]), hasta = fmtDateCell_(r[1])
+    // `hasta` BEFORE `desde` is a typo (Dec 2026: desde 2026-12-04, hasta 2026-11-10 hid
+    // the "cerramos el 8" notice from everyone). Read it as "a week from desde" instead
+    // of silently dropping a closure notice.
+    if (desde && hasta && hasta < desde) {
+      var d0 = new Date(desde + 'T12:00:00'); d0.setDate(d0.getDate() + 7)
+      hasta = localIso_(d0)
+    }
     if (desde && today < desde) continue        // not open yet
     if (hasta && today > hasta) continue         // expired
     out.push({ titulo: titulo, mensaje: String(r[3] || '').trim(), tipo: String(r[4] || 'info').trim().toLowerCase(), desde: desde, hasta: hasta })
@@ -1074,45 +1098,126 @@ function coachDigestWhere() {
   return msg
 }
 
-// ---- getPago: estado de cuota (SOLO LECTURA) -------------------------------
+// ---- cuenta del socio: cuota + turnos (SOLO LECTURA) -----------------------
 //
-// Lee `Pagos FORCE 2026` y responde si el socio está al día. No escribe una sola
-// celda ahí: la planilla está compartida como Lector a propósito. Las filas las
-// cargan Matías y Fer a mano, como siempre. Ver docs/PLAN-PAGOS.md.
+// Lo organizativo que el socio necesita saber de FORCE, leído de las mismas planillas
+// que usan Matías, Fer y los coaches:
+//   - la cuota: `Pagos FORCE <año>` (el maestro de cobros, que escriben el Panel,
+//     force-pagos-automation y Matías/Fer a mano)
+//   - los turnos: `FORCE Panel — Datos` → `Turnos_Plantilla`
+//   - bajas, duplicados y renombres: `Socios_Estado` y `Socios_Alias` del Panel
+// No se escribe UNA celda en ninguna. Ver docs/PLAN-PAGOS.md y docs/CUENTA.md.
 
 var MESES_ES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
   'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
 
-function getPago_(token) {
-  var c = clientFor_(token)
-  // Sin `clientid` no hay forma SEGURA de saber qué socio es (los nombres de las dos
-  // planillas no coinciden). Antes que arriesgar un cruce por nombre y decirle a
-  // alguien que está al día que debe plata, no se muestra nada.
-  if (!c.clientId) return { sinDatos: true }
+/** El día límite por defecto. `dia_limite` en `pagos_config` lo cambia sin publicar. */
+var DIA_LIMITE_DEF = 10
 
+function getPago_(token) {
+  return cuentaDe_(clientFor_(token)).pago
+}
+
+function getCuenta_(token) {
+  return cuentaDe_(clientFor_(token))
+}
+
+/**
+ * { pago, turnos, socio } para un socio. Cacheado 10 min por token: las dos planillas
+ * de fondo se leen UNA vez para todo el gimnasio (padronPagos_ / panelDatos_), y esto
+ * es sólo el cruce.
+ *
+ * Cada pata se degrada sola: sin la planilla del Panel no hay turnos pero la cuota
+ * sigue; sin la de pagos no hay cuota pero los turnos siguen. Nunca se inventa una
+ * deuda: ante cualquier duda, `sinDatos` y la tarjeta no sale.
+ */
+function cuentaDe_(c) {
   var cache = CacheService.getScriptCache()
-  var key = 'pago:' + token
+  var key = 'cuenta:' + c.token
   var hit = cache.get(key)
   if (hit) return JSON.parse(hit)
 
-  // Si la planilla de pagos no se puede leer (no está compartida con la cuenta del
-  // gym, la movieron, la renombraron), esto NO puede romper Inicio ni inventar una
-  // deuda: se degrada a "no hay nada que mostrar" y el error queda en el log del
-  // servidor para que se pueda diagnosticar.
-  var padron
-  try {
-    padron = padronPagos_()            // cacheado aparte: lo comparten todos los socios
-  } catch (err) {
-    try { console.error('getPago: no pude leer la planilla de pagos — ' + err) } catch (e2) { /* no-op */ }
-    return { sinDatos: true }
+  var padron = null, panel = null
+  try { padron = padronPagos_() } catch (err) {
+    try { console.error('cuenta: no pude leer la planilla de pagos — ' + err) } catch (e) { /* no-op */ }
   }
-  var yo = padron.socios[c.clientId]
-  if (!yo) return { sinDatos: true }   // `clientid` que ya no existe en `Clients`
+  try { panel = panelDatos_() } catch (err2) {
+    try { console.error('cuenta: no pude leer la planilla del Panel — ' + err2) } catch (e) { /* no-op */ }
+  }
+
+  var socio = resolverSocio_(c, padron, panel)
+  var out = { pago: { sinDatos: true }, turnos: null, socio: { estado: socio ? socio.estado : 'desconocido' } }
+
+  // De baja o en pausa: ni cuota ni turnos. Cobrarle a alguien que se fue, o mostrarle
+  // un turno que ya cerraron, es exactamente lo que no tiene que pasar.
+  if (socio && (socio.estado === 'activo')) {
+    if (panel) out.turnos = turnosDe_(panel, socio.id)
+    if (padron) out.pago = pagoDe_(padron, panel, socio.id, out.turnos)
+  }
+
+  try { cache.put(key, JSON.stringify(out), 600) } catch (e) { /* best-effort */ }
+  return out
+}
+
+/**
+ * Qué socio del padrón es este token. Tres pasos, ninguno adivina:
+ *  1. el `clientid` del tab `clientes` (lo carga backfillClientIds o una persona);
+ *  2. si falta o ya no existe: el nombre de la carpeta IGUAL (sin tildes ni mayúsculas)
+ *     al del padrón o a un alias que alguien cargó en `Socios_Alias`, y SÓLO si da un
+ *     único ClientID. Es igualdad, no parecido: dos candidatos = no se muestra nada;
+ *  3. si ese ClientID quedó de baja como «duplicada: queda X», se sigue a X.
+ * Devuelve { id, estado } o null.
+ */
+function resolverSocio_(c, padron, panel) {
+  var socios = padron ? padron.socios : null
+  var estados = panel ? panel.estados : {}
+  var id = String(c.clientId || '').trim()
+
+  if (!id || (socios && !socios[id] && !estados[id])) {
+    var k = normPago_(c.nombre)
+    var ids = {}
+    if (socios) for (var sid in socios) if (normPago_(socios[sid].nombre) === k) ids[sid] = true
+    var al = (panel && panel.aliasIdx[k]) || []
+    for (var a = 0; a < al.length; a++) ids[al[a]] = true
+    var lista = Object.keys(ids)
+    if (lista.length === 1) id = lista[0]
+    else if (!id) return null
+  }
+
+  for (var hop = 0; hop < 4; hop++) {
+    var e = estados[id]
+    if (e && e.queda && e.queda !== id) id = e.queda
+    else break
+  }
+  var est = estados[id] ? estados[id].estado : 'activo'
+  return { id: id, estado: est || 'activo' }
+}
+
+/** La cuota de UN socio, a partir del padrón del mes. */
+function pagoDe_(padron, panel, id, turnos) {
+  if (!padron.tabDelMes) return { sinDatos: true }   // la pestaña del mes no existe todavía
+  var yo = padron.socios[id]
+  if (!yo) return { sinDatos: true }
+  var renombres = (panel && panel.renombres) || {}
+
+  // Los nombres con los que puede figurar en el maestro: el del padrón y los VIEJOS que
+  // dejó un renombre desde el Panel. Las grafías de la grilla NO: podrían tapar a un
+  // moroso con el cobro de otro (misma regla que el Panel, snapshot.js).
+  function filaDe(sid, tabla) {
+    var s = padron.socios[sid]
+    if (!s) return null
+    var nombres = [s.nombre].concat(renombres[sid] || [])
+    for (var i = 0; i < nombres.length; i++) {
+      var f = tabla[normPago_(nombres[i])]
+      if (f) return f
+    }
+    return null
+  }
 
   // --- grupo familiar ---
-  var pagadorId = yo.pagaPor || c.clientId
+  var pagadorId = yo.pagaPor && padron.socios[yo.pagaPor] ? yo.pagaPor : id
   var miembrosIds = padron.grupos[pagadorId] || [pagadorId]
-  var soyPagador = !yo.pagaPor
+  var soyPagador = pagadorId === id
   var grupo = null
   if (miembrosIds.length > 1) {
     var nombres = [], registradas = 0
@@ -1120,7 +1225,7 @@ function getPago_(token) {
       var m = padron.socios[miembrosIds[i]]
       if (!m) continue
       nombres.push(primerNombre_(m.nombre))
-      if (padron.pagaron[normPago_(m.nombre)]) registradas++
+      if (filaDe(miembrosIds[i], padron.pagaron)) registradas++
     }
     var pagador = padron.socios[pagadorId]
     grupo = {
@@ -1132,20 +1237,16 @@ function getPago_(token) {
     }
   }
 
-  // --- pagado? ---
-  // Alcanza con que CUALQUIERA del grupo tenga fila: hay grupos donde la fila del mes
-  // está cargada a nombre de un hijo y quien paga es la madre. Mirar solo al pagador
-  // dejaría a todo el grupo marcado como deudor.
-  var pagado = false, pagadoEl = '', medio = ''
+  // --- pagado? ---  alcanza con que CUALQUIERA del grupo tenga fila (la de los Suárez
+  // está a nombre de Charo y paga Fernanda).
+  var pagado = false, pagadoEl = '', medio = '', pagoAnterior = false
   for (var j = 0; j < miembrosIds.length; j++) {
-    var mm = padron.socios[miembrosIds[j]]
-    if (!mm) continue
-    var fila = padron.pagaron[normPago_(mm.nombre)]
+    var fila = filaDe(miembrosIds[j], padron.pagaron)
     if (fila) { pagado = true; if (!pagadoEl) { pagadoEl = fila.fecha; medio = fila.medio } }
+    if (filaDe(miembrosIds[j], padron.pagaronAnterior)) pagoAnterior = true
   }
 
-  // --- monto esperado ---
-  // El pagador de un grupo ve el total del grupo; el resto, lo suyo.
+  // --- monto esperado --- el pagador de un grupo ve el total del grupo.
   var monto = null
   if (soyPagador && miembrosIds.length > 1) {
     monto = 0
@@ -1158,32 +1259,47 @@ function getPago_(token) {
     monto = montoDe_(padron, yo)
   }
 
+  var config = pagosConfig_()
   var out = {
     periodo: padron.periodo,
-    estado: estadoCuota_(pagado),
+    estado: estadoCuota_(pagado, config.diaLimite || DIA_LIMITE_DEF),
     monto: monto,
+    dias: yo.dias || null,
     actualizadoAl: padron.actualizadoAl,
     grupo: grupo,
-    config: pagosConfig_(),   // alias / CVU / recargo: viajan acá para no pedir 2 veces
+    // ¿Es socio que entrena HOY? Tiene un turno vigente en el Panel, o pagó el mes
+    // pasado. Sin ninguna de las dos (se fue sin que nadie marque la baja), la app no
+    // le reclama nada en Hoy: el estado queda sólo en su pase.
+    activo: !!(pagado || pagoAnterior || (turnos && turnos.fijos && turnos.fijos.length)),
+    precios: padron.listaPrecios,
+    config: config,
   }
   if (pagado) { out.pagadoEl = pagadoEl; out.medio = medio }
-  try { cache.put(key, JSON.stringify(out), 600) } catch (e) { /* best-effort */ }
   return out
 }
 
+/** Los turnos de UN socio: los fijos vigentes y las recuperaciones de las próximas 2 semanas. */
+function turnosDe_(panel, id) {
+  return {
+    fijos: panel.turnos[id] || [],
+    recuperos: panel.recuperos[id] || [],
+  }
+}
+
 /** `al_dia` | `por_vencer` | `ultimo_dia` | `vencida`. El front lo recalcula con la
- *  fecha del teléfono (la respuesta se cachea 10 min y el día 10 no puede llegar tarde);
- *  acá va el mismo cálculo para que la respuesta sirva por sí sola. */
-function estadoCuota_(pagado) {
+ *  fecha del teléfono (la respuesta se cachea 10 min y el día límite no puede llegar
+ *  tarde); acá va el mismo cálculo para que la respuesta sirva por sí sola. */
+function estadoCuota_(pagado, limite) {
   if (pagado) return 'al_dia'
   var dia = new Date().getDate()
-  if (dia < 10) return 'por_vencer'
-  if (dia === 10) return 'ultimo_dia'
+  var lim = limite || DIA_LIMITE_DEF
+  if (dia < lim) return 'por_vencer'
+  if (dia === lim) return 'ultimo_dia'
   return 'vencida'
 }
 
-/** Monto esperado de UN socio: `MontoPactado` pisa a `Pricing`. Sin días cargados no
- *  se puede calcular, y se prefiere no mostrar monto antes que mostrar uno inventado. */
+/** Monto esperado de UN socio: `MontoPactado` pisa a la tabla de `Cuotas`. Sin días
+ *  cargados no se puede calcular, y se prefiere no mostrar monto antes que inventarlo. */
 function montoDe_(padron, socio) {
   if (!socio) return null
   if (socio.montoPactado) return socio.montoPactado
@@ -1192,23 +1308,42 @@ function montoDe_(padron, socio) {
   return p || null
 }
 
+/** La primera pestaña que existe de una lista de nombres. `Clients` → `Clientes` y
+ *  `Pricing` → `Cuotas` se renombraron en el maestro (lo leyó el Panel el 2026-09-16):
+ *  con el nombre viejo solo, `getSheetByName` devolvía null y la cuota se apagaba para
+ *  TODOS sin un solo error a la vista. */
+function hojaDe_(ss, nombres) {
+  for (var i = 0; i < nombres.length; i++) {
+    var sh = ss.getSheetByName(nombres[i])
+    if (sh) return sh
+  }
+  throw new Error('falta la pestaña ' + nombres.join(' / ') + ' en ' + ss.getName())
+}
+
+/** El id del maestro de cobros para un año: `planilla_pagos_<año>` > `planilla_pagos` > constante. */
+function pagosSheetId_(anio) {
+  var kv = configKv_()
+  return kv['planilla_pagos_' + anio] || kv.planilla_pagos || PAGOS_SHEET_ID
+}
+
 /**
  * El padrón + los pagos del mes, en un blob chico que comparten TODOS los socios.
- * Cacheado 10 minutos: sin esto cada teléfono releería las tres pestañas enteras y a
- * la hora pico se satura la cuota de ejecuciones simultáneas de la cuenta del gym.
+ * Cacheado 10 minutos: sin esto cada teléfono releería las pestañas enteras y a la
+ * hora pico se satura la cuota de ejecuciones simultáneas de la cuenta del gym.
  */
 function padronPagos_() {
   var cache = CacheService.getScriptCache()
-  var hit = cache.get('padron')
+  var hit = cache.get('padron2')
   if (hit) return JSON.parse(hit)
 
-  var ss = SpreadsheetApp.openById(PAGOS_SHEET_ID)
   var hoy = new Date()
-  var periodo = hoy.getFullYear() + '-' + pad2_(hoy.getMonth() + 1)
-  var mesNombre = MESES_ES[hoy.getMonth()]
+  var anio = hoy.getFullYear(), mesIdx = hoy.getMonth()
+  var periodo = anio + '-' + pad2_(mesIdx + 1)
+  var mesNombre = MESES_ES[mesIdx]
+  var ss = SpreadsheetApp.openById(pagosSheetId_(anio))
 
-  // --- Clients ---
-  var cl = ss.getSheetByName('Clients').getDataRange().getValues()
+  // --- Clientes (el padrón; antes `Clients`) ---
+  var cl = hojaDe_(ss, ['Clientes', 'Clients']).getDataRange().getValues()
   var iId = col_(cl[0], 'clientid'), iNom = col_(cl[0], 'nombreapellido')
   var iDias = col_(cl[0], 'daysperweek'), iPaga = col_(cl[0], 'pagapor')
   var iPact = col_(cl[0], 'montopactado')
@@ -1224,58 +1359,177 @@ function padronPagos_() {
     }
   }
   for (var id2 in socios) {
-    var jefe = socios[id2].pagaPor || id2
+    var jefe = socios[id2].pagaPor && socios[socios[id2].pagaPor] ? socios[id2].pagaPor : id2
     if (!grupos[jefe]) grupos[jefe] = []
     grupos[jefe].push(id2)
   }
 
-  // --- Pricing del mes ---
-  var pr = ss.getSheetByName('Pricing').getDataRange().getValues()
+  // --- precios del mes (`Cuotas`; antes `Pricing`) ---
+  var pr = hojaDe_(ss, ['Cuotas', 'Pricing']).getDataRange().getValues()
   var pDias = col_(pr[0], 'daysperweek'), pPrecio = col_(pr[0], 'baseprice'), pMes = col_(pr[0], 'month')
   var precios = {}
   for (var k = 1; k < pr.length; k++) {
-    if (String(pr[k][pMes]).trim() === periodo) precios[String(pr[k][pDias]).trim()] = Number(pr[k][pPrecio]) || 0
+    if (mesCelda_(pr[k][pMes]) !== periodo) continue
+    var d = Number(pr[k][pDias]) || 0, monto = Number(String(pr[k][pPrecio]).replace(/[^0-9.]/g, '')) || 0
+    if (d && monto) precios[String(d)] = monto
   }
+  var listaPrecios = Object.keys(precios).map(function (x) { return { dias: Number(x), monto: precios[x] } })
+    .sort(function (a, b) { return a.dias - b.dias })
 
-  // --- pestaña del mes ---
-  // Se busca por nombre de pestaña y se VALIDA contra la columna `Mes de Pago`: si el
-  // mes no coincide, mejor no mostrar nada que marcar deudor a todo el gimnasio.
-  var pagaron = {}, actualizadoAl = ''
-  var sh = pestanaDelMes_(ss, mesNombre)
-  if (sh) {
+  // --- cobros: la pestaña del mes Y la del mes anterior ---
+  // Hay quien paga el mes que viene el último día del anterior: según quién la cargó,
+  // esa fila cae en una pestaña o en la otra. Se leen las dos y manda `Mes de Pago`.
+  // La del mes anterior también dice si pagó el mes pasado (señal de socio activo).
+  var tab = pestanaDelMes_(ss, mesNombre, anio)
+  var antIdx = (mesIdx + 11) % 12, antAnio = mesIdx === 0 ? anio - 1 : anio
+  var ssAnt = antAnio === anio ? ss : abrirSinFallar_(pagosSheetId_(antAnio))
+  var tabAnt = ssAnt ? pestanaDelMes_(ssAnt, MESES_ES[antIdx], antAnio) : null
+
+  var pagaron = {}, pagaronAnterior = {}, actualizadoAl = ''
+  ;[tab, tabAnt].forEach(function (sh) {
+    if (!sh) return
     var mv = sh.getDataRange().getValues()
     // por NOMBRE de encabezado: febrero no tiene columna `Medio` y el formato cambia
     var mNom = col_(mv[0], 'nombreyapellido'), mMes = col_(mv[0], 'mesdepago')
     var mFecha = col_(mv[0], 'fecha'), mMedio = col_(mv[0], 'medio')
+    if (mNom < 0 || mMes < 0) return
     for (var r = 1; r < mv.length; r++) {
       var nom = String(mv[r][mNom] || '').trim()
       if (!nom) continue
-      if (String(mv[r][mMes] || '').trim().toLowerCase() !== mesNombre) continue
+      var mes = normPago_(mv[r][mMes])
       var fecha = mFecha >= 0 ? fechaIso_(mv[r][mFecha]) : ''
-      pagaron[normPago_(nom)] = { fecha: fecha, medio: mMedio >= 0 ? String(mv[r][mMedio] || '') : '' }
-      if (fecha > actualizadoAl) actualizadoAl = fecha
+      if (mes === mesNombre) {
+        pagaron[normPago_(nom)] = { fecha: fecha, medio: mMedio >= 0 ? String(mv[r][mMedio] || '') : '' }
+      } else if (mes === MESES_ES[antIdx]) {
+        pagaronAnterior[normPago_(nom)] = true
+      }
+      if (fecha > actualizadoAl && fecha <= localIso_(hoy)) actualizadoAl = fecha
     }
-  }
+  })
 
   var out = {
     periodo: periodo, socios: socios, grupos: grupos,
-    precios: precios, pagaron: pagaron,
+    precios: precios, listaPrecios: listaPrecios,
+    pagaron: pagaron, pagaronAnterior: pagaronAnterior,
+    // Sin la pestaña del mes NO se puede decir que alguien debe: el 1 de enero, con el
+    // archivo del año nuevo sin cargar, eso marcaba deudor a todo el gimnasio.
+    tabDelMes: !!tab,
     actualizadoAl: actualizadoAl || localIso_(hoy)
   }
-  try { cache.put('padron', JSON.stringify(out), 600) } catch (e) { /* >100 KB: sin caché */ }
+  try { cache.put('padron2', JSON.stringify(out), 600) } catch (e) { /* >100 KB: sin caché */ }
   return out
 }
 
+function abrirSinFallar_(id) {
+  try { return SpreadsheetApp.openById(id) } catch (e) { return null }
+}
+
 /**
- * Alias, CVU, titular, WhatsApp y recargo. Viven en el tab `pagos_config` del Config
- * sheet (clave | valor) para que Matías los cambie sin tocar código ni publicar de
- * nuevo, y para que NUNCA estén escritos en el repo, que es público.
+ * Lo que la app necesita de la planilla del Panel, compartido por todo el gimnasio
+ * (cacheado 10 min). Se lee por NOMBRE de columna: el Panel agrega columnas sin avisar.
+ *   estados:   { ClientID: { estado, queda } }   la ÚLTIMA fila de Socios_Estado gana
+ *   renombres: { ClientID: [nombre viejo] }      sólo filas con nota «renombre…»
+ *   aliasIdx:  { nombre normalizado: [ClientID] } todos los alias, para identificar
+ *   turnos:    { ClientID: [{ dia, hora, desde?, hasta? }] }  vigentes (sin `hasta` o futuro)
+ *   recuperos: { ClientID: [{ fecha, hora }] }    `recupera` de hoy a 14 días
  */
-function pagosConfig_() {
+function panelDatos_() {
   var cache = CacheService.getScriptCache()
-  var hit = cache.get('pagos_config')
+  var hit = cache.get('panel')
   if (hit) return JSON.parse(hit)
-  var out = { alias: '' }
+
+  var ss = SpreadsheetApp.openById(configKv_().planilla_panel || PANEL_SHEET_ID)
+  var hoy = localIso_(new Date())
+  var limite = localIso_(new Date(Date.now() + 14 * 86400000))
+  var out = { estados: {}, renombres: {}, aliasIdx: {}, turnos: {}, recuperos: {} }
+
+  var est = filasDe_(ss, 'Socios_Estado')
+  est.forEach(function (f) {
+    var id = String(f.clientid || '').trim()
+    if (!id) return
+    var desde = fmtDateCell_(f.desde)
+    if (desde && desde > hoy) return                     // una baja programada todavía no corre
+    var estado = normPago_(f.estado) || 'activo'
+    var m = String(f.motivo || '').match(/queda\s+([A-Za-z0-9]+)/i)
+    out.estados[id] = { estado: estado, queda: m ? m[1] : '' }
+  })
+
+  filasDe_(ss, 'Socios_Alias').forEach(function (f) {
+    var id = String(f.clientid || '').trim(), alias = String(f.alias || '').trim()
+    if (!id || !alias) return
+    var k = normPago_(alias)
+    if (!out.aliasIdx[k]) out.aliasIdx[k] = []
+    if (out.aliasIdx[k].indexOf(id) < 0) out.aliasIdx[k].push(id)
+    if (normPago_(f.nota).indexOf('renombre') === 0) (out.renombres[id] = out.renombres[id] || []).push(alias)
+  })
+
+  filasDe_(ss, 'Turnos_Plantilla').forEach(function (f) {
+    var id = String(f.clientid || '').trim()
+    var hasta = fmtDateCell_(f.hasta)
+    if (!id || (hasta && hasta <= hoy)) return           // cerrado: es historia
+    var t = { dia: normPago_(f.dia), hora: horaCelda_(f.hora) }
+    if (!t.dia || !t.hora) return
+    var desde = fmtDateCell_(f.desde)
+    if (desde && desde > hoy) t.desde = desde
+    if (hasta) t.hasta = hasta
+    var lista = out.turnos[id] = out.turnos[id] || []
+    // alguien con su lugar fijo y además un lugar de más en el mismo turno: uno solo
+    if (!lista.some(function (x) { return x.dia === t.dia && x.hora === t.hora })) lista.push(t)
+  })
+
+  filasDe_(ss, 'Turnos_Datos').forEach(function (f) {
+    if (normPago_(f.estado) !== 'recupera') return
+    var id = String(f.clientid || '').trim(), fecha = fmtDateCell_(f.fecha)
+    if (!id || !fecha || fecha < hoy || fecha > limite) return
+    ;(out.recuperos[id] = out.recuperos[id] || []).push({ fecha: fecha, hora: horaCelda_(f.hora) })
+  })
+
+  try { cache.put('panel', JSON.stringify(out), 600) } catch (e) { /* >100 KB: sin caché */ }
+  return out
+}
+
+/** Las filas de una pestaña como objetos { encabezado normalizado: valor }. [] si no existe. */
+function filasDe_(ss, nombre) {
+  var sh = ss.getSheetByName(nombre)
+  if (!sh) return []
+  var v = sh.getDataRange().getValues()
+  if (v.length < 2) return []
+  var head = v[0].map(function (h) { return normPago_(h).replace(/ /g, '') })
+  var out = []
+  for (var r = 1; r < v.length; r++) {
+    var o = {}
+    for (var c = 0; c < head.length; c++) if (head[c]) o[head[c]] = v[r][c]
+    out.push(o)
+  }
+  return out
+}
+
+/** '19:45' a partir de un texto o de una celda con hora. */
+function horaCelda_(v) {
+  if (Object.prototype.toString.call(v) === '[object Date]') {
+    return Utilities.formatDate(v, Session.getScriptTimeZone() || 'America/Argentina/Buenos_Aires', 'HH:mm')
+  }
+  var m = String(v || '').trim().match(/^(\d{1,2})[:.](\d{2})/)
+  return m ? pad2_(Number(m[1])) + ':' + m[2] : ''
+}
+
+/** 'YYYY-MM' a partir de la columna `Month` de Cuotas (texto o fecha). */
+function mesCelda_(v) {
+  if (Object.prototype.toString.call(v) === '[object Date]') {
+    return Utilities.formatDate(v, Session.getScriptTimeZone() || 'America/Argentina/Buenos_Aires', 'yyyy-MM')
+  }
+  return String(v || '').trim().slice(0, 7)
+}
+
+/**
+ * `pagos_config` (clave | valor) ENTERO. Sólo del lado del servidor: acá viven también
+ * los ids de las planillas. Lo que viaja al teléfono es `pagosConfig_()`.
+ */
+function configKv_() {
+  var cache = CacheService.getScriptCache()
+  var hit = cache.get('pagos_kv')
+  if (hit) return JSON.parse(hit)
+  var out = {}
   try {
     var sh = SpreadsheetApp.openById(CONFIG_SHEET_ID).getSheetByName('pagos_config')
     if (sh) {
@@ -1283,35 +1537,53 @@ function pagosConfig_() {
       for (var i = 0; i < rows.length; i++) {
         var k = normPago_(rows[i][0]).replace(/ /g, '_')
         var v = String(rows[i][1] == null ? '' : rows[i][1]).trim()
-        if (!k || !v) continue
-        if (k === 'alias') out.alias = v
-        else if (k === 'cvu' || k === 'cbu') out.cvu = v
-        else if (k === 'titular') out.titular = v
-        else if (k === 'whatsapp') out.whatsapp = v.replace(/[^0-9]/g, '')
-        else if (k === 'recargo_semanal' || k === 'recargo') out.recargoSemanal = Number(String(v).replace(/[^0-9]/g, '')) || 0
+        if (k && v) out[k] = v
       }
     }
-  } catch (e) { /* sin config: la hoja "Cómo pagar" muestra lo que haya */ }
-  try { cache.put('pagos_config', JSON.stringify(out), 600) } catch (e) { /* best-effort */ }
+  } catch (e) { /* sin config: valen las constantes */ }
+  try { cache.put('pagos_kv', JSON.stringify(out), 600) } catch (e) { /* best-effort */ }
   return out
 }
 
 /**
- * La pestaña del mes en curso. No se asume el nombre exacto: hoy son "Septiembre",
- * "Agosto"…, pero alcanza con que alguien la renombre a "Septiembre 2026" para que
- * `getSheetByName` devuelva null y NADIE vea su cuota. Se busca por nombre que
- * CONTENGA el mes y, si no aparece, se revisa la columna `Mes de Pago` de cada
- * pestaña. Si igual no está, se devuelve null y la tarjeta simplemente no sale.
+ * Alias, CVU, titular, WhatsApp, recargo y día límite: lo que el socio necesita para
+ * pagar. Viven en `pagos_config` para que Matías los cambie sin tocar código ni
+ * publicar, y para que NUNCA estén escritos en el repo, que es público.
  */
-function pestanaDelMes_(ss, mesNombre) {
-  var hojas = ss.getSheets()
+function pagosConfig_() {
+  var kv = configKv_()
+  var out = { alias: kv.alias || '' }
+  if (kv.cvu || kv.cbu) out.cvu = String(kv.cvu || kv.cbu).replace(/\s/g, '')
+  if (kv.titular) out.titular = kv.titular
+  if (kv.whatsapp) out.whatsapp = kv.whatsapp.replace(/[^0-9]/g, '')
+  var rec = kv.recargo_semanal || kv.recargo
+  if (rec) out.recargoSemanal = Number(String(rec).replace(/[^0-9]/g, '')) || 0
+  if (kv.dia_limite) out.diaLimite = clampInt_(kv.dia_limite, 1, 28)
+  if (kv.banco) out.banco = kv.banco
+  return out
+}
+
+/**
+ * La pestaña de un mes. Hoy se llaman "Diciembre 2026": se busca la que CONTENGA el mes
+ * y el año; si ninguna lleva año, la que contenga el mes y ningún otro año (así una
+ * "Enero 2026" vieja nunca pasa por la de 2027). Si no aparece, se revisa la columna
+ * `Mes de Pago`. Si igual no está, null: la tarjeta no sale, no inventa deudas.
+ */
+function pestanaDelMes_(ss, mesNombre, anio) {
+  var hojas = ss.getSheets(), sinAnio = null
   for (var i = 0; i < hojas.length; i++) {
-    if (normPago_(hojas[i].getName()).indexOf(mesNombre) >= 0) return hojas[i]
+    var n = normPago_(hojas[i].getName())
+    if (n.indexOf(mesNombre) < 0) continue
+    if (n.indexOf(String(anio)) >= 0) return hojas[i]
+    if (!/\d{4}/.test(n) && !sinAnio) sinAnio = hojas[i]
   }
+  if (sinAnio) return sinAnio
   for (var j = 0; j < hojas.length; j++) {
+    if (/\d{4}/.test(hojas[j].getName()) && hojas[j].getName().indexOf(String(anio)) < 0) continue
+    if (hojas[j].getLastRow() < 2 || hojas[j].getLastColumn() < 1) continue
     var head = hojas[j].getRange(1, 1, 1, hojas[j].getLastColumn()).getValues()[0]
     var cMes = col_(head, 'mesdepago')
-    if (cMes < 0 || hojas[j].getLastRow() < 2) continue
+    if (cMes < 0) continue
     var muestra = hojas[j].getRange(2, cMes + 1, Math.min(5, hojas[j].getLastRow() - 1), 1).getValues()
     for (var k = 0; k < muestra.length; k++) {
       if (normPago_(muestra[k][0]) === mesNombre) return hojas[j]
@@ -1323,7 +1595,7 @@ function pestanaDelMes_(ss, mesNombre) {
 /** Índice de columna por nombre de encabezado, sin acentos, espacios ni mayúsculas. */
 function col_(header, nombre) {
   for (var i = 0; i < header.length; i++) {
-    var h = String(header[i]).normalize('NFD').replace(/[̀-ͯ]/g, '')
+    var h = String(header[i]).normalize('NFD').replace(/[\u0300-\u036f]/g, '')
       .replace(/[^A-Za-z]/g, '').toLowerCase()
     if (h === nombre) return i
   }
@@ -1332,7 +1604,7 @@ function col_(header, nombre) {
 
 /** Nombres para cruzar filas de pago con socios: sin acentos ni dobles espacios. */
 function normPago_(s) {
-  return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '')
+  return String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .replace(/\s+/g, ' ').trim().toLowerCase()
 }
 
@@ -1344,7 +1616,32 @@ function localIso_(d) { return d.getFullYear() + '-' + pad2_(d.getMonth() + 1) +
 function fechaIso_(v) {
   if (v instanceof Date) return localIso_(v)
   var s = String(v || '').trim()
-  var m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/)   // 9/1/2026 = M/D/AAAA
+  var iso = s.match(/^(\d{4})-(\d{2})-(\d{2})/)
+  if (iso) return iso[1] + '-' + iso[2] + '-' + iso[3]
+  var m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/)   // 9/1/2026 = M/D/AAAA (formato del maestro)
   if (m) return m[3] + '-' + pad2_(Number(m[1])) + '-' + pad2_(Number(m[2]))
   return ''
+}
+
+/**
+ * Para correr a mano en el editor: qué ve un socio. Cambiá NOMBRE por el de la carpeta.
+ * Imprime el cruce completo sin el token. Sirve para el "a mí me dice que debo".
+ */
+function probarCuenta() {
+  var NOMBRE = 'Matias Rossi'
+  var rows = SpreadsheetApp.openById(CONFIG_SHEET_ID).getSheetByName('clientes').getDataRange().getValues()
+  for (var i = 1; i < rows.length; i++) {
+    if (normPago_(rows[i][1]) !== normPago_(NOMBRE)) continue
+    var c = { token: '__probar__' + i, nombre: rows[i][1], clientId: String(rows[i][6] || '').trim() }
+    CacheService.getScriptCache().remove('cuenta:' + c.token)
+    Logger.log(JSON.stringify(cuentaDe_(c), null, 2))
+    return
+  }
+  Logger.log('No hay fila con ese nombre en `clientes`.')
+}
+
+/** Borra los cachés de cuota y turnos (después de corregir algo a mano en las planillas). */
+function limpiarCacheCuenta() {
+  CacheService.getScriptCache().removeAll(['padron2', 'panel', 'pagos_kv', 'pagos_config', 'news'])
+  Logger.log('Listo. Los cachés por socio (cuenta:<token>) vencen solos en 10 minutos.')
 }

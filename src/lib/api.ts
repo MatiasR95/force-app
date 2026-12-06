@@ -1,6 +1,7 @@
 import type { Routine } from './types'
 import type { RecordEntry, StreakEntry } from './records'
 import { estadoDePago, type PagoInfo } from './pagos'
+import type { Cuenta, Turnos } from './cuenta'
 import { parseRoutine } from './parser'
 import { ENERO_2026 } from '../data/fixtureEnero2026'
 import { getOutbox, clearOutbox, getMyRecords, reconcileMyRecords, getClientName, setClientName } from './store'
@@ -66,18 +67,50 @@ export async function fetchNews(token: string | null): Promise<NewsItem[]> {
   } catch { return [] } // news is non-critical: never block the home screen
 }
 
-/** Estado de cuota del socio. `null` = no hay nada que mostrar: modo demo, sin token,
- *  socio sin `clientid` cargado, o la lectura falló. Nunca se inventa un estado: una
- *  tarjeta de deuda por un error de lectura es peor que no mostrar nada. */
-export async function fetchPago(token: string | null): Promise<PagoInfo | null> {
+/** Cuota + turnos en un solo viaje (`getCuenta`). Pinta al instante desde la última
+ *  respuesta buena guardada en el teléfono y la refresca por detrás.
+ *
+ *  Con un backend todavía sin `getCuenta` (Apps Script sin republicar) contesta
+ *  `unknown action`: se cae a `getPago` y los turnos simplemente no salen. */
+export async function fetchCuenta(token: string | null): Promise<Cuenta | null> {
   if (isDemo() || !token) return null
+  type Raw = { pago?: PagoInfo & { sinDatos?: boolean }; turnos?: Turnos | null; error?: string }
+  let raw: Raw
   try {
-    const raw = await call<(PagoInfo & { sinDatos?: boolean; error?: string })>('getPago', { token })
-    if (!raw || raw.sinDatos || raw.error || !raw.periodo) return null
-    // El backend cachea 10 minutos, así que su `estado` puede haber quedado del otro
-    // lado del día 10. Acá manda el reloj del teléfono: el socio ve SU día.
-    return { ...raw, estado: estadoDePago(raw.estado === 'al_dia') }
-  } catch { return null } // la cuota no bloquea Inicio
+    raw = await call<Raw>('getCuenta', { token })
+    if (raw?.error && /unknown action/i.test(raw.error)) {
+      raw = { pago: await call<PagoInfo & { sinDatos?: boolean }>('getPago', { token }), turnos: null }
+    }
+  } catch { return null }
+  if (!raw || raw.error) return null
+  const p = raw.pago
+  const pago = p && !p.sinDatos && p.periodo
+    ? { ...p, estado: estadoDePago(p.estado === 'al_dia', new Date(), p.config?.diaLimite) }
+    : null
+  const turnos = raw.turnos && Array.isArray(raw.turnos.fijos)
+    ? { fijos: raw.turnos.fijos, recuperos: raw.turnos.recuperos ?? [] }
+    : null
+  const out: Cuenta = { pago, turnos, leidoEl: Date.now() }
+  try { localStorage.setItem(CUENTA_KEY, JSON.stringify(out)) } catch { /* quota */ }
+  return out
+}
+
+const CUENTA_KEY = 'force.cache.cuenta'
+
+/** La última cuenta leída en ESTE teléfono (es del socio, no de un tablero). El
+ *  estado de la cuota se recalcula con la fecha de hoy: un "por vencer" guardado
+ *  el día 9 no puede seguir diciendo eso el 12. Una respuesta de otro mes no sirve. */
+export function cachedCuenta(): Cuenta | null {
+  try {
+    const c = JSON.parse(localStorage.getItem(CUENTA_KEY) ?? 'null') as Cuenta | null
+    if (!c || typeof c.leidoEl !== 'number') return null
+    const hoy = new Date()
+    const periodo = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}`
+    const pago = c.pago && c.pago.periodo === periodo
+      ? { ...c.pago, estado: estadoDePago(c.pago.estado === 'al_dia', hoy, c.pago.config?.diaLimite) }
+      : null
+    return { ...c, pago }
+  } catch { return null }
 }
 
 /** History list (past cycles in Historial/). */
@@ -95,17 +128,31 @@ export async function fetchHistory(token: string | null): Promise<Array<{ id: st
 // kept locally so the screen paints INSTANTLY on the next visit, while the fresh
 // fetch updates it in the background. Boards are gym-wide (no per-member data
 // risk) and short-lived staleness is invisible in practice.
-function cacheGet<T>(key: string): T | null {
-  try { const raw = localStorage.getItem(key); return raw ? (JSON.parse(raw) as T) : null } catch { return null }
+// Boards are LISTS: anything else (an `{ error }` body from an older build's cache)
+// would crash the screen that seeds its state from here, so it reads as "no cache".
+function cacheGet<T>(key: string): T[] | null {
+  try {
+    const raw = localStorage.getItem(key)
+    const val = raw ? JSON.parse(raw) : null
+    return Array.isArray(val) ? (val as T[]) : null
+  } catch { return null }
 }
 function cacheSet(key: string, val: unknown): void {
   try { localStorage.setItem(key, JSON.stringify(val)) } catch { /* quota */ }
 }
-export const cachedRecords = (): RecordEntry[] | null => cacheGet<RecordEntry[]>('force.cache.records')
-export const cachedStreaks = (): StreakEntry[] | null => cacheGet<StreakEntry[]>('force.cache.streaks')
+
+/** A board read. Apps Script answers 200 with `{ error }` when it rejects one (bad
+ *  token, quota), so a non-list must throw — never be cached, filtered or rendered. */
+async function callList<T>(action: string, token: string): Promise<T[]> {
+  const res = await call<T[] | { error?: string }>(action, { token })
+  if (!Array.isArray(res)) throw new Error(`${action} → ${(res as { error?: string })?.error ?? 'respuesta inesperada'}`)
+  return res
+}
+export const cachedRecords = (): RecordEntry[] | null => cacheGet<RecordEntry>('force.cache.records')
+export const cachedStreaks = (): StreakEntry[] | null => cacheGet<StreakEntry>('force.cache.streaks')
 
 export interface BirthdayEntry { client: string; mmdd: string } // 'MM-DD' — never a year
-export const cachedBirthdays = (): BirthdayEntry[] | null => cacheGet<BirthdayEntry[]>('force.cache.cumples')
+export const cachedBirthdays = (): BirthdayEntry[] | null => cacheGet<BirthdayEntry>('force.cache.cumples')
 
 /** Today's cumpleaños in the room. Reads the gym board and, when the member has
  *  their own date saved, upserts it in the same round trip (same shape as the
@@ -123,7 +170,7 @@ export async function fetchBirthdays(token: string | null, mine?: { client: stri
       body: JSON.stringify({ action: 'postBirthday', token, mmdd: mine.mmdd }),
     }).catch(() => {})
   }
-  const list = await call<BirthdayEntry[]>('getBirthdays', { token })
+  const list = await callList<BirthdayEntry>('getBirthdays', token)
   // the server list can predate our own upsert (10-min cache), so fold in mine
   const out = mine?.mmdd
     ? [...list.filter((b) => b.client !== mine.client), mine]
@@ -137,10 +184,10 @@ export async function fetchRecords(token: string | null): Promise<RecordEntry[]>
   if (isDemo() || !token) {
     return [...getMyRecords()]
   }
-  const list = await call<RecordEntry[]>('getRecords', { token })
+  const list = await callList<RecordEntry>('getRecords', token)
   cacheSet('force.cache.records', list)
   // a mark staff removed from the board must leave this phone too
-  if (Array.isArray(list)) reconcileMyRecords(new Set(list.map((e) => String(e.id))))
+  reconcileMyRecords(new Set(list.map((e) => String(e.id))))
   return list
 }
 
@@ -159,8 +206,7 @@ export async function fetchMyLog(token: string): Promise<{ genero: '' | 'M' | 'F
 /** Streak board, read-only (no upsert): a restore must not post this device's
  *  empty streak before the history is back. */
 export async function fetchStreaks(token: string): Promise<StreakEntry[]> {
-  const list = await call<StreakEntry[] | { error?: string }>('getStreaks', { token })
-  if (!Array.isArray(list)) throw new Error(`getStreaks → ${list?.error ?? 'respuesta inesperada'}`)
+  const list = await callList<StreakEntry>('getStreaks', token)
   cacheSet('force.cache.streaks', list)
   return list
 }
@@ -197,7 +243,7 @@ export async function syncStreak(token: string | null, mine: StreakEntry): Promi
     method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
     body: JSON.stringify({ action: 'postStreak', token, entry: mine }),
   }).catch(() => {})
-  const list = await call<StreakEntry[]>('getStreaks', { token })
+  const list = await callList<StreakEntry>('getStreaks', token)
   void post
   const others = list.filter((s) => s.client !== mine.client)
   const prev = list.find((s) => s.client === mine.client)
@@ -208,9 +254,29 @@ export async function syncStreak(token: string | null, mine: StreakEntry): Promi
   return out
 }
 
+// One flush at a time. Opening the app fires load() AND visibilitychange together
+// (plus `online`, the 5-min poll, a pull-to-refresh, the end of a session): two
+// overlapping flushes read the same outbox and post every item twice.
+// A call that arrives mid-flush (Entrenar just queued cell writes) runs one more
+// pass afterwards, so what it queued isn't left waiting for the next trigger.
+let flushing: Promise<number> | null = null
+let rerun = false
+
 /** Flush the offline outbox. Log items → Seguimiento; `cell` items → overwrite
  *  the matching cell in the routine sheet. No-op in demo. */
-export async function syncOutbox(token: string | null): Promise<number> {
+export function syncOutbox(token: string | null): Promise<number> {
+  if (flushing) { rerun = true; return flushing }
+  flushing = (async () => {
+    try {
+      let n = await flushOutbox(token)
+      while (rerun) { rerun = false; n += await flushOutbox(token) }
+      return n
+    } finally { flushing = null; rerun = false }
+  })()
+  return flushing
+}
+
+async function flushOutbox(token: string | null): Promise<number> {
   const box = getOutbox()
   if (!box.length) return 0
   if (isDemo() || !token) {
@@ -246,16 +312,17 @@ export async function syncOutbox(token: string | null): Promise<number> {
     } catch (e) { failure = e } // one bad mark must not block the others
   }
   if (logs.length) {
+    // assertWritten, not res.ok: Apps Script can't send error statuses, so a
+    // rejected batch (token hiccup, Drive timeout) used to look like a 200 and the
+    // whole session's logs were cleared from the phone without ever being written.
     try {
-      const res = await post({ action: 'logInput', token, items: logs })
-      if (!res.ok) throw new Error(`sync → ${res.status}`)
+      await assertWritten(await post({ action: 'logInput', token, items: logs }), 'logInput')
       for (const l of logs) sent.push(l.id)
     } catch (e) { failure = e }
   }
   if (cells.length) {
     try {
-      const res = await post({ action: 'updateCells', token, cells: cells.map((i) => i.payload) })
-      if (!res.ok) throw new Error(`updateCells → ${res.status}`)
+      await assertWritten(await post({ action: 'updateCells', token, cells: cells.map((i) => i.payload) }), 'updateCells')
       for (const c of cells) sent.push(c.id)
     } catch (e) { failure = e }
   }
