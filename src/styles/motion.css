@@ -394,6 +394,10 @@
 .hoy-body { opacity: .45; translate: 0 10px; transition: opacity .6s var(--ease-out), translate .6s var(--ease-out); }
 .hoy-node[data-on='1'] .hoy-body { opacity: 1; translate: 0 0; }
 
+/* dot-separated facts that wrap cleanly (see Hoy header) */
+.dot-list > * { position: relative; padding-left: 1.1rem; white-space: nowrap; }
+.dot-list > *::before { content: '·'; position: absolute; left: 0.42rem; color: rgb(var(--fg-rgb) / .35); }
+
 /* warm-up chips the member can tick off (local only) */
 .hoy-wchip { display: inline-flex; align-items: center; gap: .55rem; min-height: 44px; padding: .35rem .85rem .35rem .6rem; border-radius: .9rem; text-align: left;
   border: 1px solid rgb(var(--fg-rgb) / .08); background: rgb(var(--fg-rgb) / .035); font-size: .8rem; font-weight: 600;

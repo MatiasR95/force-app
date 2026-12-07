@@ -95,17 +95,17 @@ export function Hoy({ routine, currentWk, suggestedDay, onPickWeek, onTrain }: {
 
   return (
     <div ref={rootRef} className="px-4 pt-[calc(var(--safe-top)+1rem)] pb-6 stagger">
-      <header className="flex items-center justify-between gap-3">
-        <div className="kicker truncate">{isToday ? `Hoy · ${SHORT_DATE()}` : 'Estás viendo'}</div>
+      <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <div className="kicker !tracking-eyebrow whitespace-nowrap">{isToday ? `Hoy · ${SHORT_DATE()}` : 'Estás viendo'}</div>
         {routine.days.length > 1 && (
           isToday ? (
             <button onClick={() => setPicker(true)} aria-label={multiWeek ? 'Cambiar día o semana' : 'Cambiar el día'}
-              className="tap press shrink-0 inline-flex items-center gap-1.5 min-h-[44px] rounded-full border border-gold/30 bg-gold/[0.08] px-3.5 text-gold text-[0.8rem] font-bold">
+              className="tap press shrink-0 ml-auto inline-flex items-center gap-1.5 min-h-[44px] rounded-full border border-gold/30 bg-gold/[0.08] px-3.5 text-gold text-[0.8rem] font-bold">
               {dayLabel}{weekly && <span className="text-white/35">·</span>}{weekly && `Sem ${effWeek}`} <Repeat size={13} />
             </button>
           ) : (
             <button onClick={() => setDayIdx(suggestedDay)}
-              className="tap press shrink-0 inline-flex items-center gap-1.5 min-h-[44px] rounded-full border border-gold/30 bg-gold/[0.08] px-3.5 text-gold text-[0.8rem] font-bold">
+              className="tap press shrink-0 ml-auto inline-flex items-center gap-1.5 min-h-[44px] rounded-full border border-gold/30 bg-gold/[0.08] px-3.5 text-gold text-[0.8rem] font-bold">
               <Repeat size={13} /> Volver a hoy
             </button>
           )
@@ -116,11 +116,16 @@ export function Hoy({ routine, currentWk, suggestedDay, onPickWeek, onTrain }: {
         <h1 key={`${day.id}-${effWeek}`} className={`heading ${titleSize(title)} text-white leading-[0.95] mt-4`} aria-label={title}>
           <Words text={title} />
         </h1>
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 mt-3 text-[0.8rem] text-white/55">
-          {!isToday && <span className="text-gold font-bold">{dayLabel}{weekly ? ` · Sem ${effWeek}` : ''}</span>}
-          <span><b className="text-white font-extrabold">{work.length}</b> ejercicios</span>
-          {series > 0 && <><span aria-hidden>·</span><span><b className="text-white font-extrabold">{series}</b> series</span></>}
-          <span aria-hidden>·</span><span><b className="text-white font-extrabold">{stops.length}</b> bloques</span>
+        {/* dot-separated facts: each fact carries its own leading dot, and the dot of
+            whichever fact starts a line falls outside the clip, so a wrap never leaves
+            a dangling "·" at a line's end or start */}
+        <div className="overflow-hidden mt-3">
+          <div className="dot-list flex flex-wrap items-center gap-y-1 -ml-[1.1rem] text-[0.8rem] text-white/55">
+            {!isToday && <span className="text-gold font-bold">{dayLabel}{weekly ? ` · Sem ${effWeek}` : ''}</span>}
+            <span><b className="text-white font-extrabold">{work.length}</b> ejercicios</span>
+            {series > 0 && <span><b className="text-white font-extrabold">{series}</b> series</span>}
+            <span><b className="text-white font-extrabold">{stops.length}</b> bloques</span>
+          </div>
         </div>
         {lastWhen && isToday && (
           <div className="flex items-center gap-1.5 mt-2 text-[0.72rem] text-white/45">
