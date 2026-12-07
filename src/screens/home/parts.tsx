@@ -7,6 +7,7 @@ import { dismissRecap, RecapStory } from '../../components/MonthlyRecap'
 import { EventThemeBanner } from '../../components/EventThemeBanner'
 import { NewsBanner } from '../../components/NewsBanner'
 import type { HomeData } from './useHome'
+import { RollNumber } from '../../components/RollNumber'
 
 // Pieces every Inicio layout shares.
 
@@ -28,14 +29,14 @@ export function HeaderActions({ h, onProfile, className = '' }: { h: HomeData; o
   return (
     <div className={`flex items-center gap-1.5 ${className}`}>
       <button onClick={h.doRefresh} aria-label="Actualizar mi rutina" aria-busy={h.refresh === 'busy'}
-        className={`tap press h-11 w-11 grid place-items-center rounded-full border text-white/70
+        className={`tap press h-[46px] w-[46px] grid place-items-center rounded-full border text-white/70
           ${h.refresh === 'ok' ? 'bg-gold/20 border-gold/50 text-gold' : 'bg-white/[0.05] border-white/10'}`}>
         {h.refresh === 'ok'
           ? <Check size={18} className="animate-[pop_.35s_ease]" />
           : <RefreshCw size={17} className={h.refresh === 'busy' ? 'animate-spin' : ''} />}
       </button>
       <button onClick={onProfile} aria-label="Perfil"
-        className="tap press h-11 w-11 grid place-items-center rounded-full bg-white/[0.05] border border-white/10 text-white/70">
+        className="tap press h-[46px] w-[46px] grid place-items-center rounded-full bg-white/[0.05] border border-white/10 text-white/70">
         <UserCog size={17} />
       </button>
     </div>
@@ -59,19 +60,19 @@ export function TurnoIsland({ prox, ahora, onClick, className = '' }: {
   const c = cuandoTurno(prox, ahora)
   const hoy = c.dia === 'hoy'
   return (
-    <button onClick={onClick} className={`island tap press inline-flex items-center gap-2.5 min-h-[44px] pl-3 pr-1.5 rounded-full text-left ${className}`}
+    <button onClick={onClick} className={`island tap press flex w-fit max-w-full items-center gap-2.5 min-h-[2.75rem] pl-3.5 pr-1.5 rounded-full text-left ${className}`}
       aria-label={`${prox.recupero ? 'Recuperás' : 'Tu turno'} ${c.dia} ${prox.hora}${hoy ? `, falta ${falta(prox.enMin)}` : ''}`}>
-      {hoy ? <span className="live-dot" aria-hidden /> : <span className="h-2 w-2 rounded-full bg-gold/70" aria-hidden />}
-      <span className="text-[0.8rem] font-semibold whitespace-nowrap">
-        <span className="text-white/60">{prox.recupero ? 'Recuperás' : 'Turno'} </span>
+      {hoy ? <span className="live-dot shrink-0" aria-hidden /> : <span className="h-2 w-2 shrink-0 rounded-full bg-gold/70" aria-hidden />}
+      <span className="min-w-0 truncate text-[0.88rem] font-semibold">
+        <span className="island-pre text-white/60">{prox.recupero ? 'Recuperás' : 'Turno'} </span>
         <span className="text-white font-bold capitalize">{c.dia} {prox.hora}</span>
       </span>
       {hoy && prox.enMin < 24 * 60 && (
-        <span className="ml-0.5 rounded-full bg-gold/[0.16] border border-gold/30 px-2 py-0.5 text-gold text-[0.72rem] font-black tabular-nums whitespace-nowrap">
-          {prox.enMin <= 0 ? 'ahora' : falta(prox.enMin)}
+        <span className="ml-0.5 shrink-0 rounded-full bg-gold/[0.16] border border-gold/30 px-2.5 py-0.5 text-gold text-[0.78rem] font-black whitespace-nowrap">
+          <RollNumber value={prox.enMin <= 0 ? 'ahora' : falta(prox.enMin)} delay={1000} step={60} />
         </span>
       )}
-      <GoChip to="cuenta" i={0} />
+      <span className="island-go"><GoChip to="cuenta" i={0} /></span>
     </button>
   )
 }
@@ -114,7 +115,7 @@ export function SkyGlyph({ code, size = 44, className = '' }: { code: number; si
 }
 
 /** Small cuota ring for a widget: the payment window as an arc, today as a dot. */
-export function CuotaRing({ c, size = 72 }: { c: CuotaResumen; size?: number }) {
+export function CuotaRing({ c, size = 72 }: { c: CuotaResumen; size?: number | string }) {
   const S = 72, C = 36, R = 29, ARC = 270
   const frac = (d: number) => Math.min(1, Math.max(0, (d - 1) / Math.max(1, c.limite - 1)))
   const len = 2 * Math.PI * R * (ARC / 360)
@@ -127,7 +128,7 @@ export function CuotaRing({ c, size = 72 }: { c: CuotaResumen; size?: number }) 
   const arc = `M ${pt(-ARC / 2).join(' ')} A ${R} ${R} 0 1 1 ${pt(ARC / 2).join(' ')}`
   const stroke = neutro ? 'rgb(var(--fg-rgb) / 0.3)' : 'rgb(var(--gold-rgb))'
   return (
-    <svg viewBox={`0 0 ${S} ${S}`} width={size} height={size} aria-hidden className="shrink-0">
+    <svg viewBox={`0 0 ${S} ${S}`} style={{ width: size, height: size }} aria-hidden className="shrink-0">
       <path d={arc} fill="none" stroke="rgb(var(--fg-rgb) / 0.10)" strokeWidth={5} strokeLinecap="round" />
       <path d={arc} fill="none" stroke={stroke} strokeWidth={5} strokeLinecap="round" className="ring-sweep"
         style={{ ['--len' as string]: `${len}`, strokeDashoffset: len * (1 - done), animationDelay: '.3s' }} />
@@ -183,10 +184,10 @@ function Note({ icon, title, children, onClick, onClose, go }: {
   return (
     <div className="widget flex items-center gap-3 p-3 mb-3">
       <Body onClick={onClick} className={`flex items-center gap-3 flex-1 min-w-0 text-left ${onClick ? 'tap -m-1 p-1 rounded-[18px]' : ''}`}>
-        <span className="h-10 w-10 shrink-0 grid place-items-center rounded-[14px] bg-gold/[0.12] border border-gold/25 text-gold">{icon}</span>
+        <span className="note-icon h-10 w-10 shrink-0 grid place-items-center rounded-[14px] bg-gold/[0.12] border border-gold/25 text-gold">{icon}</span>
         <span className="min-w-0">
-          <span className="block text-white font-bold text-sm leading-tight">{title}</span>
-          {children && <span className="block text-white/60 text-xs leading-snug mt-0.5">{children}</span>}
+          <span className="block text-white font-extrabold text-[0.95rem] leading-tight">{title}</span>
+          {children && <span className="block text-white/65 text-[0.8rem] font-medium leading-snug mt-1">{children}</span>}
         </span>
         {onClick && go && <span className="ml-auto"><GoChip to={go} i={0} /></span>}
       </Body>
@@ -200,7 +201,7 @@ export function BwNudge({ h, onProfile }: { h: HomeData; onProfile: () => void }
   return (
     <button onClick={onProfile} className="tap press w-full text-left flex items-center gap-3 py-3 border-t border-white/[0.07]">
       <Scale size={18} className="text-gold/80 shrink-0" />
-      <span className="text-white/65 text-sm flex-1">
+      <span className="text-white/70 text-[0.88rem] font-medium flex-1 min-w-0">
         {h.bodyweightMissing ? 'Cargá tu peso para clasificar tus récords por categoría.' : 'Pasó un mes: actualizá tu peso para mantener tu categoría.'}
       </span>
       <GoChip to="perfil" i={4} />
@@ -291,9 +292,11 @@ export function RingsLegend({ rings, open }: { rings: RingSpec[]; open: boolean 
             return (
               <Tag key={r.key} onClick={r.onClick} className={`w-full text-left flex items-center gap-3 py-2.5 border-b border-white/[0.07] last:border-0 ${r.onClick ? 'tap' : ''}`}>
                 <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ background: r.color }} />
-                <span className="text-white/60 text-xs flex-1">{r.label}</span>
-                <span className="text-white text-sm font-black tabular-nums">{r.value}</span>
-                {r.sub && <span className="text-white/45 text-xs">{r.sub}</span>}
+                <span className="text-white/65 text-[0.8rem] font-semibold flex-1 min-w-0">{r.label}</span>
+                <span className="text-right shrink-0">
+                  <span className="text-white text-[0.9rem] font-black tabular-nums">{r.value}</span>
+                  {r.sub && <span className="text-white/50 text-[0.75rem] font-semibold"> {r.sub}</span>}
+                </span>
                 {r.onClick && <ChevronRight size={14} className="text-gold/70 shrink-0 -mr-1" aria-hidden />}
               </Tag>
             )

@@ -236,7 +236,7 @@
    It redefines the fg channel locally so text-white inside stays light on black
    in BOTH themes (the island is black in light mode too, like the hardware). */
 .island {
-  --fg-rgb: 242 238 230;
+  --fg-rgb: 242 238 230; --gold-ink-rgb: 198 174 120;
   position: relative; isolation: isolate;
   background: #050504; color: rgb(var(--fg-rgb));
   border: 1px solid rgb(255 255 255 / 0.08);
@@ -334,7 +334,7 @@
    that blooms from the finger, and a short guided nudge on the first visits.
    ============================================================================= */
 .go-chip {
-  display: inline-flex; align-items: center; gap: 3px; height: 26px; padding: 0 7px 0 8px;
+  display: inline-flex; align-items: center; gap: 0.2rem; height: 1.65rem; padding: 0 0.45rem 0 0.5rem;
   border-radius: 9999px; flex-shrink: 0;
   background: rgb(var(--fg-rgb) / 0.06); border: 1px solid rgb(var(--fg-rgb) / 0.10);
   color: rgb(var(--gold-rgb));

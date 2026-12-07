@@ -4,7 +4,7 @@ import { getRivalPending } from '../../lib/rivalWatch'
 import { getWeather, type WeatherBundle } from '../../lib/weather'
 import { nextFeriado } from '../../lib/feriados'
 import { coachTip } from '../../lib/coachTips'
-import { currentStreakWeeks, weekStartOf, daysTrainedInWeek } from '../../lib/metrics'
+import { currentStreakWeeks, recentWeeks, weekStartOf, daysTrainedInWeek } from '../../lib/metrics'
 import {
   getClientName, getCheckins, getMaxStreak, localDate,
   isBirthdayToday, bodyweightAgeDays, getBodyweight, getSessions, getBirthday, getToken,
@@ -57,6 +57,7 @@ export function useHome(routine: Routine, suggestedDay: number, onRefresh?: () =
   const fer = nextFeriado(localDate())
   const streak = currentStreakWeeks(getCheckins())
   const best = Math.max(getMaxStreak(), streak)
+  const weeks = recentWeeks(getCheckins(), 8)
   const bwAge = bodyweightAgeDays()
   const needBw = getBodyweight() == null || (bwAge != null && bwAge >= 30)
   const daysTrainedThisWeek = daysTrainedInWeek(routine.days, getSessions(), weekStartOf(localDate()))
@@ -104,7 +105,7 @@ export function useHome(routine: Routine, suggestedDay: number, onRefresh?: () =
   }
 
   return {
-    ahora, name, first, day, bigEx, bigOne, tip, fer, streak, best, needBw, bodyweightMissing: getBodyweight() == null,
+    ahora, name, first, day, bigEx, bigOne, tip, fer, streak, best, weeks, needBw, bodyweightMissing: getBodyweight() == null,
     daysTrainedThisWeek, totalDays, birthday, work, series, trainedToday, totalWeeks,
     weather, cuenta, prox, cuota, alerta, recap, setRecap, rivals, setRivals, otherBdays,
     refresh, doRefresh, style: routine.style,

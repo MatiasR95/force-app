@@ -1,0 +1,158 @@
+/* =============================================================================
+   INICIO · layout that survives every phone and Texto grande, plus the motion
+   layer (Dec 2026 polish pass).
+
+   Layout rule: nothing on Inicio is sized for ONE phone. Widgets are size
+   containers and rearrange by their own width measured in rem, so the same rule
+   fires whether the phone is narrow or the member chose Texto grande (rem in a
+   container query follows the root font size the accessibility scale writes).
+   Big type (the name, the lift) is fitted to its container with cqi, so it
+   never breaks mid-word and never spills.
+
+   Motion rule: transform / opacity / filter only, one rhythm (--ease-out /
+   --ease-spring from motion.css), nothing loops except things that are alive
+   (the sky, the flame, a live turno), all of it off under reduced motion.
+   ============================================================================= */
+
+/* ---- Containers ------------------------------------------------------------ */
+.cq { container-type: inline-size; }
+
+/* ---- Header ---------------------------------------------------------------- */
+/* name + line on the left, the rings on the right; on a narrow header (small
+   phone or big text) the line drops under both so it gets the full width */
+.hdr-grid {
+  display: grid; align-items: center; column-gap: 0.75rem; row-gap: 0.6rem;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'name rings' 'line rings';
+}
+.hdr-name { grid-area: name; align-self: end; }
+.hdr-line { grid-area: line; align-self: start; }
+.hdr-rings { grid-area: rings; }
+@container (max-width: 21rem) {
+  .hdr-grid { grid-template-areas: 'name rings' 'line line'; }
+  .hdr-name { align-self: center; }
+}
+/* the first name fills its column on ONE line: as big as it can be, never cut */
+.name-fit {
+  font-size: min(var(--nmax, 3.6rem), calc(100cqi / (var(--nc, 5) * 0.8)));
+  line-height: 0.92; white-space: nowrap;
+}
+@container (max-width: 19rem) { .island-pre, .island-go { display: none; } }
+
+/* ---- Hoy card ---------------------------------------------------------------- */
+.lift-fit {
+  font-size: min(2.5rem, calc(100cqi / (var(--tw, 8) * 0.74)));
+  line-height: 0.95;
+}
+.hero-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: 1rem; }
+.hero-row .lift-stage { width: 6.75rem; height: 6.5rem; margin: -0.25rem -0.5rem -0.35rem auto; flex-shrink: 0; }
+/* too narrow for stats AND the lifter side by side: the lifter takes the stage alone */
+@container (max-width: 17.5rem) {
+  .hero-stats { flex-direction: column; gap: 0.55rem; }
+  .stat { display: flex; align-items: baseline; gap: 0.5rem; }
+  .stat-l { margin-top: 0; }
+}
+/* the Entrenar pill: one light pass across it after the card lands */
+.sheen { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; pointer-events: none; }
+.sheen::before {
+  content: ''; position: absolute; top: -20%; bottom: -20%; width: 30%; left: -40%;
+  transform: skewX(-20deg);
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.55), transparent);
+  animation: sheenPass 1.3s var(--ease-out) 1.25s backwards; opacity: 0;
+}
+@keyframes sheenPass { 0% { left: -40%; opacity: 1; } 100% { left: 125%; opacity: 1; } }
+
+/* ---- Widget grid --------------------------------------------------------------
+   Two columns while each tile gets at least 8.75rem, one column below that.
+   A lone last tile spans the row (and so takes its wide layout). */
+.home-grid {
+  display: grid; gap: 0.75rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.75rem), 1fr));
+}
+.home-grid > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+.home-grid > * { animation: riseIn var(--dur-3) var(--ease-out) backwards; }
+.home-grid > :nth-child(1) { animation-delay: 300ms; }
+.home-grid > :nth-child(2) { animation-delay: 370ms; }
+.home-grid > :nth-child(3) { animation-delay: 440ms; }
+.home-grid > :nth-child(4) { animation-delay: 510ms; }
+
+/* a tile: header row, body (main + foot). Compact = stacked; wide = side by side */
+.hw { display: flex; flex-direction: column; padding: 1rem; text-align: left; }
+.hw-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; min-height: 1.75rem; margin-top: -0.2rem; }
+.hw-body { flex: 1; display: flex; flex-direction: column; margin-top: 0.6rem; }
+.hw-foot { margin-top: auto; padding-top: 0.75rem; }
+@container (min-width: 17rem) {
+  .hw-body { flex-direction: row; align-items: flex-end; justify-content: space-between; gap: 1rem; }
+  .hw-foot { margin-top: 0; padding-top: 0; text-align: right; }
+  .hw-foot.hw-foot-fill { flex: 1; max-width: 12rem; text-align: left; }
+}
+
+/* widget kicker: heavier and tighter than the global eyebrow; tracks in on arrival */
+.wk {
+  font-size: 0.72rem; font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase;
+  color: var(--gold-ink); line-height: 1.15; min-width: 0;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  animation: trackIn 0.9s var(--ease-out) var(--kd, 380ms) backwards;
+}
+.wk.wk-wrap { white-space: normal; overflow: visible; }
+@keyframes trackIn { from { letter-spacing: 0.55em; opacity: 0; filter: blur(4px); } }
+
+/* cuota: ring beside the words; on a very narrow tile, ring above them */
+.split-main { display: flex; align-items: center; gap: 0.5rem; }
+@container (max-width: 7.6rem) { .split-main { flex-direction: column; align-items: flex-start; gap: 0.45rem; } }
+@container (max-width: 9.4rem) { .split-main.fer-main { flex-direction: column; align-items: flex-start; gap: 0.5rem; } }
+
+/* weather forecast: day · range bar · high */
+.fc-row { display: grid; grid-template-columns: 2.1rem 1fr auto; align-items: center; gap: 0.5rem; }
+
+/* racha: the last 8 weeks as pills; trained weeks fill in, left to right */
+.weeks { display: grid; grid-template-columns: repeat(8, 1fr); gap: 0.25rem; height: 1.6rem; align-items: end; }
+.wk-pill { height: 100%; border-radius: 999px; background: rgb(var(--fg-rgb) / 0.10); transform-origin: bottom; }
+.wk-pill[data-on='1'] {
+  background: linear-gradient(180deg, rgb(var(--gold-lit-rgb)), rgb(var(--gold-rgb)));
+  box-shadow: 0 0 10px -2px rgb(var(--gold-rgb) / 0.55);
+  animation: pillUp 0.7s var(--ease-spring) var(--pd, 600ms) backwards;
+}
+.wk-pill[data-now='1']:not([data-on='1']) { background: transparent; border: 1.5px dashed rgb(var(--gold-rgb) / 0.55); animation: pillWait 2.4s ease-in-out 1.4s infinite; }
+@keyframes pillUp { from { scale: 1 0.15; opacity: 0.2; } }
+@keyframes pillWait { 50% { border-color: rgb(var(--gold-rgb) / 0.95); } }
+
+/* feriado: a desk-calendar leaf that flips down */
+.cal-leaf {
+  width: 3.4rem; flex-shrink: 0; border-radius: 0.8rem; overflow: hidden; text-align: center;
+  background: rgb(var(--fg-rgb) / 0.06); border: 1px solid rgb(var(--gold-rgb) / 0.30);
+  transform-origin: top center; animation: calFlip 0.85s var(--ease-spring) 0.55s backwards;
+}
+.cal-leaf-m { background: rgb(var(--gold-rgb)); color: rgb(var(--ink-rgb, 17 14 8)); font-size: 0.62rem; font-weight: 900; letter-spacing: 0.12em; padding: 0.18rem 0 0.12rem; text-transform: uppercase; }
+.cal-leaf-d { font-size: 1.7rem; font-weight: 900; line-height: 1; padding: 0.3rem 0 0.4rem; color: rgb(var(--fg-rgb)); }
+
+/* ---- Odometer numerals (RollNumber) ---------------------------------------- */
+.odo { display: inline-flex; align-items: baseline; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.odo-col {
+  position: relative; display: inline-block; clip-path: inset(0 -0.2em);
+  /* soft top/bottom edges, like a drum seen through a window */
+  -webkit-mask: linear-gradient(transparent, #000 0.12em, #000 calc(100% - 0.12em), transparent) no-repeat;
+          mask: linear-gradient(transparent, #000 0.12em, #000 calc(100% - 0.12em), transparent) no-repeat;
+}
+.odo-ghost { visibility: hidden; }
+.odo-strip {
+  position: absolute; left: 0; right: 0; top: 0;
+  display: flex; flex-direction: column; align-items: center;
+  translate: 0 calc(var(--n) * -5%);
+  animation: odoRoll 1.2s var(--ease-out) var(--od, 0ms) backwards;
+  transition: translate 0.7s var(--ease-spring);
+}
+.odo-strip > span { display: block; }
+@keyframes odoRoll { from { translate: 0 0; } }
+.odo-ch { display: inline-block; animation: odoCh 0.55s var(--ease-out) var(--od, 0ms) backwards; }
+@keyframes odoCh { from { opacity: 0; translate: 0 0.3em; } }
+
+/* ---- Words out of a soft blur (smart line, tip) ------------------------------ */
+.blur-word { display: inline-block; animation: blurWord 0.8s var(--ease-out) var(--bd, 0ms) backwards; }
+@keyframes blurWord { from { opacity: 0; filter: blur(8px); translate: 0 0.35em; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .home-grid > *, .wk, .wk-pill, .cal-leaf, .odo-strip, .odo-ch, .blur-word, .sheen::before { animation: none !important; }
+  .odo-strip { transition: none; }
+  .sheen { display: none; }
+}

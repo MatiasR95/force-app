@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { planPlates, groupPlates } from '../src/lib/plates'
 import { parseRoutine } from '../src/lib/parser'
 import { ENERO_2026 } from '../src/data/fixtureEnero2026'
-import { bigThreeE1RM, epley1RM, exerciseLoadKg, attendanceThisMonth, currentStreak, currentStreakWeeks } from '../src/lib/metrics'
+import { bigThreeE1RM, epley1RM, exerciseLoadKg, attendanceThisMonth, currentStreak, currentStreakWeeks, recentWeeks } from '../src/lib/metrics'
 
 describe('planPlates', () => {
   it('decomposes 27.5/side on a 20kg bar with the fewest discs (20·15·10·5 + micros)', () => {
@@ -72,5 +72,10 @@ describe('attendance', () => {
   it('weeks streak breaks when a whole week is missed', () => {
     const ci = ['2026-06-22', '2026-06-08'] // this week + 2 weeks ago (gap last week)
     expect(currentStreakWeeks(ci, now)).toBe(1)
+  })
+
+  it('recentWeeks: oldest first, current week last, gaps stay false', () => {
+    const ci = ['2026-06-22', '2026-06-08'] // this week + 2 weeks ago
+    expect(recentWeeks(ci, 4, now)).toEqual([false, true, false, true])
   })
 })

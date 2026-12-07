@@ -2,10 +2,11 @@ import { useState } from 'react'
 import { ArrowRight, ChevronDown, Dumbbell, PartyPopper, Quote } from 'lucide-react'
 import { ExerciseFigure } from '../../components/AnimatedExercise'
 import { StreakFlame } from '../../components/StreakFlame'
-import { CountUp } from '../../components/NumberTicker'
+import { RollNumber, BlurWords } from '../../components/RollNumber'
 import { formatARS } from '../../lib/pagos'
 import { recargoCorto, type CuotaResumen } from '../../lib/cuotaResumen'
 import type { WeatherBundle } from '../../lib/weather'
+import type { NextFeriado } from '../../lib/feriados'
 import { Attention, BwNudge, CuotaRing, GoChip, GreetingSky, HeaderActions, RingsLegend, SkyGlyph, StatusRings, TurnoIsland, Words, falta, shortDay, useTapFx, useTapTour, type RingSpec } from './parts'
 import { saludo, type HomeData } from './useHome'
 import type { HomeNav } from './nav'
@@ -67,29 +68,31 @@ export function HomeWidgets({ h, nav }: { h: HomeData; nav: HomeNav }) {
   const linea = lineaDelDia(h, nav.week)
   const nm = h.first ?? 'FORCE'
   const title = h.bigOne ?? h.day?.label.replace('DÍA', 'Día') ?? ''
-  const nameSize = nm.length <= 5 ? 'text-[3.6rem]' : nm.length <= 7 ? 'text-[2.9rem]' : 'text-[2.3rem]'
+  const hasWeather = !!h.weather && h.weather.days.length > 0
   return (
     <div className={`px-4 pt-[calc(var(--safe-top)+0.75rem)] pb-24 stagger ${tour ? 'go-tour' : ''}`}>
-      <header>
-        <div className="flex items-center justify-between">
+      <header className="cq">
+        <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0" aria-hidden>
             <GreetingSky hour={h.ahora.getHours()} code={h.weather?.now.code} size={30} className="text-gold shrink-0 sky-rise" />
-            <span className="text-white/80 text-[0.72rem] font-black uppercase tracking-micro whitespace-nowrap">{h.first ? s : 'Bienvenido'}</span>
-            <span className="text-white/25">·</span>
-            <span className="text-white/45 text-[0.68rem] font-bold uppercase tracking-micro whitespace-nowrap">{MONTH(h.ahora)}</span>
+            <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 min-w-0">
+              <span className="text-white/85 text-[0.75rem] font-black uppercase tracking-micro whitespace-nowrap">{h.first ? s : 'Bienvenido'}</span>
+              <span className="text-white/45 text-[0.72rem] font-bold uppercase tracking-micro whitespace-nowrap">{MONTH(h.ahora)}</span>
+            </div>
           </div>
-          <HeaderActions h={h} onProfile={nav.onProfile} />
+          <HeaderActions h={h} onProfile={nav.onProfile} className="shrink-0" />
         </div>
-        <div className="flex items-center gap-3 mt-3">
-          <div className="min-w-0 flex-1">
-            <h1 className={`heading ${nameSize} leading-[0.9] break-words`} aria-label={h.first ? `${s}, ${h.first}` : 'Bienvenido a FORCE'}>
+        <div className="hdr-grid mt-3">
+          <div className="hdr-name cq min-w-0">
+            <h1 className="heading name-fit" style={{ ['--nc' as string]: Math.max(3, nm.length) }}
+              aria-label={h.first ? `${s}, ${h.first}` : 'Bienvenido a FORCE'}>
               <Words text={nm} start={1} className="name-leaf" />
             </h1>
-            {linea && <p className="text-white/65 text-[0.85rem] leading-snug mt-2.5 rise" style={{ ['--d' as string]: '650ms' }}>{linea}</p>}
           </div>
-          <div className={`flex flex-col items-center gap-1 shrink-0 ${ringsOpen ? 'rings-open' : ''}`}>
+          {linea && <p className="hdr-line text-white/70 text-[0.92rem] font-medium leading-snug"><BlurWords text={linea} delay={620} /></p>}
+          <div className={`hdr-rings flex flex-col items-center gap-1 ${ringsOpen ? 'rings-open' : ''}`}>
             <StatusRings rings={rs} size={92} open={ringsOpen} onClick={() => setRingsOpen((o) => !o)} />
-            <span className="rings-hint inline-flex items-center gap-0.5 text-gold/80 text-[0.58rem] font-black uppercase tracking-micro" aria-hidden>tu día <ChevronDown size={11} strokeWidth={3} className="rings-caret" /></span>
+            <span className="rings-hint inline-flex items-center gap-0.5 text-gold/85 text-[0.62rem] font-black uppercase tracking-micro" aria-hidden>tu día <ChevronDown size={11} strokeWidth={3} className="rings-caret" /></span>
           </div>
         </div>
         <RingsLegend rings={rs} open={ringsOpen} />
@@ -99,44 +102,44 @@ export function HomeWidgets({ h, nav }: { h: HomeData; nav: HomeNav }) {
       <div className="mt-5"><Attention h={h} onGoRecords={nav.onGoRecords} /></div>
 
       {h.day && (
-        <button onClick={nav.onTrain} className="widget widget-hero tap press w-full text-left p-5 mb-3 block">
+        <button onClick={nav.onTrain} className="widget widget-hero cq tap press w-full text-left p-5 mb-3 block">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="kicker">Hoy te toca</span>
-            <span className="inline-flex items-center rounded-full border border-gold/35 px-2 py-0.5 text-gold text-[0.62rem] font-black uppercase tracking-wide whitespace-nowrap">
+            <span className="wk">Hoy te toca</span>
+            <span className="inline-flex items-center rounded-full border border-gold/40 px-2.5 py-0.5 text-gold text-[0.68rem] font-black uppercase tracking-wide whitespace-nowrap rise" style={{ ['--d' as string]: '520ms' }}>
               {h.day.label.replace('DÍA', 'Día')}{h.style === 'weekly' ? ` · Sem ${nav.week}` : ''}
             </span>
           </div>
-          <div className={`heading ${titleSize(title)} text-white leading-[0.95] mt-3 line-clamp-3`}>{title}</div>
-          <div className="relative flex items-end min-h-[100px] -mt-2">
-            <div className="relative z-[1] flex gap-5 pb-1">
-              <Stat n={h.work.length} label="ejercicios" />
-              {h.series > 0 && <Stat n={h.series} label="series" />}
+          <div className="heading lift-fit text-white mt-3 line-clamp-3" style={{ ['--tw' as string]: longestWord(title) }}>
+            <Words text={title} start={5} />
+          </div>
+          <div className="hero-row mt-3">
+            <div className="hero-stats relative z-[1] flex gap-6 pb-1">
+              <Stat n={h.work.length} label="ejercicios" delay={650} />
+              {h.series > 0 && <Stat n={h.series} label="series" delay={760} />}
             </div>
             {h.bigEx && (
-              <div className="lift-stage absolute right-[-8px] bottom-[-6px] h-[132px] w-[124px]">
+              <div className="lift-stage relative">
                 <ExerciseFigure name={h.bigEx.name} pattern={h.bigEx.pattern} className="relative h-full w-full" />
               </div>
             )}
           </div>
-          <span className="btn-glow mt-4 flex items-center justify-center gap-2 rounded-full bg-gold-fill text-ink font-black uppercase tracking-wide text-sm min-h-[50px]">
-            <Dumbbell size={17} /> Entrenar <ArrowRight size={16} />
+          <span className="btn-glow relative mt-4 flex items-center justify-center gap-2 rounded-full bg-gold-fill text-ink font-black uppercase tracking-wide text-[0.95rem] min-h-[3.25rem]">
+            <span className="sheen" aria-hidden />
+            <Dumbbell size={18} /> Entrenar <ArrowRight size={17} />
           </span>
         </button>
       )}
 
-      <div className="grid grid-cols-2 gap-3 mb-3">
-        {h.cuota ? <CuotaWidget c={h.cuota} quiet={h.birthday} nav={nav} /> : <RachaWidget h={h} nav={nav} tall />}
-        {h.weather && h.weather.days.length > 0 ? <WeatherWidget w={h.weather} /> : <FeriadoWidget h={h} tall />}
-      </div>
-
-      <div className="grid grid-cols-2 gap-3 mb-3">
-        {h.cuota && <RachaWidget h={h} nav={nav} />}
-        {h.weather && h.weather.days.length > 0 && <FeriadoWidget h={h} />}
+      <div className="home-grid mb-3">
+        {h.cuota && <CuotaWidget c={h.cuota} quiet={h.birthday} nav={nav} />}
+        {hasWeather && <WeatherWidget w={h.weather!} />}
+        <RachaWidget h={h} nav={nav} />
+        {h.fer && <FeriadoWidget f={h.fer} />}
       </div>
 
       <div className="widget p-4 mb-3">
-        <div className="kicker flex items-center gap-1.5 mb-2"><Quote size={13} className="text-gold" /> {h.tip.title}</div>
-        <p className="text-white/85 text-sm leading-relaxed">{h.tip.tip}</p>
+        <div className="flex items-center gap-1.5 mb-2"><Quote size={14} className="text-gold shrink-0" /><span className="wk wk-wrap" style={{ ['--kd' as string]: '600ms' }}>{h.tip.title}</span></div>
+        <p className="text-white/85 text-[0.92rem] font-medium leading-relaxed"><BlurWords text={h.tip.tip} delay={700} step={22} /></p>
       </div>
 
       <BwNudge h={h} onProfile={nav.onProfile} />
@@ -144,17 +147,13 @@ export function HomeWidgets({ h, nav }: { h: HomeData; nav: HomeNav }) {
   )
 }
 
-/** Lift names run from "Press" to "Sentadillas Low Bar": size by the longest word so none breaks mid-word. */
-function titleSize(t: string) {
-  const w = Math.max(...t.split(/\s+/).map((x) => x.length))
-  return w <= 9 ? 'text-[2.15rem]' : w <= 12 ? 'text-[1.8rem]' : 'text-[1.45rem]'
-}
+const longestWord = (t: string) => Math.max(4, ...t.split(/\s+/).map((x) => x.length))
 
-function Stat({ n, label }: { n: number; label: string }) {
+function Stat({ n, label, delay }: { n: number; label: string; delay: number }) {
   return (
-    <div>
-      <div className="text-white text-[1.7rem] font-black leading-none tabular-nums"><CountUp to={n} duration={700} delay={400} /></div>
-      <div className="text-white/45 text-[0.62rem] font-bold uppercase tracking-micro mt-1">{label}</div>
+    <div className="stat">
+      <div className="text-white text-[1.9rem] font-black leading-none"><RollNumber value={n} delay={delay} /></div>
+      <div className="stat-l text-white/55 text-[0.7rem] font-extrabold uppercase tracking-micro mt-1.5">{label}</div>
     </div>
   )
 }
@@ -162,31 +161,31 @@ function Stat({ n, label }: { n: number; label: string }) {
 function CuotaWidget({ c, quiet, nav }: { c: CuotaResumen; quiet: boolean; nav: HomeNav }) {
   const urgente = !quiet && (c.tono === 'hoy' || c.tono === 'vencida')
   const recargo = c.tono !== 'calma' ? recargoCorto(c) : null
+  const big = c.tono === 'ok' || c.tono === 'neutro' ? c.titular : c.tono === 'hoy' ? 'Hoy' : c.numero === 1 ? 'día' : 'días'
+  const small = c.tono === 'vencida' ? 'de atraso' : c.tono === 'hoy' ? 'último día' : c.tono === 'neutro' ? 'la paga' : c.tono === 'ok' ? c.sub.split(' · ')[0] : `vence el ${c.limite}`
   return (
     <button onClick={c.puedePagar ? nav.onPagar : nav.onGoCuenta}
-      className={`widget tap press text-left p-4 flex flex-col min-h-[184px] ${urgente ? 'widget-warn attn-once' : ''}`}
+      className={`widget cq hw tap press ${urgente ? 'widget-warn attn-once' : ''}`}
       aria-label={`Cuota de ${c.mes}: ${c.titular}, ${c.sub}${c.monto ? `, ${c.monto}` : ''}`}>
-      <div className="w-full flex items-center justify-between -mr-1.5 -mt-1">
-        <div className="kicker">Cuota</div>
+      <div className="hw-head w-full">
+        <span className="wk">Cuota</span>
         <GoChip to="cuenta" i={1} />
       </div>
-      <div className="flex items-center gap-2.5 mt-2">
-        <CuotaRing c={c} size={60} />
-        <div className="min-w-0">
-          <div className={`font-black text-[1.05rem] leading-tight ${c.tono === 'ok' ? 'text-gold' : 'text-white'}`}>
-            {c.tono === 'ok' || c.tono === 'neutro' ? c.titular : c.tono === 'hoy' ? 'Hoy' : c.numero === 1 ? 'día' : 'días'}
-          </div>
-          <div className="text-white/50 text-[0.68rem] leading-snug mt-0.5">
-            {c.tono === 'vencida' ? 'de atraso' : c.tono === 'hoy' ? 'último día' : c.tono === 'neutro' ? 'la paga' : c.tono === 'ok' ? c.sub.split(' · ')[0] : `vence el ${c.limite}`}
+      <div className="hw-body w-full">
+        <div className="split-main">
+          <CuotaRing c={c} size="3.25rem" />
+          <div className="min-w-0">
+            <div className={`font-black text-[1.15rem] leading-tight break-words ${c.tono === 'ok' ? 'text-gold' : 'text-white'}`}>{big}</div>
+            <div className="text-white/60 text-[0.72rem] font-semibold leading-snug mt-0.5">{small}</div>
           </div>
         </div>
-      </div>
-      <div className="mt-auto pt-3">
-        {c.montoN != null && <div className="text-white text-lg font-black tabular-nums leading-none">{formatARS(c.montoN)}</div>}
-        {c.tono === 'neutro' && <div className="text-white/70 text-xs font-bold">{c.sub}</div>}
-        {recargo && <div className={`text-[0.68rem] font-bold mt-1 ${urgente ? 'text-gold' : 'text-white/45'}`}>{recargo}</div>}
-        {c.tono === 'calma' && <div className="text-white/40 text-[0.68rem] mt-1">Sin apuro, sin recargo</div>}
-        {c.tono === 'ok' && <div className="text-white/40 text-[0.68rem] mt-1">Al día · gracias</div>}
+        <div className="hw-foot">
+          {c.montoN != null && <div className="text-white text-[1.3rem] font-black leading-none"><RollNumber value={formatARS(c.montoN)} delay={520} step={45} /></div>}
+          {c.tono === 'neutro' && <div className="text-white/75 text-[0.78rem] font-bold">{c.sub}</div>}
+          {recargo && <div className={`text-[0.72rem] font-bold leading-snug mt-1.5 [text-wrap:balance] ${urgente ? 'text-gold' : 'text-white/55'}`}>{recargo}</div>}
+          {c.tono === 'calma' && <div className="text-white/50 text-[0.72rem] font-semibold mt-1.5">Sin apuro, sin recargo</div>}
+          {c.tono === 'ok' && <div className="text-white/50 text-[0.72rem] font-semibold mt-1.5">Al día · gracias</div>}
+        </div>
       </div>
     </button>
   )
@@ -197,60 +196,95 @@ function WeatherWidget({ w }: { w: WeatherBundle }) {
   const lo = Math.min(...w.days.map((d) => d.min)), hi = Math.max(...w.days.map((d) => d.max))
   const span = Math.max(1, hi - lo)
   return (
-    <div className="widget p-4 flex flex-col min-h-[184px]" aria-label={`La Plata: ${w.now.tempC} grados, ${w.now.label}`}>
-      <div className="flex items-start justify-between">
-        <div className="kicker">La Plata</div>
-        <SkyGlyph code={w.now.code} size={34} className="text-gold -mt-1.5 -mr-1" />
+    <div className="widget cq hw" aria-label={`La Plata: ${w.now.tempC} grados, ${w.now.label}`}>
+      <div className="hw-head">
+        <span className="wk">La Plata</span>
+        <SkyGlyph code={w.now.code} size={32} className="text-gold shrink-0 -my-1.5 -mr-1" />
       </div>
-      <div className="text-white text-[2.4rem] font-black leading-none mt-1 tabular-nums"><CountUp to={w.now.tempC} duration={900} delay={250} />°</div>
-      <div className="text-white/60 text-[0.7rem] font-semibold truncate">{w.now.label} · {w.days[0].max}°/{w.days[0].min}°</div>
-      <div className="mt-auto pt-2 space-y-1">
-        {days.map((d, i) => (
-          <div key={d.date} className="flex items-center gap-2 text-[0.65rem]">
-            <span className="w-6 text-white/50 font-bold capitalize">{shortDay(d.date)}</span>
-            <span className="relative flex-1 h-[4px] rounded-full bg-white/10">
-              <span className="range-bar absolute inset-y-0 rounded-full bg-gold/80"
-                style={{ left: `${((d.min - lo) / span) * 100}%`, right: `${100 - ((d.max - lo) / span) * 100}%`, animationDelay: `${400 + i * 90}ms` }} />
-            </span>
-            <span className="w-6 text-right text-white font-bold tabular-nums">{d.max}°</span>
-          </div>
-        ))}
+      <div className="hw-body">
+        <div className="min-w-0">
+          <div className="text-white text-[2.6rem] font-black leading-none"><RollNumber value={`${w.now.tempC}°`} delay={420} /></div>
+          <div className="text-white/65 text-[0.75rem] font-bold mt-1.5 leading-snug">{w.now.label}</div>
+          <div className="text-white/45 text-[0.72rem] font-bold tabular-nums">Máx {w.days[0].max}° · Mín {w.days[0].min}°</div>
+        </div>
+        <div className="hw-foot hw-foot-fill space-y-1.5">
+          {days.map((d, i) => (
+            <div key={d.date} className="fc-row text-[0.75rem]">
+              <span className="text-white/60 font-bold capitalize">{shortDay(d.date)}</span>
+              <span className="relative h-[5px] rounded-full bg-white/10">
+                <span className="range-bar absolute inset-y-0 rounded-full bg-gold/85"
+                  style={{ left: `${((d.min - lo) / span) * 100}%`, right: `${100 - ((d.max - lo) / span) * 100}%`, animationDelay: `${520 + i * 90}ms` }} />
+              </span>
+              <span className="text-white font-extrabold tabular-nums text-right">{d.max}°</span>
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   )
 }
 
-function RachaWidget({ h, nav, tall }: { h: HomeData; nav: HomeNav; tall?: boolean }) {
+function RachaWidget({ h, nav }: { h: HomeData; nav: HomeNav }) {
+  const n = h.weeks.length
+  // fill the lit pills left → right, quickly, after the number lands
+  let lit = 0
+  const foot = h.streak === 0
+    ? (h.weeks[n - 1] ? 'Esta semana ya suma' : 'Entrená esta semana y arranca')
+    : h.streak >= h.best ? 'Tu mejor racha' : `Mejor racha: ${h.best}`
   return (
-    <button onClick={nav.onGoRecords} className={`widget tap press text-left p-4 flex flex-col ${tall ? 'min-h-[184px]' : 'min-h-[128px]'}`}>
-      <div className="w-full flex items-center justify-between">
-        <div className="kicker">Racha</div>
-        <span className="-mr-1.5 -mt-1"><GoChip to="panel" i={2} /></span>
+    <button onClick={nav.onGoRecords} className="widget cq hw tap press"
+      aria-label={`Racha: ${h.streak} ${h.streak === 1 ? 'semana seguida' : 'semanas seguidas'}. ${foot}.`}>
+      <div className="hw-head w-full">
+        <span className="wk">Racha</span>
+        <GoChip to="panel" i={2} />
       </div>
-      <div className="mt-auto flex items-end gap-2">
-        <StreakFlame streak={h.streak} size={28} />
-        <div className="text-white text-[2.2rem] font-black leading-none tabular-nums"><CountUp to={h.streak} duration={700} delay={300} /></div>
-        <div className="text-white/50 text-[0.68rem] font-bold leading-tight pb-0.5">semanas<br />seguidas</div>
+      <div className="hw-body w-full">
+        <div>
+          <div className="flex items-center gap-1.5">
+            <StreakFlame streak={h.streak} size={30} />
+            <span className="text-white text-[2.6rem] font-black leading-none"><RollNumber value={h.streak} delay={460} /></span>
+          </div>
+          <div className="text-white/65 text-[0.75rem] font-bold mt-1.5">{h.streak === 1 ? 'semana seguida' : 'semanas seguidas'}</div>
+        </div>
+        <div className="hw-foot hw-foot-fill">
+          <div className="weeks" aria-hidden>
+            {h.weeks.map((on, i) => (
+              <span key={i} className="wk-pill" data-on={on ? '1' : '0'} data-now={i === n - 1 ? '1' : '0'}
+                style={on ? { ['--pd' as string]: `${620 + lit++ * 70}ms` } : undefined} />
+            ))}
+          </div>
+          <div className={`text-[0.72rem] font-bold leading-snug mt-2 [text-wrap:balance] ${h.streak > 0 && h.streak >= h.best ? 'text-gold' : 'text-white/50'}`}>{foot}</div>
+        </div>
       </div>
-      <div className="text-white/40 text-[0.68rem] mt-1.5">Mejor racha: <b className="text-white/70">{h.best}</b></div>
     </button>
   )
 }
 
-function FeriadoWidget({ h, tall }: { h: HomeData; tall?: boolean }) {
-  const f = h.fer
-  if (!f) return <div className={`widget ${tall ? 'min-h-[184px]' : 'min-h-[128px]'}`} aria-hidden />
+const MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
+
+function FeriadoWidget({ f }: { f: NextFeriado }) {
+  const d = new Date(f.date + 'T00:00:00')
+  const cuando = f.daysLeft === 0 ? 'Hoy' : f.daysLeft === 1 ? 'Mañana' : `En ${f.daysLeft} días`
   return (
-    <div className={`widget p-4 flex flex-col ${tall ? 'min-h-[184px]' : 'min-h-[128px]'}`}>
-      <div className="flex items-center justify-between">
-        <div className="kicker">Feriado</div>
-        <PartyPopper size={15} className="text-gold/80" />
+    <div className="widget cq hw" aria-label={`Feriado ${cuando.toLowerCase()}: ${f.name}`}>
+      <div className="hw-head">
+        <span className="wk">Feriado</span>
+        <PartyPopper size={16} className="text-gold/85 shrink-0" />
       </div>
-      <div className="mt-auto">
-        <div className="text-gold text-[2.2rem] font-black leading-none tabular-nums">
-          {f.daysLeft === 0 ? 'Hoy' : <><CountUp to={f.daysLeft} duration={700} delay={350} /><span className="text-white/50 text-sm font-bold ml-1">{f.daysLeft === 1 ? 'día' : 'días'}</span></>}
+      <div className="hw-body">
+        <div className="split-main fer-main">
+          <div className="cal-leaf" aria-hidden>
+            <div className="cal-leaf-m">{MES[d.getMonth()]}</div>
+            <div className="cal-leaf-d"><RollNumber value={d.getDate()} delay={900} /></div>
+          </div>
+          <div className="min-w-0">
+            <div className="text-gold text-[1.15rem] font-black leading-tight">{cuando}</div>
+            <div className="text-white/55 text-[0.72rem] font-bold capitalize">{shortDay(f.date)} {d.getDate()}</div>
+          </div>
         </div>
-        <div className="text-white/75 text-[0.72rem] font-semibold leading-snug mt-1 line-clamp-2">{f.name}</div>
+        <div className="hw-foot">
+          <div className="text-white/85 text-[0.8rem] font-bold leading-snug line-clamp-2">{f.name}</div>
+        </div>
       </div>
     </div>
   )

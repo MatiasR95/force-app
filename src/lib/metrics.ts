@@ -225,6 +225,19 @@ export function currentStreakWeeks(checkins: string[], now = new Date()): number
   return streak
 }
 
+/** The last `n` weeks, oldest first, the current week last: true = checked in that week. */
+export function recentWeeks(checkins: string[], n = 8, now = new Date()): boolean[] {
+  const weeks = new Set(checkins.map((c) => mondayKey(new Date(c.slice(0, 10) + 'T00:00:00'))))
+  const out: boolean[] = []
+  const cursor = new Date(now)
+  cursor.setDate(cursor.getDate() - 7 * (n - 1))
+  for (let i = 0; i < n; i++) {
+    out.push(weeks.has(mondayKey(cursor)))
+    cursor.setDate(cursor.getDate() + 7)
+  }
+  return out
+}
+
 export const fmtKg = (n: number): string =>
   (Math.round(n * 10) / 10).toLocaleString('es-AR', { maximumFractionDigits: 1 })
 

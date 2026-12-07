@@ -1,5 +1,6 @@
 @import './brand-tokens.css';
 @import './motion.css';
+@import './home.css';
 @tailwind base;
 @tailwind components;
 @tailwind utilities;

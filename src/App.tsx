@@ -567,7 +567,7 @@ function NavBtn({ active, onClick, icon, label }: {
       className="relative flex flex-col items-center gap-1 py-2.5 transition active:scale-90"
       style={{ color: active ? 'var(--nav-active-ink)' : 'rgb(var(--fg-rgb) / 0.62)' }}>
       {active ? <span className="nav-pop inline-flex">{icon}</span> : icon}
-      <span className={`text-[0.6rem] uppercase tracking-micro ${active ? 'font-black' : 'font-bold'}`}>{label}</span>
+      <span className={`text-[length:min(0.6rem,3vw)] uppercase tracking-micro whitespace-nowrap ${active ? 'font-black' : 'font-bold'}`}>{label}</span>
     </button>
   )
 }
