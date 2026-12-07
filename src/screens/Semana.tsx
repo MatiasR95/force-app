@@ -1,172 +1,232 @@
-import { useState, useEffect } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Routine, ExerciseRow } from '../lib/types'
 import { DayView } from '../components/DayView'
-import { Pill } from '../components/ui'
-import { WeekBar } from '../components/WeekBar'
+import { RollNumber } from '../components/RollNumber'
 import { ExerciseSheet } from './ExerciseSheet'
+import { Words } from './home/parts'
 import { fetchHistory } from '../lib/api'
-import { planWeek } from '../lib/week'
-import { getToken, getSessions, getCycleBaseline } from '../lib/store'
-import { Target, CalendarRange, Clock, History, MapPinned } from 'lucide-react'
+import { planWeek, parseStartDate, liftOfWeek } from '../lib/week'
+import { getToken, getSessions, getCycleBaseline, getStartWeek, localDate } from '../lib/store'
+import { weekFocus, weekRange, fmtRange, fmtDay, fiestasIn, headlineRow } from '../lib/cycle'
+import { liftName } from '../components/TechniqueChips'
 import { fiestas } from '../lib/fiestas'
-import { FiestasTimeline } from '../components/fiestas/FiestasPlan'
+import { Capsule, WeekStrip, WeekCard, DayBar, type WeekChip } from './plan/Explore'
+import { ChevronLeft, ChevronRight, History, Target, CalendarRange, CornerUpLeft, Eye } from 'lucide-react'
 
-// PLAN = the whole cycle at a glance. The bird's-eye matrix (weeks × days) is the
-// navigator: filled cells are sessions already trained, the gold ring is what
-// you're looking at, the ▸ row is where you are in the cycle. Tap any cell.
-export function Semana({ routine, week, currentWk, setWeek, initialDay = 0 }: {
+// PLAN · "Pronóstico del ciclo". The whole routine, any week, any day:
+//   1. where you are: Semana 3 de 8 + a capsule of weeks (tap one to go there)
+//   2. the week strip: every week names its focus (Volumen, Intensidad, Descarga…)
+//   3. "Foco de la semana": the selected week's work on three axes (series, reps,
+//      kg per rep of the Big One) against the week before — progress isn't only kilos
+//   4. a sticky bar of days, then the selected day in full; swipe or use the pager
+//      to walk the plan, and a "Volver a hoy" chip whenever you're not on today.
+// Daily-style plans (no per-week columns) keep only the days.
+
+export function Semana({ routine, currentWk, setWeek, initialDay = 0 }: {
   routine: Routine; week: number; currentWk: number; setWeek: (w: number) => void; initialDay?: number
 }) {
-  // opens on TODAY's cell (current week × suggested day), not always Día 1
-  const [dayIdx, setDayIdx] = useState(initialDay)
+  const total = Math.max(1, routine.totalWeeks || 1)
+  const cycle = routine.style === 'weekly' && total > 1
+  const cur = planWeek(routine, currentWk)
+  const nDays = routine.days.length
+  const todayIdx = Math.min(Math.max(0, initialDay), Math.max(0, nDays - 1))
+  const fx = !!fiestas()
+
+  const [selW, setSelW] = useState(cur)
+  const [selD, setSelD] = useState(todayIdx)
+  const [dir, setDir] = useState<0 | 1 | -1>(0)
   const [picked, setPicked] = useState<ExerciseRow | null>(null)
   const [history, setHistory] = useState<Array<{ id: string; title: string }>>([])
-  const day = routine.days[dayIdx] ?? routine.days[0]
-  // the selected week as-is (blank weeks repeat the previous one inside resolveWeek)
-  const effWeek = planWeek(routine, week)
-  const matrix = routine.style === 'weekly' && routine.totalWeeks > 1
-
   useEffect(() => { fetchHistory(getToken()).then(setHistory).catch(() => {}) }, [])
+  const stripRef = useRef<HTMLDivElement>(null)
+  const dayTopRef = useRef<HTMLDivElement>(null)
+
+  // only THIS cycle's sessions count (sessions survive a new plan for streaks/history)
+  const sessions = getSessions().slice(getCycleBaseline())
+  const trained = (w: number, i: number) => {
+    const d = routine.days[i]
+    return !!d && sessions.some((s) => s.week === w && (s.dayId === d.id || (!!s.dayLabel && s.dayLabel === d.label)))
+  }
+  const doneIn = (w: number) => routine.days.reduce((n, _, i) => n + (trained(w, i) ? 1 : 0), 0)
+
+  // calendar: the cycle turns on the anchor's weekday (or the sheet's start date)
+  const phase = useMemo(() => {
+    const a = getStartWeek()
+    const start = parseStartDate(routine.meta.startDate)
+    if (a?.date) {
+      const ad = new Date(a.date + 'T12:00:00')
+      if (start && start > ad && start.getTime() - ad.getTime() <= 14 * 86_400_000) return start
+      return ad
+    }
+    return start
+  }, [routine.meta.startDate])
+  const today = localDate()
+  const rangeObj = (w: number) => weekRange(w, cur, today, phase)
+  const rangeOf = (w: number) => fmtRange(rangeObj(w))
+
+  const focus = useMemo(() => (cycle ? Array.from({ length: total }, (_, i) => weekFocus(routine, i + 1)) : []), [routine, cycle, total])
+  const chips: WeekChip[] = focus.map((f, i) => ({ week: i + 1, range: rangeOf(i + 1), focus: f.kind, tags: fiestasIn(rangeObj(i + 1)), done: doneIn(i + 1) }))
+
+  const reduce = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  const haptic = () => { try { navigator.vibrate?.(6) } catch { /* no-op */ } }
+  // the selected week also drives the "Sem N" in the title bar (App resets it when leaving Plan)
+  const go = (w: number, d: number, opts: { scroll?: 'day' | 'strip' } = {}) => {
+    const W = Math.min(total, Math.max(1, w)), D = Math.min(nDays - 1, Math.max(0, d))
+    if (W === selW && D === selD && !opts.scroll) return
+    setDir(W > selW || (W === selW && D > selD) ? 1 : W === selW && D === selD ? 0 : -1)
+    setSelW(W); setSelD(D)
+    if (cycle) setWeek(W)
+    haptic()
+    if (opts.scroll) {
+      const el = opts.scroll === 'strip' ? stripRef.current : dayTopRef.current
+      window.setTimeout(() => el?.scrollIntoView({ block: 'start', behavior: reduce() ? 'auto' : 'smooth' }), 30)
+    }
+  }
+  const step = (k: 1 | -1) => {
+    let w = selW, d = selD + k
+    if (d >= nDays) { if (!cycle || w >= total) return; w++; d = 0 }
+    if (d < 0) { if (!cycle || w <= 1) return; w--; d = nDays - 1 }
+    go(w, d)
+  }
+  const canPrev = selD > 0 || (cycle && selW > 1)
+  const canNext = selD < nDays - 1 || (cycle && selW < total)
+  const label = (w: number, d: number) => `${cycle && w !== selW ? `S${w} · ` : ''}${routine.days[d]?.label.replace('DÍA', 'Día')}`
+  const prevW = selD > 0 ? selW : selW - 1, prevD = selD > 0 ? selD - 1 : nDays - 1
+  const nextW = selD < nDays - 1 ? selW : selW + 1, nextD = selD < nDays - 1 ? selD + 1 : 0
+
+  // swipe the day sideways to walk the plan
+  const touch = useRef<{ x: number; y: number } | null>(null)
+  const onTouchStart = (e: React.TouchEvent) => { touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY } }
+  const onTouchEnd = (e: React.TouchEvent) => {
+    const t = touch.current; touch.current = null
+    if (!t) return
+    const dx = e.changedTouches[0].clientX - t.x, dy = e.changedTouches[0].clientY - t.y
+    if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.6) step(dx < 0 ? 1 : -1)
+  }
+
+  const day = routine.days[selD] ?? routine.days[0]
+  const isToday = (!cycle || selW === cur) && selD === todayIdx
+  const head = day ? headlineRow(day) : null
+  const headName = head ? liftName(liftOfWeek(head, selW)) : ''
+  const nEx = day ? day.blocks.filter((b) => b.tag !== 'warmup' && b.tag !== 'ramp').reduce((k, b) => k + b.exercises.length, 0) : 0
+  const ctx = (() => {
+    const done = cycle ? trained(selW, selD) : false
+    if (isToday) return { tone: 'now', text: 'Hoy te toca este día' }
+    const n = selW - cur
+    if (!cycle || n === 0) return { tone: done ? 'done' : 'same', text: done ? 'Ya lo entrenaste esta semana' : 'Esta semana' }
+    if (n > 0) return { tone: 'next', text: n === 1 ? 'La semana que viene' : `Dentro de ${n} semanas` }
+    return { tone: done ? 'done' : 'past', text: `${n === -1 ? 'La semana pasada' : `Hace ${-n} semanas`}${done ? ' · entrenado' : ''}` }
+  })()
+
+  const left = total - cur
+  const meta = [
+    routine.meta.goal && { icon: <Target size={13} />, text: routine.meta.goal.replace(/\+/g, '+​') },
+    routine.meta.sessionsPerWeek && { icon: <CalendarRange size={13} />, text: routine.meta.sessionsPerWeek },
+  ].filter(Boolean) as Array<{ icon: React.ReactNode; text: string }>
 
   return (
-    <div className="px-4 pt-[calc(var(--safe-top)+1rem)] pb-24 stagger">
-      <div className="kicker">{routine.title}</div>
-      <h1 className="heading text-2xl text-white mb-4">El plan completo</h1>
+    <div className="plan px-4 pt-[calc(var(--safe-top)+1rem)] pb-24 stagger">
+      <header>
+        <div className="kicker">{routine.title}</div>
+        <h1 className="heading text-[2.15rem] text-white leading-[0.95] mt-1.5" aria-label={cycle ? 'Tu ciclo' : 'Tu plan'}>
+          <Words text={cycle ? 'Tu ciclo' : 'Tu plan'} />
+        </h1>
+      </header>
 
-      {/* meta strip */}
-      <div className="grid grid-cols-3 gap-2 mb-5">
-        <Meta icon={<Target size={14} />} label="Objetivo" value={routine.meta.goal || '—'} />
-        <Meta icon={<CalendarRange size={14} />} label="Frecuencia" value={routine.meta.sessionsPerWeek || '—'} />
-        <Meta icon={<Clock size={14} />} label="Duración" value={routine.meta.weeks || '—'} />
-      </div>
-
-      {/* Dec 8 → Jan 6: the season as a route, and what happens with the plan if you miss */}
-      <FiestasTimeline />
-
-      {matrix ? (
-        <CycleMatrix routine={routine} week={week} dayIdx={dayIdx} currentWk={currentWk}
-          onPick={(w, d) => { setWeek(w); setDayIdx(d) }} />
-      ) : (
-        <>
-          {routine.style === 'weekly' && <div className="mb-4"><WeekBar week={week} totalWeeks={routine.totalWeeks} onChange={setWeek} /></div>}
-          <div className="flex gap-2 overflow-x-auto no-scrollbar my-4 -mx-1 px-1">
-            {routine.days.map((d, i) => (
-              <Pill key={d.id} active={i === dayIdx} onClick={() => setDayIdx(i)}>
-                {d.label.replace('DÍA', 'Día')}
-              </Pill>
-            ))}
+      {cycle ? (
+        <section className="pc-hero" aria-label={`Semana ${cur} de ${total}`}>
+          <div className="pc-hero-top">
+            <div className="pc-big">
+              <span className="pc-big-k">Semana</span>
+              <span className="pc-big-row">
+                <RollNumber value={cur} delay={180} className="pc-big-n" />
+                <span className="pc-big-of">de {total}</span>
+              </span>
+            </div>
+            <div className="pc-hero-side">
+              <b>{left === 0 ? 'Última semana' : left === 1 ? 'Queda 1 semana' : `Quedan ${left} semanas`}</b>
+              <small>{left === 0 ? 'Avisale a tu coach para el próximo ciclo' : `Termina el ${fmtDay(rangeObj(total).end)}`}</small>
+            </div>
           </div>
-        </>
+          <Capsule total={total} currentWk={cur} sel={selW} frac={doneIn(cur) / Math.max(1, nDays)}
+            onWeek={(w) => go(w, selD, { scroll: 'strip' })} fx={fx} />
+          {meta.length > 0 && <div className="pc-meta">{meta.map((m, i) => <span key={i}>{m.icon}{m.text}</span>)}</div>}
+        </section>
+      ) : (
+        <section className="pc-hero">
+          <p className="text-white/60 text-[0.9rem] leading-snug">Tu coach arma cada día por separado. Elegí un día para ver la sesión completa.</p>
+          {meta.length > 0 && <div className="pc-meta">{meta.map((m, i) => <span key={i}>{m.icon}{m.text}</span>)}</div>}
+        </section>
       )}
 
-      {/* what the selected cell shows */}
-      <h2 className="heading text-lg text-white mt-5 mb-2">
-        {day.label.replace('DÍA', 'Día')}
-        {routine.style === 'weekly' && <span className="text-gold text-sm"> · Semana {effWeek}</span>}
-      </h2>
-      <DayView day={day} week={effWeek} onPick={setPicked} />
+      {cycle && (
+        <section className="pn-explore">
+          <div className="pn-sec-h">
+            <h2 className="heading text-[1.05rem] text-white">Semana a semana</h2>
+            <span className="pn-hint">Tocá cualquier semana</span>
+          </div>
+          <WeekStrip weeks={chips} sel={selW} currentWk={cur} days={nDays} onPick={(w) => go(w, selD)} fx={fx} stripRef={stripRef} />
+          {focus[selW - 1] && <WeekCard f={focus[selW - 1]} week={selW} range={rangeOf(selW)} tags={chips[selW - 1]?.tags ?? []} fx={fx} />}
+        </section>
+      )}
+
+      <section className="pn-dayzone">
+        <DayBar routine={routine} week={cycle ? selW : null} sel={selD} today={!cycle || selW === cur ? todayIdx : null}
+          done={(i) => (cycle ? trained(selW, i) : false)} onPick={(i) => go(selW, i)}
+          onWeekTap={cycle ? () => stripRef.current?.scrollIntoView({ block: 'center', behavior: reduce() ? 'auto' : 'smooth' }) : undefined} />
+
+        <div ref={dayTopRef} className="pn-dayhead">
+          <div className="min-w-0">
+            <div className="pn-view" data-tone={ctx.tone}>
+              {ctx.tone === 'now' ? <span className="live-dot" aria-hidden /> : <Eye size={12} strokeWidth={2.4} />}
+              {ctx.text}
+            </div>
+            <h2 className="heading pn-dtitle">{day?.label.replace('DÍA', 'Día')}{cycle && <span> · Semana {selW}</span>}</h2>
+            <p className="pn-dsub">{[headName, cycle ? rangeOf(selW) : '', `${nEx} ${nEx === 1 ? 'ejercicio' : 'ejercicios'}`].filter(Boolean).join(' · ')}</p>
+          </div>
+          {!isToday && (
+            <button className="pn-today tap press" onClick={() => go(cur, todayIdx)}>
+              <CornerUpLeft size={14} strokeWidth={2.4} /> Volver a hoy
+            </button>
+          )}
+        </div>
+
+        <div className="pn-day-body" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+          {day && (
+            <div key={`${selW}-${selD}`} className={dir > 0 ? 'screen-in-right' : dir < 0 ? 'screen-in-left' : 'swap-in'}>
+              <DayView day={day} week={planWeek(routine, selW)} onPick={setPicked} />
+            </div>
+          )}
+        </div>
+
+        {nDays > 1 && (
+          <nav className="pn-pager" aria-label="Recorrer el plan">
+            <button className="pn-pg tap press" disabled={!canPrev} onClick={() => step(-1)}>
+              <ChevronLeft size={16} strokeWidth={2.4} />
+              <span><small>Anterior</small>{canPrev ? label(prevW, prevD) : '—'}</span>
+            </button>
+            <button className="pn-pg next tap press" disabled={!canNext} onClick={() => step(1)}>
+              <span><small>Siguiente</small>{canNext ? label(nextW, nextD) : '—'}</span>
+              <ChevronRight size={16} strokeWidth={2.4} />
+            </button>
+          </nav>
+        )}
+      </section>
 
       {history.length > 0 && (
-        <section className="mt-8">
-          <div className="flex items-center gap-2 mb-2.5 px-1">
-            <History size={14} className="text-gold" />
-            <h3 className="heading text-sm text-white/85">Historial</h3>
-            <div className="flex-1 h-px bg-white/8" />
+        <section>
+          <div className="pn-sec-h">
+            <h2 className="heading text-[0.85rem] text-white/80 flex items-center gap-2"><History size={14} className="text-gold" /> Ciclos anteriores</h2>
           </div>
-          <div className="space-y-2">
-            {history.map((h) => (
-              <div key={h.id} className="rounded-card bg-white/[0.035] border border-white/8 p-3 text-white/70 text-sm font-bold">
-                {h.title}
-              </div>
-            ))}
-          </div>
+          <ul className="pc-hist">{history.map((h) => <li key={h.id}>{h.title}</li>)}</ul>
         </section>
       )}
 
       {routine.parsedWarnings.length > 0 && (
-        <p className="mt-6 text-[0.66rem] text-white/30 text-center">
-          Algunas filas se muestran tal cual las escribió el coach.
-        </p>
+        <p className="text-[0.7rem] text-white/35 text-center">Algunas filas se muestran tal cual las escribió el coach.</p>
       )}
 
-      <ExerciseSheet ex={picked} week={effWeek} onClose={() => setPicked(null)} />
-    </div>
-  )
-}
-
-// weeks × days grid. Trained cells fill gold (matched to real sessions by
-// week + day id/label), the viewed cell gets a ring, your current week a ▸.
-function CycleMatrix({ routine, week, dayIdx, currentWk, onPick }: {
-  routine: Routine; week: number; dayIdx: number; currentWk: number
-  onPick: (week: number, dayIdx: number) => void
-}) {
-  // only THIS cycle's sessions count as "trained" — sessions never get wiped on a
-  // new plan (streaks/history must survive), so without the cutoff a week/day that
-  // happens to share its number with the previous cycle shows as already trained.
-  const sessions = getSessions().slice(getCycleBaseline())
-  const trained = (w: number, d: { id: string; label: string }) =>
-    sessions.some((s) => s.week === w && (s.dayId === d.id || (!!s.dayLabel && s.dayLabel === d.label)))
-  const weeks = Array.from({ length: routine.totalWeeks }, (_, i) => i + 1)
-  // Christmas: every trained session is a present under the tree
-  const fx = !!fiestas()
-  return (
-    <div className="card p-3.5" data-gifts={fx ? '1' : undefined}>
-      <div className="kicker flex items-center gap-1.5 mb-2.5"><MapPinned size={13} className="text-gold" /> Tu ciclo de un vistazo</div>
-      <div className="grid gap-1.5" style={{ gridTemplateColumns: `2rem repeat(${routine.days.length}, minmax(0, 1fr))` }}>
-        <span />
-        {routine.days.map((d) => (
-          <span key={d.id} className="text-center text-[0.58rem] uppercase tracking-micro font-bold text-white/45 truncate">
-            {d.label.replace(/D[ÍI]A\s*/i, 'D')}
-          </span>
-        ))}
-        {weeks.map((w) => (
-          <FragmentRow key={w} w={w} routine={routine} week={week} dayIdx={dayIdx} currentWk={currentWk}
-            trained={trained} onPick={onPick} />
-        ))}
-      </div>
-      <div className="flex items-center gap-3 mt-2.5 text-[0.58rem] text-white/40 font-bold">
-        <span className="flex items-center gap-1"><span className="mx-gift inline-block h-2.5 w-2.5 rounded-[3px] bg-gold-fill" /> entrenado</span>
-        <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-[3px] border border-gold ring-1 ring-gold/40" /> viendo</span>
-        <span className="flex items-center gap-1"><span className="text-gold">{fx ? '★' : '▸'}</span> tu semana</span>
-      </div>
-    </div>
-  )
-}
-
-function FragmentRow({ w, routine, week, dayIdx, currentWk, trained, onPick }: {
-  w: number; routine: Routine; week: number; dayIdx: number; currentWk: number
-  trained: (w: number, d: { id: string; label: string }) => boolean
-  onPick: (week: number, dayIdx: number) => void
-}) {
-  const isCur = w === currentWk
-  return (
-    <>
-      <span className={`flex items-center gap-0.5 text-[0.62rem] font-black tabular-nums ${isCur ? 'text-gold' : 'text-white/40'}`}>
-        {isCur && <span aria-hidden className="mx-cur">▸</span>}S{w}
-      </span>
-      {routine.days.map((d, i) => {
-        const done = trained(w, d)
-        const sel = w === week && i === dayIdx
-        return (
-          <button key={d.id} onClick={() => onPick(w, i)}
-            aria-label={`Semana ${w}, ${d.label}${done ? ' (entrenado)' : ''}`}
-            style={{ animationDelay: `${260 + (w - 1 + i) * 38}ms` }}
-            className={`cell-in h-9 rounded-[6px] transition active:scale-95
-              ${done ? 'bg-gold-fill mx-gift' : isCur ? 'bg-white/[0.09]' : 'bg-white/[0.05]'}
-              ${sel ? 'ring-2 ring-gold' : 'ring-1 ring-white/[0.06]'}`} />
-        )
-      })}
-    </>
-  )
-}
-
-function Meta({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
-  return (
-    <div className="rounded-card bg-white/5 border border-white/10 p-2.5">
-      <div className="flex items-center gap-1 text-gold/80 mb-1">{icon}
-        <span className="text-[0.55rem] uppercase tracking-micro font-bold text-white/45">{label}</span>
-      </div>
-      <div className="text-white text-xs font-bold leading-tight break-words hyphens-auto">{value}</div>
+      <ExerciseSheet ex={picked} week={planWeek(routine, selW)} onClose={() => setPicked(null)} />
     </div>
   )
 }

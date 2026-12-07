@@ -43,7 +43,11 @@ see `.claude/launch.json`. For terminal commands, prefix PATH:
 lifter, always-on cuota widget [`src/lib/cuotaResumen.ts`], weather/racha/feriado widgets, coach tip;
 code in `src/screens/home/`), `Hoy` (Dec 2026 "la Pizarra": today's session as a route — gold rail filling on scroll, warm-up
 tick chips, ramp staircase into the Big One hero card [count-up stats, plates per side], sticky jump
-bar sized by series, Entrenar docks as a pill; code in `src/screens/hoy/route.tsx`), `Semana`/Plan,
+bar sized by series, Entrenar docks as a pill; code in `src/screens/hoy/route.tsx`), `Semana`/Plan (Dec 2026
+"Tu ciclo" explorer: Semana N de M + week capsule, a strip of every week [Hoy pill, focus label], the
+"foco de la semana" card [series · reps · kg/rep vs the week before, Big One read apart from accessories,
+so more reps counts as progress too] + "qué cambia", sticky day bar, any day of any week inline; logic in
+`src/lib/cycle.ts`, UI in `src/screens/plan/`, CSS `src/styles/plan.css`),
 `Cuenta` (Dec 2026: El Pase — Wallet-style flip card with next turno + week of turnos, cuota bezel
 dial, turnos list, .ics calendar export, prices; data via `src/lib/useCuenta.ts`), `Panel` (dashboard,
 with a Progreso | Récords segmented control — Récords lives inside Panel since Cuenta took its tab);

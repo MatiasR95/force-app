@@ -36,7 +36,7 @@ type Tab = 'inicio' | 'hoy' | 'semana' | 'cuenta' | 'panel'
 const TAB_ORDER: Tab[] = ['inicio', 'hoy', 'semana', 'cuenta', 'panel']
 // what the sticky glass bar says once the screen's own heading has scrolled away
 const TAB_TITLE: Record<Tab, string> = {
-  inicio: 'Inicio', hoy: 'Hoy', semana: 'El plan completo', cuenta: 'Mi cuenta', panel: 'Panel',
+  inicio: 'Inicio', hoy: 'Hoy', semana: 'Tu ciclo', cuenta: 'Mi cuenta', panel: 'Panel',
 }
 
 // Capture the magic-link token (?t=…) synchronously, before React renders, so the
