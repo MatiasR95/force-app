@@ -38,8 +38,10 @@ see `.claude/launch.json`. For terminal commands, prefix PATH:
   animated SVGs (`AnimatedExercise.tsx`), implement-aware.
 
 ## Screens
-`Inicio` (Home landing — welcome, next turno chip → Cuenta, La Plata forecast, próximo feriado, coach
-tip, rachas, birthdays, Perfil sheet), `Hoy` (today's session, unmistakable), `Semana`/Plan,
+`Inicio` (Dec 2026 "widget stack": sky-glyph greeting + name + one smart line, status rings
+[semana · cuota · turno, tap for legend], turno island, Hoy card with the Big One as title + animated
+lifter, always-on cuota widget [`src/lib/cuotaResumen.ts`], weather/racha/feriado widgets, coach tip;
+code in `src/screens/home/`), `Hoy` (today's session, unmistakable), `Semana`/Plan,
 `Cuenta` (Dec 2026: El Pase — Wallet-style flip card with next turno + week of turnos, cuota bezel
 dial, turnos list, .ics calendar export, prices; data via `src/lib/useCuenta.ts`), `Panel` (dashboard,
 with a Progreso | Récords segmented control — Récords lives inside Panel since Cuenta took its tab);

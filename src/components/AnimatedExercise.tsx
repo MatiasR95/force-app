@@ -82,6 +82,12 @@ function Rig({ plan }: { plan: Plan }) {
   )
 }
 
+/** Just the animated figure, no stage: for heroes that bring their own backdrop. */
+export function ExerciseFigure({ name, pattern, className = '' }: { name: string; pattern: MovementPattern; className?: string }) {
+  const plan = useMemo(() => planFor(name, pattern), [name, pattern])
+  return <div className={className}><Rig plan={plan} /></div>
+}
+
 // Name kept for compatibility; renders an animated icon.
 export function AnimatedExercise({ name, pattern, size = 'full' }: {
   name: string; pattern: MovementPattern; size?: 'full' | 'thumb'

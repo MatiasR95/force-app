@@ -1,109 +1,16 @@
 import { useState } from 'react'
-import { Banknote, BadgeCheck, CalendarClock, Copy, Check, MessageCircle, ChevronRight, Users } from 'lucide-react'
+import { Banknote, BadgeCheck, Copy, Check, MessageCircle, Users } from 'lucide-react'
 import { BottomSheet } from './ui'
-import {
-  DIA_LIMITE, diasVencida, fechaCorta, formatARS, mesDe, recargoAcumulado, semanasDeAtraso,
-  type PagoConfig, type PagoGrupo, type PagoInfo,
-} from '../lib/pagos'
+import { fechaCorta, formatARS, mesDe, type PagoConfig, type PagoGrupo, type PagoInfo } from '../lib/pagos'
 
-/** La cuota en Inicio y en Perfil.
+/** La cuota en Perfil (Inicio usa su propio widget: `src/lib/cuotaResumen.ts`).
  *
  *  Tres reglas fijas (docs/PLAN-PAGOS.md §1):
  *   1. Nunca bloquea Entrenar. Avisa y nada más.
  *   2. Nunca acusa: la planilla se carga a mano, así que "pendiente" puede estar
- *      viejo. Todo estado sin pago ofrece avisar, y el pie dice hasta cuándo
- *      está actualizada la planilla.
+ *      viejo. Todo estado sin pago ofrece avisar.
  *   3. Nadie ve la cuota de otro: esto no va a ningún tablero compartido.
- *
- *  Cuánto lugar ocupa cada estado lo decide `visibilidadEnInicio()`, no esta
- *  tarjeta: al día no aparece en Inicio (está en Perfil) y del 1 al 4 tampoco.
  */
-/** `onVer`: open Mi cuenta on the back of the pass (how to pay) instead of the local sheet. */
-export function PagoCard({ pago, config, onVer }: { pago: PagoInfo; config: PagoConfig; onVer?: () => void }) {
-  const [comoPagar, setComoPagar] = useState(false)
-  const mes = mesDe(pago.periodo)
-  const monto = pago.monto != null ? formatARS(pago.monto) : null
-  const atraso = diasVencida()
-
-  // El pagador de un grupo no tiene "su" cuota: tiene las del grupo. La tarjeta
-  // habla en plural para que sepa que con un pago cubre a todos.
-  const g = pago.grupo?.soyPagador ? pago.grupo : null
-  const cuotas = g ? `${g.cuotasTotales} cuotas` : 'la cuota'
-
-  const titulo =
-    pago.estado === 'por_vencer' ? <>Tenés hasta el {DIA_LIMITE} para abonar {cuotas} de {mes}.</>
-      : pago.estado === 'ultimo_dia' ? <>Hoy es el último día para abonar {cuotas} sin recargo.</>
-        : g ? <>Las {g.cuotasTotales} cuotas de {mes} están pendientes.</>
-          : <>La cuota de {mes} está pendiente.</>
-
-  return (
-    <>
-      <div className="rounded-card p-4 mb-4 border border-gold/40 bg-gold/[0.10]">
-        <div className="flex items-start gap-3">
-          {g ? <Users size={20} className="text-gold shrink-0 mt-0.5" />
-            : pago.estado === 'vencida'
-              ? <CalendarClock size={20} className="text-gold shrink-0 mt-0.5" />
-              : <Banknote size={20} className="text-gold shrink-0 mt-0.5" />}
-          <div className="flex-1 min-w-0">
-            <div className="kicker mb-1">{g ? 'Tu grupo familiar' : 'Tu cuota'}</div>
-            <p className="text-white font-bold text-sm leading-snug">{titulo}</p>
-            {monto && (
-              <p className="text-white/70 text-xs mt-1">
-                {monto}
-                {pago.estado === 'vencida' && ` · ${atraso} día${atraso === 1 ? '' : 's'} de atraso`}
-                {pago.estado === 'por_vencer' && ` · vence el ${DIA_LIMITE} de ${mes}`}
-              </p>
-            )}
-            {g && <p className="text-white/50 text-xs mt-1">{listaMiembros(g)}</p>}
-            <Recargo pago={pago} config={config} />
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 mt-3">
-          <button onClick={() => (onVer ? onVer() : setComoPagar(true))}
-            className="rounded-full bg-gold-fill text-ink text-xs font-black uppercase tracking-wide px-4 py-2.5 active:scale-95">
-            Cómo pagar
-          </button>
-          <YaLaPague config={config} mes={mes} />
-        </div>
-
-        {/* Hasta cuándo está cargada la planilla: sin esto, el socio que pagó ayer
-            no tiene forma de saber si su fila todavía no se cargó. */}
-        <p className="text-white/35 text-[0.68rem] mt-2">
-          Actualizado al {fechaCorta(pago.actualizadoAl)}.
-        </p>
-      </div>
-
-      <ComoPagar open={comoPagar} onClose={() => setComoPagar(false)} config={config} monto={monto} />
-    </>
-  )
-}
-
-/** Días 5 a 9: todavía no hay nada que reclamar, así que pesa lo mismo que el
- *  recordatorio de peso corporal y va abajo, lejos del slot de atención. */
-export function PagoLinea({ pago, config, onVer }: { pago: PagoInfo; config: PagoConfig; onVer?: () => void }) {
-  const [comoPagar, setComoPagar] = useState(false)
-  const mes = mesDe(pago.periodo)
-  const monto = pago.monto != null ? formatARS(pago.monto) : null
-  return (
-    <>
-      <button onClick={() => (onVer ? onVer() : setComoPagar(true))}
-        className="rounded-card border border-gold/25 bg-white/[0.03] p-3.5 mb-2 w-full text-left flex items-center gap-3 active:scale-[0.99]">
-        <Banknote size={20} className="text-gold/80 shrink-0" />
-        <p className="text-white/75 text-sm flex-1">
-          Tenés hasta el {DIA_LIMITE} para abonar {pago.grupo?.soyPagador
-            ? `las ${pago.grupo.cuotasTotales} cuotas`
-            : 'la cuota'} de {mes}{monto ? ` (${monto})` : ''}.
-        </p>
-        <ChevronRight size={16} className="text-white/40 shrink-0" />
-      </button>
-      <ComoPagar open={comoPagar} onClose={() => setComoPagar(false)} config={config} monto={monto} />
-    </>
-  )
-}
-
-/** La fila de Perfil. Es el único lugar donde "al día" se muestra: ahí lo mirás
- *  cuando querés, en vez de ocupar Inicio todos los días para no decir nada. */
 export function PagoPerfil({ pago, config, onVer }: { pago: PagoInfo; config: PagoConfig; onVer?: () => void }) {
   const [comoPagar, setComoPagar] = useState(false)
   const mes = mesDe(pago.periodo)
@@ -162,20 +69,6 @@ export function PagoPerfil({ pago, config, onVer }: { pago: PagoInfo; config: Pa
       </div>
       <ComoPagar open={comoPagar} onClose={() => setComoPagar(false)} config={config} monto={monto} />
     </>
-  )
-}
-
-/** El recargo, dicho como un dato y no como un reto: cuánto corre por semana y
- *  cuánto lleva hoy. Solo cuando ya está vencida y hay recargo configurado. */
-function Recargo({ pago, config }: { pago: PagoInfo; config: PagoConfig }) {
-  if (pago.estado !== 'vencida' || !config.recargoSemanal) return null
-  const semanas = semanasDeAtraso()
-  const total = recargoAcumulado(config)
-  return (
-    <p className="text-white/55 text-xs mt-1.5">
-      Se suma {formatARS(config.recargoSemanal)} por cada semana de atraso pasado el {DIA_LIMITE}:
-      {' '}{semanas === 1 ? 'va 1 semana' : `van ${semanas} semanas`} ({formatARS(total)}).
-    </p>
   )
 }
 
