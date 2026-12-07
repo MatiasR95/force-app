@@ -1,17 +1,20 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { Routine, ExerciseRow } from '../lib/types'
-import { DayView } from '../components/DayView'
 import { BottomSheet } from '../components/ui'
 import { ExerciseSheet } from './ExerciseSheet'
-import emblem from '../assets/logo/emblem_gold_t.png'
-import { Dumbbell, History, Quote, TriangleAlert, Repeat, CheckCircle2, Circle } from 'lucide-react'
-import { getClientName, lastSession, localDate, getSessions, getSession } from '../lib/store'
+import { Dumbbell, History, TriangleAlert, Repeat, CheckCircle2, Circle, ArrowRight, Flag, Quote } from 'lucide-react'
+import { lastSession, localDate, getSessions, getSession } from '../lib/store'
 import { weekStartOf } from '../lib/metrics'
-import { planWeek } from '../lib/week'
+import { planWeek, resolveWeek } from '../lib/week'
 import { nextQuote } from '../lib/quotes'
+import { coachTip } from '../lib/coachTips'
+import { liftName } from '../components/TechniqueChips'
+import { Words } from './home/parts'
+import { buildStops, useRouteScroll, Node, JumpBar, WarmChips, RampLadder, BigOneCard, OtherBlock } from './hoy/route'
 
-const TODAY = () =>
-  new Date().toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' })
+// "lun 7 dic" — the kicker is uppercase, so no per-word capitalisation trap ("7 De Diciembre")
+const SHORT_DATE = () =>
+  new Date().toLocaleDateString('es-AR', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/[,.]/g, '')
 
 function relativeDay(date: string | null | undefined): string | null {
   if (!date) return null
@@ -25,9 +28,15 @@ function relativeDay(date: string | null | undefined): string | null {
   return `hace ${Math.floor(days / 7)} semanas`
 }
 
-// HOY = only today. No week stepper, no day-pill carousel — that navigation
-// lives in Plan. One session, unmistakable, with a single escape hatch ("cambiar
-// el día") for the member who swaps their training day.
+/** Size the lift-as-title by its longest word so none breaks mid-word (rem: follows Texto grande). */
+function titleSize(t: string) {
+  const w = Math.max(...t.split(/\s+/).map((x) => x.length))
+  return w <= 8 ? 'text-[2.7rem]' : w <= 11 ? 'text-[2.15rem]' : 'text-[1.7rem]'
+}
+
+// HOY = only today, drawn as a route (see hoy/route.tsx). No week stepper, no day
+// carousel — that navigation lives in Plan. One session, unmistakable, with a single
+// escape hatch (the Día · Sem chip) for the member who swaps their training day.
 export function Hoy({ routine, currentWk, suggestedDay, onPickWeek, onTrain }: {
   routine: Routine
   currentWk: number
@@ -54,14 +63,25 @@ export function Hoy({ routine, currentWk, suggestedDay, onPickWeek, onTrain }: {
     setWk(clamped); onPickWeek(clamped)
   }
   const isToday = dayIdx === suggestedDay
-  const bigNames = day.blocks.find((b) => b.tag === 'big')?.exercises.map((e) => e.name).join(' + ')
-  const focus = bigNames || day.blocks.flatMap((b) => b.exercises)[0]?.name || 'Entrenamiento'
-  const name = getClientName()
+  const dayLabel = day.label.replace('DÍA', 'Día')
+  const bigBlocks = day.blocks.filter((b) => b.tag === 'big')
+  const bigRows = bigBlocks.flatMap((b) => b.exercises)
+  const title = bigRows.map((e) => liftName(e)).join(' + ') || day.blocks.flatMap((b) => b.exercises)[0]?.name || 'Entrenamiento'
+  const bigName = bigRows[0]?.name
+  const tip = useMemo(() => coachTip(bigName).tip, [bigName])
 
-  // last-session recap (day · week · Big One · when)
+  // the day's shape — same count as Inicio's Hoy card (work exercises and sets, ramps excluded)
+  const work = day.blocks.filter((b) => b.tag !== 'warmup' && b.tag !== 'ramp').flatMap((b) => b.exercises)
+  const series = work.reduce((n, e) => n + (e.isWarmupRamp ? 0 : e.sets ?? 0), 0)
+
+  const stops = useMemo(() => buildStops(day, effWeek), [day, effWeek])
+  const { rootRef, routeRef, fillRef, ctaRef, jumpRef, st, jumpTo } = useRouteScroll(stops.length)
+  const rampKgs = stops.find((s) => s.kind === 'ramp')?.blocks.flatMap((b) => b.exercises)
+    .map((e) => resolveWeek(e, effWeek).load.value).filter((k): k is number => k != null) ?? []
+
+  // last-session recap (day · week · when)
   const ls = lastSession()
   const lastDay = ls ? routine.days.find((d) => d.id === ls.dayId) : null
-  const lastBig = ls?.bigOne || lastDay?.blocks.find((b) => b.tag === 'big')?.exercises[0]?.name
   const lastWhen = relativeDay(ls?.date)
 
   // which plan days were already trained THIS week (ticks in the day picker)
@@ -70,70 +90,130 @@ export function Hoy({ routine, currentWk, suggestedDay, onPickWeek, onTrain }: {
   const dayDone = (d: { id: string; label: string }) =>
     trainedThisWeek.some((s) => s.dayId === d.id || (!!s.dayLabel && s.dayLabel === d.label))
 
+  const train = () => onTrain(dayIdx, effWeek)
+  const here = stops[Math.min(st.active, stops.length - 1)]
+
   return (
-    <div className="px-4 pt-[calc(var(--safe-top)+1rem)] pb-24 stagger">
-      <header className="flex items-center justify-between mb-3">
-        <div className="kicker capitalize">Hoy · {TODAY()}</div>
-        <img src={emblem} alt="FORCE" className="h-9 w-9 object-contain opacity-90" />
+    <div ref={rootRef} className="px-4 pt-[calc(var(--safe-top)+1rem)] pb-6 stagger">
+      <header className="flex items-center justify-between gap-3">
+        <div className="kicker truncate">{isToday ? `Hoy · ${SHORT_DATE()}` : 'Estás viendo'}</div>
+        {routine.days.length > 1 && (
+          isToday ? (
+            <button onClick={() => setPicker(true)} aria-label={multiWeek ? 'Cambiar día o semana' : 'Cambiar el día'}
+              className="tap press shrink-0 inline-flex items-center gap-1.5 min-h-[44px] rounded-full border border-gold/30 bg-gold/[0.08] px-3.5 text-gold text-[0.8rem] font-bold">
+              {dayLabel}{weekly && <span className="text-white/35">·</span>}{weekly && `Sem ${effWeek}`} <Repeat size={13} />
+            </button>
+          ) : (
+            <button onClick={() => setDayIdx(suggestedDay)}
+              className="tap press shrink-0 inline-flex items-center gap-1.5 min-h-[44px] rounded-full border border-gold/30 bg-gold/[0.08] px-3.5 text-gold text-[0.8rem] font-bold">
+              <Repeat size={13} /> Volver a hoy
+            </button>
+          )
+        )}
       </header>
 
-      {/* the session, unmistakably */}
-      <div className="hero-card rounded-card p-4 mb-3">
-        <div className="kicker">{isToday ? `${name ? `${name.split(' ')[0]}, hoy` : 'Hoy'} te toca` : 'Estás viendo'}</div>
-        <h1 className="heading text-3xl text-white mt-1 glow-text">
-          {day.label.replace('DÍA', 'Día')}
-          {weekly && <><span className="text-white/30"> · </span><span className="text-gold">Sem {effWeek}</span></>}
+      <div>
+        <h1 key={`${day.id}-${effWeek}`} className={`heading ${titleSize(title)} text-white leading-[0.95] mt-4`} aria-label={title}>
+          <Words text={title} />
         </h1>
-        <div className="text-gold/90 font-bold text-sm mt-1">{focus}</div>
-        <div className="flex gap-2.5 mt-3 pt-3 border-t border-white/10">
-          <Quote size={15} className="text-gold/60 shrink-0 mt-0.5" />
-          <p className="text-white/80 text-sm leading-relaxed">{quote}</p>
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 mt-3 text-[0.8rem] text-white/55">
+          {!isToday && <span className="text-gold font-bold">{dayLabel}{weekly ? ` · Sem ${effWeek}` : ''}</span>}
+          <span><b className="text-white font-extrabold">{work.length}</b> ejercicios</span>
+          {series > 0 && <><span aria-hidden>·</span><span><b className="text-white font-extrabold">{series}</b> series</span></>}
+          <span aria-hidden>·</span><span><b className="text-white font-extrabold">{stops.length}</b> bloques</span>
         </div>
-      </div>
-
-      {/* last session recap + the one escape hatch */}
-      <div className="flex items-center gap-2 mb-3 text-xs flex-wrap">
-        {lastWhen && (
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/5 border border-white/10 px-3 py-1.5 text-white/60">
-            <History size={12} className="text-gold/70" />
-            Últ.: {ls?.dayLabel?.replace('DÍA', 'Día') ?? lastDay?.label.replace('DÍA', 'Día') ?? '—'}
-            {ls?.week ? ` · Sem ${ls.week}` : ''}{lastBig ? ` · ${lastBig}` : ''} ({lastWhen})
-          </span>
-        )}
-        {routine.days.length > 1 && (
-          <button onClick={() => (isToday ? setPicker(true) : setDayIdx(suggestedDay))}
-            className="inline-flex items-center gap-1.5 min-h-[44px] rounded-full border border-gold/30 bg-gold/[0.07] px-4 text-gold/90 font-bold active:scale-95">
-            <Repeat size={12} /> {isToday ? (multiWeek ? 'Cambiar día o semana' : '¿Entrenás otro día?') : 'Volver a hoy'}
-          </button>
+        {lastWhen && isToday && (
+          <div className="flex items-center gap-1.5 mt-2 text-[0.72rem] text-white/45">
+            <History size={12} className="text-gold/70 shrink-0" />
+            <span className="truncate">
+              Última: {ls?.dayLabel?.replace('DÍA', 'Día') ?? lastDay?.label.replace('DÍA', 'Día') ?? '—'}
+              {ls?.week ? ` · Sem ${ls.week}` : ''}, {lastWhen}
+            </span>
+          </div>
         )}
       </div>
 
-      {isLastWeek && (
-        <div className="rounded-card border border-gold/30 bg-gold/[0.08] p-3 mb-3 flex gap-2.5">
-          <TriangleAlert size={16} className="text-gold shrink-0 mt-0.5" />
-          <p className="text-white/85 text-sm leading-snug">
-            <b>Última semana de tu planificación.</b> Avisale a tu coach para que prepare el próximo ciclo.
-          </p>
+      <div>
+        {isLastWeek && (
+          <div className="rounded-card border border-gold/30 bg-gold/[0.08] p-3 mt-4 flex gap-2.5">
+            <TriangleAlert size={16} className="text-gold shrink-0 mt-0.5" />
+            <p className="text-white/85 text-sm leading-snug">
+              <b>Última semana de tu planificación.</b> Avisale a tu coach para que prepare el próximo ciclo.
+            </p>
+          </div>
+        )}
+        {/* already logged this day today → say so before they double-book it */}
+        {getSession(localDate(), day.id) && (
+          <div className="mt-4 flex items-center justify-center gap-1.5 text-xs text-gold/90 font-bold">
+            <CheckCircle2 size={14} /> Ya completaste este día hoy. Si entrenás de nuevo, se registra igual.
+          </div>
+        )}
+        <button ref={ctaRef} onClick={train}
+          className="btn-glow press w-full flex items-center justify-center gap-2 rounded-full bg-gold-fill text-ink font-black uppercase tracking-wide min-h-[3.6rem] mt-5 mb-6">
+          <Dumbbell size={18} /> Entrenar {dayLabel}
+        </button>
+      </div>
+
+      <JumpBar stops={stops} active={st.active} onJump={jumpTo} barRef={jumpRef} />
+
+      <div ref={routeRef} className="hoy-route">
+        <div className="hoy-rail" aria-hidden><div ref={fillRef} className="hoy-fill" /></div>
+        {stops.map((s, i) => {
+          const on = i < st.on
+          if (s.kind === 'warm') return (
+            <Node key={s.key} on={on} title={s.title}><WarmChips text={day.warmup} /></Node>
+          )
+          if (s.kind === 'ramp') {
+            const kgs = rampKgs
+            // one range only makes sense for one lift ("12,5 → 20" across bench + squat would mislead)
+            const oneLift = new Set(s.blocks.flatMap((b) => b.exercises).map((e) => liftName(e))).size === 1
+            const aside = kgs.length && oneLift ? `${Math.min(...kgs).toLocaleString('es-AR')} → ${Math.max(...kgs).toLocaleString('es-AR')} kg` : undefined
+            return (
+              <Node key={s.key} on={on} title={s.title} aside={aside}>
+                <RampLadder blocks={s.blocks} bigBlocks={bigBlocks} week={effWeek} onPick={setPicked} />
+              </Node>
+            )
+          }
+          if (s.kind === 'big') return (
+            <Node key={s.key} on={on} big title={s.title} aside={bigRows.length > 1 ? 'alternando' : 'la de hoy'}>
+              <div className="space-y-2">
+                {bigRows.map((ex, j) => (
+                  <BigOneCard key={ex.id} ex={ex} week={effWeek} on={on} tip={j === 0 ? tip : undefined} onPick={setPicked} />
+                ))}
+              </div>
+            </Node>
+          )
+          const b = s.blocks[0]
+          return (
+            <Node key={s.key} on={on} title={s.title} aside={`${b.exercises.length} ${b.exercises.length === 1 ? 'ejercicio' : 'ejercicios'}`}>
+              <OtherBlock block={b} week={effWeek} onPick={setPicked} />
+            </Node>
+          )
+        })}
+        <Node on={st.on > stops.length} title="Cierre">
+          <div className="rounded-card border border-dashed border-gold/30 p-4">
+            <div className="flex items-center gap-2.5 text-sm text-white/70">
+              <Flag size={15} className="text-gold shrink-0" /> Terminás, contás cómo te fue y queda en tu historial.
+            </div>
+            <div className="flex gap-2.5 mt-3 pt-3 border-t border-white/8">
+              <Quote size={14} className="text-gold/60 shrink-0 mt-0.5" />
+              <p className="text-white/70 text-[0.8rem] leading-relaxed">{quote}</p>
+            </div>
+          </div>
+        </Node>
+      </div>
+
+      {/* Entrenar, docked: springs in once the hero button scrolls away */}
+      <div className="hoy-dock" data-on={st.docked ? '1' : '0'} aria-hidden={!st.docked}>
+        <div className="flex-1 min-w-0">
+          <div className="text-[0.58rem] font-black uppercase tracking-micro text-gold">Estás en</div>
+          <div key={here?.key} className="swap-in text-white text-[0.85rem] font-bold truncate">{here?.title}</div>
         </div>
-      )}
-
-      {/* already logged this day today → say so before they double-book it */}
-      {getSession(localDate(), day.id) && (
-        <div className="mb-2 text-center text-xs text-gold/90 font-bold">
-          ✅ Ya completaste este día hoy. Si entrenás de nuevo, se registra igual.
-        </div>
-      )}
-
-      {/* start training — inline so nothing covers the day content */}
-      <button
-        onClick={() => onTrain(dayIdx, effWeek)}
-        className="btn-glow w-full flex items-center justify-center gap-2 rounded-full
-          bg-gold-fill text-ink font-black uppercase tracking-wide py-4 mb-5 active:scale-[0.98]"
-      >
-        <Dumbbell size={18} /> Entrenar {day.label.replace('DÍA', 'Día')}
-      </button>
-
-      <DayView day={day} week={effWeek} onPick={setPicked} />
+        <button onClick={train} tabIndex={st.docked ? 0 : -1}
+          className="press shrink-0 inline-flex items-center gap-1.5 min-h-[2.9rem] rounded-full bg-gold-fill text-ink font-black uppercase tracking-wide text-[0.78rem] px-4">
+          <ArrowRight size={15} strokeWidth={2.6} /> Entrenar
+        </button>
+      </div>
 
       {/* day switcher: which day is HOY, which are already done this week */}
       {picker && (

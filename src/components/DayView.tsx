@@ -46,12 +46,12 @@ export function DayView({ day, week, onPick }: {
   )
 }
 
-function PlainBlock({ block, week, onPick }: {
-  block: Block; week: number; onPick: (ex: ExerciseRow) => void
+export function PlainBlock({ block, week, onPick, bare = false }: {
+  block: Block; week: number; onPick: (ex: ExerciseRow) => void; bare?: boolean
 }) {
   return (
     <section>
-      <BlockHeader title={block.title} big={block.tag === 'big'} />
+      {!bare && <BlockHeader title={block.title} big={block.tag === 'big'} />}
       <div className="space-y-2">
         {block.exercises.map((row) => {
           // on a variation week the coach swapped the lift inside the "Semana N" cell
@@ -81,20 +81,20 @@ function PlainBlock({ block, week, onPick }: {
   )
 }
 
-function CircuitCard({ block, week, onPick }: {
-  block: Block; week: number; onPick: (ex: ExerciseRow) => void
+export function CircuitCard({ block, week, onPick, bare = false }: {
+  block: Block; week: number; onPick: (ex: ExerciseRow) => void; bare?: boolean
 }) {
   const rounds = circuitRounds(block, week)
   const g = groupInfo(block)
   const Icon = g.icon === 'hiit' ? Zap : g.icon === 'big' ? Layers : Repeat
   return (
     <section>
-      <BlockHeader title={block.title} big={block.tag === 'big'} />
+      {!bare && <BlockHeader title={block.title} big={block.tag === 'big'} />}
       <div className={`rounded-card overflow-hidden border ${block.tag === 'big' ? 'border-gold/40 bg-gold/[0.09]' : 'border-gold/25 bg-gold/[0.06]'}`}>
         <div className="flex items-center gap-2 px-3.5 py-2.5 border-b border-white/10 bg-black/20">
           <Icon size={14} className="text-gold" />
           <span className="text-xs font-bold text-gold uppercase tracking-wide">
-            {g.text}{rounds ? ` · ${rounds} ${g.roundWord}` : ''}
+            {g.text}{rounds ? ` · ${rounds} ${roundsWord(g.roundWord, rounds)}` : ''}
           </span>
           <span className="text-[0.62rem] text-white/45 ml-auto">{g.hint}</span>
         </div>
@@ -135,9 +135,15 @@ function BlockHeader({ title, big }: { title: string; big?: boolean }) {
 const showLoad = (ex: ExerciseRow) => ex.load.value != null || !!ex.load.band
 
 // In a circuit the round count is shown once on the header; per-row we show reps only.
+// A cell that already names its reps ("8 + Myo Reps") doesn't get a second "reps".
 function repsOnly(ex: ExerciseRow, week: number): string {
   const r = repsText(ex, week)
-  return ex.timeSec != null ? r : `${r} reps`
+  return ex.timeSec != null || /rep/i.test(r) ? r : `${r} reps`
+}
+
+/** "1 vuelta" / "4 vueltas" — the plural word from groupInfo, singular for one round. */
+export function roundsWord(plural: string, n: number): string {
+  return n === 1 ? plural.replace(/s$/, '') : plural
 }
 
 /** "Esta semana · en lugar de Z Press" — a variation week's swap, said out loud. */

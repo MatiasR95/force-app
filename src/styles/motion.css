@@ -369,3 +369,89 @@
   .tap::after, .go-tour .go-chip, .go-tour .go-chip-arrow, .go-tour .rings-halo { animation: none !important; }
   .go-chip-arrow, .rings-caret { transition: none; }
 }
+
+/* ---- Hoy · la Pizarra: the session as a route ----------------------------------
+   A gold rail joins the stops and fills as the member scrolls (height written from
+   JS); a stop lights up when the rail reaches it. Sized in rem so Texto grande
+   scales the whole route, not just the words. */
+.hoy-route { position: relative; padding-left: 2.1rem; }
+.hoy-rail { position: absolute; left: calc(.75rem - 1px); top: .45rem; bottom: 1.5rem; width: 2px; border-radius: 2px; background: rgb(var(--fg-rgb) / .09); }
+.hoy-fill { position: absolute; inset: 0 0 auto 0; height: 0; border-radius: 2px;
+  background: linear-gradient(rgb(var(--gold-pale-rgb)), rgb(var(--gold-rgb))); box-shadow: 0 0 12px rgb(var(--gold-rgb) / .55); }
+.hoy-fill::after { content: ''; position: absolute; bottom: -4px; left: -3px; width: 8px; height: 8px; border-radius: 50%;
+  background: rgb(var(--gold-lit-rgb)); box-shadow: 0 0 12px 3px rgb(var(--gold-pale-rgb) / .8); }
+.hoy-node { position: relative; margin-bottom: 1.9rem; }
+.hoy-dot { position: absolute; left: -1.725rem; top: .15rem; width: .75rem; height: .75rem; border-radius: 50%;
+  border: 2px solid rgb(var(--fg-rgb) / .22); background: rgb(var(--bg-rgb));
+  transition: background-color .45s, border-color .45s, box-shadow .45s, scale .5s var(--ease-spring); }
+.hoy-node[data-on='1'] .hoy-dot { border-color: rgb(var(--gold-rgb)); background: rgb(var(--gold-rgb)); box-shadow: 0 0 0 5px rgb(var(--gold-rgb) / .16); }
+.hoy-node.big .hoy-dot { width: 1.1rem; height: 1.1rem; left: -1.9rem; top: 0; }
+.hoy-nh { display: flex; align-items: baseline; gap: .5rem; margin-bottom: .75rem; }
+.hoy-nh h3 { font-size: .74rem; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; color: rgb(var(--fg-rgb) / .42); transition: color .4s; }
+.hoy-node[data-on='1'] .hoy-nh h3 { color: rgb(var(--fg-rgb) / .92); }
+.hoy-node.big[data-on='1'] .hoy-nh h3 { color: var(--gold-ink); }
+.hoy-nh span { margin-left: auto; font-size: .7rem; font-weight: 600; color: rgb(var(--fg-rgb) / .45); white-space: nowrap; }
+.hoy-body { opacity: .45; translate: 0 10px; transition: opacity .6s var(--ease-out), translate .6s var(--ease-out); }
+.hoy-node[data-on='1'] .hoy-body { opacity: 1; translate: 0 0; }
+
+/* warm-up chips the member can tick off (local only) */
+.hoy-wchip { display: inline-flex; align-items: center; gap: .55rem; min-height: 44px; padding: .35rem .85rem .35rem .6rem; border-radius: .9rem; text-align: left;
+  border: 1px solid rgb(var(--fg-rgb) / .08); background: rgb(var(--fg-rgb) / .035); font-size: .8rem; font-weight: 600;
+  transition: background-color .3s, border-color .3s, scale .2s var(--ease-out); }
+.hoy-wchip:active { scale: .97; }
+.hoy-wchip b { color: var(--gold-ink); font-weight: 700; }
+.hoy-ck { flex: none; width: 1.25rem; height: 1.25rem; border-radius: 50%; display: grid; place-items: center; color: rgb(var(--ink-rgb));
+  border: 1.5px solid rgb(var(--fg-rgb) / .25); transition: background-color .3s, border-color .3s, scale .45s var(--ease-spring); }
+.hoy-ck svg { stroke-dasharray: 24; stroke-dashoffset: 24; transition: stroke-dashoffset .4s var(--ease-out) .08s; }
+.hoy-wchip[aria-pressed='true'] { border-color: rgb(var(--gold-rgb) / .45); background: rgb(var(--gold-rgb) / .1); }
+.hoy-wchip[aria-pressed='true'] .hoy-ck { background: rgb(var(--gold-rgb)); border-color: rgb(var(--gold-rgb)); scale: 1.08; }
+.hoy-wchip[aria-pressed='true'] .hoy-ck svg { stroke-dashoffset: 0; }
+
+/* ramp staircase into the Big One */
+.hoy-ladder { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: .5rem; align-items: end; height: 10.25rem; }
+.hoy-step { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: .35rem; height: 100%; min-width: 0; }
+.hoy-step .kg { font-size: .88rem; font-weight: 900; font-variant-numeric: tabular-nums; color: rgb(var(--fg-rgb)); }
+.hoy-step .kg small { font-size: .56rem; font-weight: 700; color: rgb(var(--fg-rgb) / .45); margin-left: 1px; }
+.hoy-bar { display: block; width: 100%; height: calc(var(--f) * 5.6rem); border-radius: .55rem .55rem .25rem .25rem;
+  background: linear-gradient(rgb(var(--gold-rgb) / .5), rgb(var(--gold-rgb) / .1));
+  transform: scaleY(0); transform-origin: bottom; transition: transform .9s var(--ease-spring) calc(var(--i) * 120ms); }
+.hoy-node[data-on='1'] .hoy-bar { transform: scaleY(1); }
+.hoy-step.top .hoy-bar { background: linear-gradient(rgb(var(--gold-pale-rgb)), rgb(var(--gold-deep-rgb))); box-shadow: 0 0 22px rgb(var(--gold-rgb) / .45); }
+.hoy-step .rp { font-size: .64rem; font-weight: 600; line-height: 1.2; text-align: center; color: rgb(var(--fg-rgb) / .58); max-width: 100%; overflow-wrap: anywhere; }
+.hoy-step .rp b { display: block; font-weight: 800; color: rgb(var(--fg-rgb) / .8); }
+.hoy-step.top .rp, .hoy-step.top .rp b { color: var(--gold-ink); font-weight: 800; }
+
+/* Big One numbers + plates dropping on the sleeve */
+.hoy-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding-top: .75rem; border-top: 1px solid rgb(var(--fg-rgb) / .08); }
+.hoy-stats .v { font-size: 1.9rem; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; color: rgb(var(--fg-rgb)); }
+.hoy-stats .v small { font-size: .7rem; font-weight: 700; color: rgb(var(--fg-rgb) / .58); margin-left: .15rem; }
+.hoy-stats .l { font-size: .6rem; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; color: rgb(var(--fg-rgb) / .45); margin-top: .3rem; }
+.hoy-plates i { display: block; margin-left: 2px; border-radius: 3px; background: linear-gradient(90deg, rgb(var(--gold-pale-rgb)), rgb(var(--gold-deep-rgb)));
+  translate: 0 -1.1rem; opacity: 0; transition: translate .7s var(--ease-spring), opacity .4s; }
+.hoy-node[data-on='1'] .hoy-plates i { translate: 0 0; opacity: 1; }
+
+/* jump bar: one segment per stop, sized by its series; rides under the glass title bar */
+.hoy-jump { transition: background-color .3s, backdrop-filter .3s; }
+.hoy-jump[data-stuck='1'] { background: rgb(var(--bg-rgb) / .88); backdrop-filter: blur(14px) saturate(120%); -webkit-backdrop-filter: blur(14px) saturate(120%); }
+.hoy-seg { flex-basis: 0; flex-shrink: 1; min-width: 1.4rem; height: 44px; display: flex; align-items: center; }
+.hoy-seg i { position: relative; display: block; width: 100%; height: 6px; border-radius: 4px; overflow: hidden; background: rgb(var(--fg-rgb) / .12); transition: height .35s var(--ease-spring); }
+.hoy-seg.big i { background: rgb(var(--gold-rgb) / .28); }
+.hoy-seg b { position: absolute; inset: 0 auto 0 0; width: var(--p, 0%); border-radius: 4px; background: linear-gradient(90deg, rgb(var(--gold-pale-rgb)), rgb(var(--gold-rgb))); }
+.hoy-seg[data-s='past'] b { opacity: .55; }
+.hoy-seg[data-s='on'] i { height: 10px; }
+
+/* Entrenar, docked above the nav once the hero button has scrolled away */
+.hoy-dock { position: sticky; bottom: .75rem; z-index: 20; display: flex; align-items: center; gap: .6rem; min-height: 3.75rem; margin-top: 1.25rem;
+  padding: .4rem .45rem .4rem 1.25rem; border-radius: 999px; background: rgb(var(--surface-2-rgb) / .88);
+  backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); border: 1px solid rgb(var(--gold-rgb) / .35);
+  box-shadow: 0 18px 40px -12px rgb(0 0 0 / .7);
+  translate: 0 2.5rem; scale: .85; opacity: 0; pointer-events: none;
+  transition: translate .55s var(--ease-spring), scale .55s var(--ease-spring), opacity .3s; }
+.hoy-dock[data-on='1'] { translate: 0 0; scale: 1; opacity: 1; pointer-events: auto; }
+
+@media (prefers-reduced-motion: reduce) {
+  .hoy-body, .hoy-bar, .hoy-dot, .hoy-plates i, .hoy-dock, .hoy-seg i, .hoy-ck, .hoy-ck svg { transition: none; }
+  .hoy-body { opacity: 1; translate: none; }
+  .hoy-bar { transform: none; }
+  .hoy-plates i { translate: none; opacity: 1; }
+}
