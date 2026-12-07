@@ -15,6 +15,7 @@ import { Reveal, useInView } from '../components/Reveal'
 import { CountUp } from '../components/NumberTicker'
 import { Flame, TrendingUp, Dumbbell, Activity, LineChart, ArrowUp, Award, Trophy } from 'lucide-react'
 import { Records } from './Records'
+import { TuAnio } from '../components/fiestas/TuAnio'
 
 export function Dashboard({ routine, view = 'progreso', onView }: {
   routine: Routine; view?: 'progreso' | 'records'; onView?: (v: 'progreso' | 'records') => void
@@ -83,6 +84,8 @@ function Progreso({ routine }: { routine: Routine }) {
 
   return (
     <div>
+      {/* Dec 8 → Jan 6: the member's year, wrapped as a present to open */}
+      <TuAnio routine={routine} />
 
       {/* personal medals (constancia ladders + strength by category) */}
       <Reveal>

@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { nextFact } from '../lib/facts'
 import { CountUp } from './NumberTicker'
 import { Sparkles, X, Share2, Check, Trophy } from 'lucide-react'
+import { fiestas } from '../lib/fiestas'
+import { Snowfall } from './fiestas/Snowfall'
+import { OrnamentCap } from './fiestas/Adornos'
 
 // Gold foil-shard burst — a short, intentional radial spray of thin gold slivers.
 // Reserved for medal/PR-tier moments (see `intense`); ordinary completion uses the
@@ -52,7 +55,7 @@ export function FoilBurst() {
 
 // The completion ring: sweeps 0→full on mount, then blooms a check. This is the
 // "shape that finishes" — the primary celebratory beat, calm by default.
-function SweepRing({ intense }: { intense: boolean }) {
+function SweepRing({ intense, bauble = false }: { intense: boolean; bauble?: boolean }) {
   const R = 46
   const CIRC = 2 * Math.PI * R
   const [swept, setSwept] = useState(false)
@@ -62,7 +65,9 @@ function SweepRing({ intense }: { intense: boolean }) {
     return () => clearTimeout(t)
   }, [])
   return (
-    <div className="relative w-28 h-28 mx-auto mb-3">
+    <div className={`relative w-28 h-28 mx-auto mb-3 ${bauble ? 'fx-bauble' : ''}`}>
+      {/* Christmas: the finished ring hangs like a bauble */}
+      {bauble && <OrnamentCap size="1.6rem" className="!top-[0.7rem]" />}
       <svg viewBox="0 0 120 120" className="w-full h-full -rotate-90">
         <circle cx="60" cy="60" r={R} fill="none" stroke="#3A3832" strokeWidth="7" />
         <circle cx="60" cy="60" r={R} fill="none" strokeWidth="7" strokeLinecap="round"
@@ -85,13 +90,20 @@ export function Celebration({ title, extra, stats, intense = false, onClose, onS
   title: string; extra?: string; stats?: CelebrationStats; intense?: boolean; onClose: () => void; onShare?: () => void
 }) {
   const [fact] = useState(() => nextFact())
+  const [fx] = useState(() => fiestas())
   return (
     <div data-theme="dark" className="fixed inset-0 z-[55] flex items-center justify-center px-6 bg-black/85 backdrop-blur-sm max-w-[448px] mx-auto">
       {intense && <FoilBurst />}
+      {fx && <Snowfall burst />}
       <div className="relative z-[58] w-full text-center animate-[pop_.35s_ease]">
-        <SweepRing intense={intense} />
+        <SweepRing intense={intense} bauble={!!fx} />
         <div className="kicker">{title}</div>
         <h1 className="heading text-3xl text-white mt-1 mb-5">¡Bien ahí!</h1>
+        {fx && fx.phase !== 'fin' && fx.phase !== 'reyes' && (
+          <p className="-mt-3.5 mb-5 text-gold/90 text-[0.8rem] font-bold">
+            {fx.phase === 'navidad' ? 'Entrenaste en Navidad. Ahora, a disfrutar con los tuyos.' : 'Este regalo te lo hiciste vos.'}
+          </p>
+        )}
 
         {stats && (
           <>

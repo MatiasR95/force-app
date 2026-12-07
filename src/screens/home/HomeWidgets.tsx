@@ -10,6 +10,8 @@ import type { NextFeriado } from '../../lib/feriados'
 import { Attention, BwNudge, CuotaRing, GoChip, GreetingSky, HeaderActions, RingsLegend, SkyGlyph, StatusRings, TurnoIsland, Words, falta, shortDay, useTapFx, useTapTour, type RingSpec } from './parts'
 import { saludo, type HomeData } from './useHome'
 import type { HomeNav } from './nav'
+import { fiestas, seasonNow } from '../../lib/fiestas'
+import { GiftBow } from '../../components/fiestas/Adornos'
 
 // Inicio — "Widget stack". A greeting that reads the sky (time of day, rain), the
 // member's name as the hero, one useful line about the week, and the watch-face
@@ -22,6 +24,14 @@ const MONTH = (d: Date) => d.toLocaleDateString('es-AR', { weekday: 'short', day
 export function lineaDelDia(h: HomeData, week: number): string | null {
   if (h.birthday) return 'Hoy es tu día. La sala te festeja.'
   if (h.trainedToday) return 'Hoy ya entrenaste. Ahora, a recuperar.'
+  const fx = fiestas()
+  if (fx) {
+    if (fx.day === 8) return 'Feriado y día de armar el arbolito.'
+    if (fx.phase === 'nochebuena') return 'Nochebuena: entrená temprano y llegá liviano a la mesa.'
+    if (fx.phase === 'navidad') return 'Hoy toca descansar con los tuyos.'
+    if (fx.day === 31) return 'Último día del año. Gracias por entrenarlo con nosotros.'
+    if (fx.phase === 'reyes' && seasonNow().getDate() === 6) return 'Día de Reyes: hoy se desarma el arbolito.'
+  }
   if (h.fer?.daysLeft === 0) return `Hoy es feriado: ${h.fer.name}.`
   if (h.fer?.daysLeft === 1) return `Mañana es feriado (${h.fer.name}).`
   if (h.style === 'weekly' && h.totalWeeks > 1 && week >= h.totalWeeks) return 'Última semana del ciclo. A cerrarlo bien.'
@@ -59,8 +69,22 @@ function rings(h: HomeData, nav: HomeNav): RingSpec[] {
   return out
 }
 
+/** The greeting, dressed for the big nights of the season. */
+function saludoFiestas(d: Date): string | null {
+  const f = fiestas()
+  if (!f) return null
+  const n = seasonNow(), evening = d.getHours() >= 18
+  if (f.phase === 'nochebuena' && evening) return 'Feliz Nochebuena'
+  if (f.phase === 'navidad') return 'Feliz Navidad'
+  if (f.day === 31 && evening) return 'Feliz fin de año'
+  if (f.phase === 'fin' && n.getMonth() === 0) return 'Feliz año nuevo'
+  if (f.phase === 'reyes' && n.getDate() === 6) return 'Feliz Día de Reyes'
+  return null
+}
+
 export function HomeWidgets({ h, nav }: { h: HomeData; nav: HomeNav }) {
-  const s = saludo(h.ahora)
+  const season = fiestas()
+  const s = saludoFiestas(h.ahora) ?? saludo(h.ahora)
   const [ringsOpen, setRingsOpen] = useState(false)
   const tour = useTapTour()
   useTapFx()
@@ -91,7 +115,7 @@ export function HomeWidgets({ h, nav }: { h: HomeData; nav: HomeNav }) {
           </div>
           {linea && <p className="hdr-line text-white/70 text-[0.92rem] font-medium leading-snug"><BlurWords text={linea} delay={620} /></p>}
           <div className={`hdr-rings flex flex-col items-center gap-1 ${ringsOpen ? 'rings-open' : ''}`}>
-            <StatusRings rings={rs} size={92} open={ringsOpen} onClick={() => setRingsOpen((o) => !o)} />
+            <StatusRings rings={rs} size={92} open={ringsOpen} onClick={() => setRingsOpen((o) => !o)} bauble={!!season} />
             <span className="rings-hint inline-flex items-center gap-0.5 text-gold/85 text-[0.62rem] font-black uppercase tracking-micro" aria-hidden>tu día <ChevronDown size={11} strokeWidth={3} className="rings-caret" /></span>
           </div>
         </div>
@@ -103,6 +127,8 @@ export function HomeWidgets({ h, nav }: { h: HomeData; nav: HomeNav }) {
 
       {h.day && (
         <button onClick={nav.onTrain} className="widget widget-hero cq tap press w-full text-left p-5 mb-3 block">
+          {/* Christmas: today's session, wrapped like a present */}
+          {season && <GiftBow />}
           <div className="flex items-center gap-2 flex-wrap">
             <span className="wk">Hoy te toca</span>
             <span className="inline-flex items-center rounded-full border border-gold/40 px-2.5 py-0.5 text-gold text-[0.68rem] font-black uppercase tracking-wide whitespace-nowrap rise" style={{ ['--d' as string]: '520ms' }}>

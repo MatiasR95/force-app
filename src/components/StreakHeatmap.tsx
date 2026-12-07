@@ -49,7 +49,7 @@ export function StreakHeatmap({ dates }: { dates: string[] }) {
               return (
                 <div key={cell.date}
                   title={cell.count ? `${cell.date}: ${cell.count} ${cell.count === 1 ? 'entreno' : 'entrenos'}` : cell.date}
-                  className="aspect-square rounded-[3px]"
+                  className="hm-cell aspect-square rounded-[3px]" data-on={cell.count > 0 ? '1' : undefined}
                   style={{ background: cell.future ? 'transparent' : RAMP[lvl], border: cell.future ? '1px dashed rgb(var(--fg-rgb) / 0.12)' : 'none' }} />
               )
             })}

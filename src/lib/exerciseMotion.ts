@@ -21,6 +21,8 @@ import { deburr } from './normalize'
 export type Impl = 'barbell' | 'dumbbell' | 'kettlebell' | 'cable' | 'band' | 'bodyweight'
 export type V = [number, number]
 export type StyleKey = 'body' | 'far' | 'gear' | 'gearSoft' | 'load' | 'loadFill' | 'loadFar' | 'plate' | 'band' | 'cable' | 'floor'
+  // Christmas dress-up (festive frames only): Santa hat + baubles on the plates
+  | 'hat' | 'hatTrim' | 'pom' | 'bauble' | 'baubleHi' | 'cap'
 export interface Prim { d: string; s: StyleKey }
 export type Family = 'squat' | 'bench' | 'deadlift' | 'overhead' | 'row' | 'pulldown' | 'hipthrust' | 'lunge' | 'curl' | 'core' | 'general'
 
@@ -93,10 +95,16 @@ const pt = (p: V) => `${fmt(p[0])},${fmt(p[1])}`
 
 export class Pen {
   out: Prim[] = []
+  // what was drawn where, so a festive pass can dress the figure afterwards
+  bodyPts: V[] = []
+  heads: V[] = []
+  plates: { c: V; r: number }[] = []
   path(s: StyleKey, d: string) { this.out.push({ s, d }) }
-  line(s: StyleKey, ...p: V[]) { this.path(s, 'M' + p.map(pt).join('L')) }
-  quad(s: StyleKey, a: V, c: V, b: V) { this.path(s, `M${pt(a)}Q${pt(c)} ${pt(b)}`) }
+  line(s: StyleKey, ...p: V[]) { if (s === 'body') this.bodyPts.push(...p); this.path(s, 'M' + p.map(pt).join('L')) }
+  quad(s: StyleKey, a: V, c: V, b: V) { if (s === 'body') this.bodyPts.push(a, b); this.path(s, `M${pt(a)}Q${pt(c)} ${pt(b)}`) }
   circle(s: StyleKey, c: V, r: number) {
+    if (s === 'body' && Math.abs(r - BONE.head) < 0.01) this.heads.push(c)
+    if (s === 'load' && r >= 4.5) this.plates.push({ c, r })
     const R = fmt(r), D = fmt(2 * r)
     this.path(s, `M${fmt(c[0] - r)},${fmt(c[1])}a${R},${R} 0 1,0 ${D},0a${R},${R} 0 1,0 -${D},0`)
   }
@@ -2081,12 +2089,56 @@ export function planFor(name: string, pattern: MovementPattern): Plan {
 }
 
 /** Every primitive of one frame. `t` is the cycle position in [0, 1). */
-export function frame(plan: Plan, t: number): Prim[] {
+export function frame(plan: Plan, t: number, festive = false): Prim[] {
   const pen = new Pen()
   if (plan.motion.ground !== false) floor(pen)
   const p = plan.keys ? sample(plan.keys, t) : {}
   plan.motion.draw(p, pen, plan.ctx, t)
+  if (festive) dressUp(pen)
   return pen.out
+}
+
+// ---- Christmas dress-up -------------------------------------------------------
+// Appended AFTER the figure, in a FIXED number of slots (3 for the hat, 3 per plate
+// for two plates), so the animation loop can keep updating paths by index: an unused
+// slot draws an empty path.
+const EMPTY = 'M0,0'
+const FESTIVE_PLATES = 2
+
+function dressUp(pen: Pen) {
+  const head = pen.heads[0]
+  if (head) {
+    // "up" for the hat = from the neck (the body point closest to one head-offset away) to the head
+    let best: V | null = null, bd = Infinity
+    for (const q of pen.bodyPts) {
+      const dist = Math.hypot(head[0] - q[0], head[1] - q[1])
+      const d = Math.abs(dist - HEAD_OFF)
+      if (dist > 4 && dist < 11 && d < bd) { bd = d; best = q }
+    }
+    const u = best ? unit(sub(head, best)) : [0, -1] as V
+    // the tip flops back, behind the head (figures face right)
+    const b: V = [u[1], -u[0]]
+    const r = BONE.head
+    const at = (ku: number, kb: number): V => add(head, add(mul(u, r * ku), mul(b, r * kb)))
+    const L = at(0.42, 1.05), R = at(0.42, -1.05)
+    const tip = at(2.05, 1.55)
+    pen.path('hat', `M${pt(L)}Q${pt(at(1.75, 1.05))} ${pt(tip)}Q${pt(at(1.75, -0.35))} ${pt(R)}Z`)
+    pen.line('hatTrim', at(0.38, 1.2), at(0.38, -1.2))
+    pen.circle('pom', tip, 1.55)
+  } else {
+    for (let i = 0; i < 3; i++) pen.path('hat', EMPTY)
+  }
+  for (let i = 0; i < FESTIVE_PLATES; i++) {
+    const pl = pen.plates[i]
+    if (!pl) { pen.path('bauble', EMPTY); pen.path('baubleHi', EMPTY); pen.path('cap', EMPTY); continue }
+    const { c, r } = pl
+    pen.circle('bauble', c, r - 0.9)
+    pen.path('baubleHi', `M${pt([c[0] - r * 0.62, c[1] - r * 0.05])}Q${pt([c[0] - r * 0.6, c[1] - r * 0.62])} ${pt([c[0] - r * 0.05, c[1] - r * 0.66])}`)
+    // cap + hanging loop on top of the plate
+    const top = c[1] - r
+    pen.path('cap', `M${pt([c[0] - 1.6, top - 0.2])}L${pt([c[0] - 1.6, top - 2])}L${pt([c[0] + 1.6, top - 2])}L${pt([c[0] + 1.6, top - 0.2])}`
+      + `M${pt([c[0] - 0.9, top - 2])}Q${pt([c[0], top - 4.6])} ${pt([c[0] + 0.9, top - 2])}`)
+  }
 }
 
 /** The cycle position that best shows the working position (for reduced motion). */

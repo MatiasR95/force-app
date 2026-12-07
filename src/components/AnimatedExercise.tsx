@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import type { MovementPattern } from '../lib/types'
 import { frame, planFor, stillFrameT, type Plan, type StyleKey } from '../lib/exerciseMotion'
+import { fiestas } from '../lib/fiestas'
 
 // Animated exercise demo: a jointed gold line figure doing one rep, solved per
 // frame from a skeleton (src/lib/exerciseMotion.ts) so joints bend instead of
@@ -22,10 +23,18 @@ const STYLE: Record<StyleKey, React.SVGProps<SVGPathElement>> = {
   band: { fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeDasharray: '2.6 2.4', opacity: 0.75 },
   cable: { fill: 'none', stroke: 'currentColor', strokeWidth: 1.2, strokeLinecap: 'round', opacity: 0.7 },
   floor: { fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', opacity: 0.22 },
+  // Christmas (Dec 8 → Jan 6): every lifter wears a Santa hat, every plate is a bauble
+  // (colours via `style`: CSS variables don't resolve inside SVG presentation attributes)
+  hat: { style: { fill: 'var(--fx-garnet)', stroke: 'var(--fx-garnet-dk)' }, strokeWidth: 0.6, strokeLinejoin: 'round' },
+  hatTrim: { fill: 'none', style: { stroke: 'var(--fx-trim)' }, strokeWidth: 2.6, strokeLinecap: 'round' },
+  pom: { style: { fill: 'var(--fx-trim)' }, stroke: 'none' },
+  bauble: { style: { fill: 'var(--fx-garnet)' }, stroke: 'none', opacity: 0.62 },
+  baubleHi: { fill: 'none', stroke: '#fff', strokeWidth: 1.1, strokeLinecap: 'round', opacity: 0.7 },
+  cap: { fill: 'none', stroke: 'currentColor', strokeWidth: 1.3, strokeLinecap: 'round', strokeLinejoin: 'round' },
 }
 
 // ---- one ticker for every mounted icon ------------------------------------
-interface Entry { svg: SVGSVGElement; plan: Plan; visible: boolean; offset: number }
+interface Entry { svg: SVGSVGElement; plan: Plan; visible: boolean; offset: number; festive: boolean }
 const entries = new Set<Entry>()
 let raf = 0
 const reduced = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -37,7 +46,7 @@ function tick(now: number) {
     if (!e.visible) continue
     any = true
     const t = ((now / 1000 + e.offset) / e.plan.period) % 1
-    const prims = frame(e.plan, t)
+    const prims = frame(e.plan, t, e.festive)
     const paths = e.svg.children
     for (let i = 0; i < prims.length && i < paths.length; i++) paths[i].setAttribute('d', prims[i].d)
   }
@@ -56,25 +65,26 @@ function observer() {
   return io
 }
 
-function useRig(plan: Plan) {
+function useRig(plan: Plan, festive: boolean) {
   const ref = useRef<SVGSVGElement>(null)
   useEffect(() => {
     const svg = ref.current
     if (!svg || reduced()) return
     // a small per-icon offset so a list of thumbs doesn't move in lockstep
-    const e: Entry = { svg, plan, visible: true, offset: (svg.getBoundingClientRect().top % 97) / 97 * 0.6 }
+    const e: Entry = { svg, plan, festive, visible: true, offset: (svg.getBoundingClientRect().top % 97) / 97 * 0.6 }
     entries.add(e); byEl.set(svg, e)
     const obs = observer()
     if (obs) { e.visible = false; obs.observe(svg) }
     wake()
     return () => { entries.delete(e); obs?.unobserve(svg) }
-  }, [plan])
+  }, [plan, festive])
   return ref
 }
 
 function Rig({ plan }: { plan: Plan }) {
-  const ref = useRig(plan)
-  const prims = useMemo(() => frame(plan, reduced() ? stillFrameT(plan) : 0), [plan])
+  const festive = useMemo(() => !!fiestas(), [])
+  const ref = useRig(plan, festive)
+  const prims = useMemo(() => frame(plan, reduced() ? stillFrameT(plan) : 0, festive), [plan, festive])
   return (
     <svg ref={ref} viewBox="0 0 100 100" className="h-full w-full" style={{ color: 'rgb(var(--gold-ink-rgb))' }} aria-hidden="true">
       {prims.map((p, i) => <path key={i} d={p.d} {...STYLE[p.s]} />)}

@@ -8,6 +8,8 @@ import { fetchHistory } from '../lib/api'
 import { planWeek } from '../lib/week'
 import { getToken, getSessions, getCycleBaseline } from '../lib/store'
 import { Target, CalendarRange, Clock, History, MapPinned } from 'lucide-react'
+import { fiestas } from '../lib/fiestas'
+import { FiestasTimeline } from '../components/fiestas/FiestasPlan'
 
 // PLAN = the whole cycle at a glance. The bird's-eye matrix (weeks × days) is the
 // navigator: filled cells are sessions already trained, the gold ring is what
@@ -37,6 +39,9 @@ export function Semana({ routine, week, currentWk, setWeek, initialDay = 0 }: {
         <Meta icon={<CalendarRange size={14} />} label="Frecuencia" value={routine.meta.sessionsPerWeek || '—'} />
         <Meta icon={<Clock size={14} />} label="Duración" value={routine.meta.weeks || '—'} />
       </div>
+
+      {/* Dec 8 → Jan 6: the season as a route, and what happens with the plan if you miss */}
+      <FiestasTimeline />
 
       {matrix ? (
         <CycleMatrix routine={routine} week={week} dayIdx={dayIdx} currentWk={currentWk}
@@ -102,8 +107,10 @@ function CycleMatrix({ routine, week, dayIdx, currentWk, onPick }: {
   const trained = (w: number, d: { id: string; label: string }) =>
     sessions.some((s) => s.week === w && (s.dayId === d.id || (!!s.dayLabel && s.dayLabel === d.label)))
   const weeks = Array.from({ length: routine.totalWeeks }, (_, i) => i + 1)
+  // Christmas: every trained session is a present under the tree
+  const fx = !!fiestas()
   return (
-    <div className="card p-3.5">
+    <div className="card p-3.5" data-gifts={fx ? '1' : undefined}>
       <div className="kicker flex items-center gap-1.5 mb-2.5"><MapPinned size={13} className="text-gold" /> Tu ciclo de un vistazo</div>
       <div className="grid gap-1.5" style={{ gridTemplateColumns: `2rem repeat(${routine.days.length}, minmax(0, 1fr))` }}>
         <span />
@@ -118,9 +125,9 @@ function CycleMatrix({ routine, week, dayIdx, currentWk, onPick }: {
         ))}
       </div>
       <div className="flex items-center gap-3 mt-2.5 text-[0.58rem] text-white/40 font-bold">
-        <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-[3px] bg-gold-fill" /> entrenado</span>
+        <span className="flex items-center gap-1"><span className="mx-gift inline-block h-2.5 w-2.5 rounded-[3px] bg-gold-fill" /> entrenado</span>
         <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-[3px] border border-gold ring-1 ring-gold/40" /> viendo</span>
-        <span className="flex items-center gap-1"><span className="text-gold">▸</span> tu semana</span>
+        <span className="flex items-center gap-1"><span className="text-gold">{fx ? '★' : '▸'}</span> tu semana</span>
       </div>
     </div>
   )
@@ -135,7 +142,7 @@ function FragmentRow({ w, routine, week, dayIdx, currentWk, trained, onPick }: {
   return (
     <>
       <span className={`flex items-center gap-0.5 text-[0.62rem] font-black tabular-nums ${isCur ? 'text-gold' : 'text-white/40'}`}>
-        {isCur && <span aria-hidden>▸</span>}S{w}
+        {isCur && <span aria-hidden className="mx-cur">▸</span>}S{w}
       </span>
       {routine.days.map((d, i) => {
         const done = trained(w, d)
@@ -145,7 +152,7 @@ function FragmentRow({ w, routine, week, dayIdx, currentWk, trained, onPick }: {
             aria-label={`Semana ${w}, ${d.label}${done ? ' (entrenado)' : ''}`}
             style={{ animationDelay: `${260 + (w - 1 + i) * 38}ms` }}
             className={`cell-in h-9 rounded-[6px] transition active:scale-95
-              ${done ? 'bg-gold-fill' : isCur ? 'bg-white/[0.09]' : 'bg-white/[0.05]'}
+              ${done ? 'bg-gold-fill mx-gift' : isCur ? 'bg-white/[0.09]' : 'bg-white/[0.05]'}
               ${sel ? 'ring-2 ring-gold' : 'ring-1 ring-white/[0.06]'}`} />
         )
       })}

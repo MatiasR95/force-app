@@ -1,7 +1,9 @@
+import { seasonNow } from './fiestas'
+
 // Event-aware theming. The active theme is decided ON THE DEVICE from the local
 // date, so once a member has this build every event lights up automatically — no
 // redeploy, no refresh. Each window opens 7 DAYS BEFORE the date and runs through
-// the day itself. Ranges are month-day (year-agnostic) so they repeat every year.
+// the day itself (Navidad opens on December 8, when the tree goes up). Ranges are month-day (year-agnostic) so they repeat every year.
 // Only Argentine PATRIOTIC dates (plus Navidad / fin de año and the Malvinas
 // remembrance) — never Pascuas/Carnaval.
 
@@ -63,7 +65,8 @@ const WINDOWS: ThemeWindow[] = [
     quote: 'De pie y firme. Tu esfuerzo no se negocia con nadie.',
   },
   {
-    id: 'navidad', tone: 'festivo', from: '12-18', to: '12-25', effect: 'snow', emoji: '🎄', accent: PALE,
+    // the tree goes up on December 8 in Argentina — the whole run-up is Navidad
+    id: 'navidad', tone: 'festivo', from: '12-08', to: '12-25', effect: 'snow', emoji: '🎄', accent: PALE,
     title: 'Felices fiestas', greeting: '¡Feliz Navidad, familia FORCE!', blurb: 'Que cierres el año más fuerte que nunca.',
     quote: 'El mejor regalo es lo que construís cada día. Seguí firme.',
   },
@@ -82,7 +85,7 @@ function inWindow(today: string, from: string, to: string): boolean {
 }
 
 /** The active event theme for a given local date, or null on an ordinary day. */
-export function currentEventTheme(date = new Date()): EventTheme | null {
+export function currentEventTheme(date = seasonNow()): EventTheme | null {
   const today = mmdd(date)
   const w = WINDOWS.find((x) => inWindow(today, x.from, x.to))
   if (!w) return null

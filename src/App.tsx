@@ -7,6 +7,9 @@ import { getToken, setToken, getClientName, setClientName, getSessions, localDat
 import type { Gender } from './lib/records'
 import { memberCurrentWeek, suggestedDayIndex, parseStartDate } from './lib/week'
 import { currentEventTheme } from './lib/eventTheme'
+import { fiestas, snowing } from './lib/fiestas'
+import { NavSnow } from './components/fiestas/Adornos'
+import { Snowfall } from './components/fiestas/Snowfall'
 import { Home } from './screens/Home'
 import { Hoy } from './screens/Hoy'
 import { Semana } from './screens/Semana'
@@ -291,6 +294,9 @@ export default function App() {
   // falls back to the theme's own readable gold — and the light theme can darken
   // event accents (celeste is ≈2:1 on paper) without touching ordinary days.
   const eventAccent = eventTheme?.accent
+  // Dec 8 → Jan 6 the whole app is dressed for Christmas (lights, baubles, hats,
+  // the advent calendar). Components read it from `[data-fiestas]` in CSS.
+  const season = fiestas()
 
   // Suggested day = the plan advancing ONE day at a time, in sequence (see
   // suggestedDayIndex). The old logic ("first day not trained in the last 7 days")
@@ -299,7 +305,7 @@ export default function App() {
   const suggestedDay = suggestedDayIndex(routine)
 
   return (
-    <div data-event={eventTheme?.id} className="fixed inset-x-0 top-0 max-w-[448px] mx-auto overflow-hidden flex flex-col"
+    <div data-event={eventTheme?.id} data-fiestas={season?.phase} className="fixed inset-x-0 top-0 max-w-[448px] mx-auto overflow-hidden flex flex-col"
       style={{ height: 'var(--app-vh, 100vh)', background: 'var(--grad-dark-stage)', ...(eventAccent ? { ['--event-accent' as string]: eventAccent } : {}) }}>
       {/* The app's OWN full-screen container paints the brand gradient edge-to-edge —
           incl. UNDER the Dynamic Island, since the status bar is black-translucent. */}
@@ -313,6 +319,9 @@ export default function App() {
       {/* ambient mesh: a slow event-accent blob drifting behind everything (reads
           --event-accent from this container → blue on 9 de Julio, gold otherwise) */}
       <div className="aurora-mesh" aria-hidden />
+      {/* Christmas snow falls behind the glass cards, so it never sits on top of text */}
+      {snowing(season) && training == null && <div className="absolute inset-0 z-0 pointer-events-none" aria-hidden><Snowfall /></div>}
+      {prefs.simple && <EventDecor />}
       {prefs.simple ? (
         <SimpleShell key={histRev} routine={routine} week={currentWk} suggestedDay={suggestedDay}
           onTrain={(dayIdx, w) => setTraining({ dayIdx, week: w })} />
@@ -413,7 +422,8 @@ export default function App() {
       <nav className="shrink-0 z-30 relative
         bg-black/80 backdrop-blur border-t border-white/10
         pb-[env(safe-area-inset-bottom)]">
-        {eventTheme && <div className="absolute inset-x-0 -top-px h-0.5" style={{ background: eventAccent, opacity: 0.7 }} />}
+        {season ? <NavSnow />
+          : eventTheme && <div className="absolute inset-x-0 -top-px h-0.5" style={{ background: eventAccent, opacity: 0.7 }} />}
         <div className="relative grid grid-cols-5">
           {/* a liquid-glass lens glides under the active tab, with the gold thread on top */}
           <span aria-hidden className="nav-lens" data-moving={lensMoving ? '1' : '0'}

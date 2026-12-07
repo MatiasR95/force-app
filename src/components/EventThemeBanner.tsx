@@ -6,7 +6,8 @@ import { ArgentinaFlag } from './ArgentinaFlag'
 // disappears on its own. Kept to one card so it never overwhelms the screen.
 export function EventThemeBanner() {
   const t = currentEventTheme()
-  if (!t) return null
+  // Navidad has its own widget on Inicio (the advent calendar, components/fiestas)
+  if (!t || t.id === 'navidad') return null
 
   if (t.tone === 'solemne') {
     // Malvinas — solemn, no festivity: a stylized islands map + remembrance.

@@ -1,10 +1,13 @@
 import { currentEventTheme } from '../lib/eventTheme'
+import { fiestas } from '../lib/fiestas'
 import { ArgentinaFlag } from './ArgentinaFlag'
+import { FairyLights } from './fiestas/Adornos'
 
 // App-wide event decoration, shown on every tab during an event window. Subtle,
 // pointer-events-none, below the nav/modals. Honors prefers-reduced-motion.
 //   patria   → flag guirnalda + drifting escarapelas
-//   navidad  → pine garland + falling snow
+//   fiestas  → a string of tree lights across the top (Dec 8 → Jan 6); the snow
+//              falls BEHIND the content, from App.tsx (see lib/fiestas.ts)
 //   fin-de-año → looping fireworks
 //   malvinas → a few flags drifting slowly, low-key (solemn, no festivity)
 
@@ -13,15 +16,16 @@ const GOLD = '#C6AE78'
 
 export function EventDecor() {
   const t = currentEventTheme()
-  if (!t) return null
+  const f = fiestas()
+  if (!t && !f) return null
   return (
     <div className="pointer-events-none fixed inset-0 z-20 max-w-[448px] mx-auto overflow-hidden" aria-hidden="true">
-      {t.effect === 'flags' && <PatriaLayer />}
+      {t?.effect === 'flags' && <PatriaLayer />}
       {/* 9 de Julio gets its signature: a faceless Sol de Mayo rising, gold on dark */}
-      {t.id === 'independencia' && <SolDeMayo />}
-      {t.effect === 'snow' && <NavidadLayer />}
-      {t.effect === 'fireworks' && <FireworksLayer />}
-      {t.effect === 'map' && <SolemnLayer />}
+      {t?.id === 'independencia' && <SolDeMayo />}
+      {t?.effect === 'fireworks' && <FireworksLayer />}
+      {t?.effect === 'map' && <SolemnLayer />}
+      {f && <FairyLights />}
       <style>{`
         .ev-esc { animation: evEsc linear infinite; will-change: transform; }
         @keyframes evEsc { 0%{transform:translateY(-10vh) rotate(0)} 8%{opacity:.9} 92%{opacity:.9} 100%{transform:translateY(112vh) rotate(540deg);opacity:0} }
@@ -114,38 +118,6 @@ function SolDeMayo() {
       </g>
       <circle cx="100" cy="100" r="26" fill="none" stroke={GOLD} strokeWidth="3" />
       <circle cx="100" cy="100" r="13" fill={GOLD} opacity="0.85" />
-    </svg>
-  )
-}
-
-// ---- navidad --------------------------------------------------------------
-const FLAKES = ['4%', '13%', '21%', '30%', '38%', '47%', '55%', '64%', '72%', '81%', '90%', '96%']
-function NavidadLayer() {
-  return (
-    <>
-      <PineGarland />
-      {FLAKES.map((left, i) => {
-        const size = 4 + (i % 4) * 2
-        // literal white: snow is snow in both themes (Tailwind's `white` follows the theme)
-        return <span key={i} className="ev-snow absolute rounded-full bg-[#fff]"
-          style={{ left, top: 0, width: size, height: size, opacity: 0.85, animationDelay: `${(i * 1.3) % 9}s`, animationDuration: `${8 + (i % 5) * 1.6}s` }} />
-      })}
-    </>
-  )
-}
-function PineGarland() {
-  const N = 12, W = 400, amp = 8
-  const pts = Array.from({ length: N }, (_, i) => {
-    const t = i / (N - 1)
-    return { x: 6 + t * (W - 12), y: 3 + 4 * amp * t * (1 - t) }
-  })
-  const string = pts.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')
-  const bauble = ['#C6AE78', '#9A3B2B', '#EADEB4']
-  return (
-    <svg className="ev-guir absolute -top-1 left-0 w-full" viewBox="0 0 400 34" preserveAspectRatio="none" style={{ height: 28 }}>
-      <path d={string} fill="none" stroke="#2f5d3a" strokeWidth="5" strokeLinecap="round" />
-      <path d={string} fill="none" stroke="#3c7a4a" strokeWidth="2.2" strokeLinecap="round" />
-      {pts.map((p, i) => i % 2 === 0 ? <circle key={i} cx={p.x} cy={p.y + 6} r="3" fill={bauble[i % 3]} /> : null)}
     </svg>
   )
 }

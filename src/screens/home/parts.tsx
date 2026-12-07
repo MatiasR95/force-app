@@ -5,6 +5,8 @@ import type { CuotaResumen } from '../../lib/cuotaResumen'
 import { clearRivalPending } from '../../lib/rivalWatch'
 import { dismissRecap, RecapStory } from '../../components/MonthlyRecap'
 import { EventThemeBanner } from '../../components/EventThemeBanner'
+import { Adviento } from '../../components/fiestas/Adviento'
+import { OrnamentCap } from '../../components/fiestas/Adornos'
 import { NewsBanner } from '../../components/NewsBanner'
 import type { HomeData } from './useHome'
 import { RollNumber } from '../../components/RollNumber'
@@ -148,6 +150,7 @@ export function Attention({ h, onGoRecords }: { h: HomeData; onGoRecords: () => 
   const [recapOpen, setRecapOpen] = useState(false)
   return (
     <>
+      <Adviento />
       <EventThemeBanner />
       <NewsBanner />
       {h.alerta === 'cumple' && (
@@ -258,9 +261,9 @@ export function GreetingSky({ hour, code, size = 28, className = '' }: { hour: n
 export interface RingSpec { key: string; v: number; color: string; label: string; value: string; sub?: string; onClick?: () => void }
 
 /** The watch-face rings, shrunk to a complication: week, cuota, next turno. */
-export function StatusRings({ rings, size = 100, onClick, open }: { rings: RingSpec[]; size?: number; onClick: () => void; open: boolean }) {
+export function StatusRings({ rings, size = 100, onClick, open, bauble = false }: { rings: RingSpec[]; size?: number; onClick: () => void; open: boolean; bauble?: boolean }) {
   const S = 100, C = 50, W = 8.5, GAP = 2.5
-  return (
+  const btn = (
     <button onClick={onClick} aria-expanded={open} aria-label={`Tu día: ${rings.map((r) => `${r.label} ${r.value}`).join(', ')}`}
       className="tap press rings-halo relative shrink-0 rounded-full" style={{ width: size, height: size }}>
       <svg viewBox={`0 0 ${S} ${S}`} className="w-full h-full -rotate-90" aria-hidden>
@@ -280,6 +283,9 @@ export function StatusRings({ rings, size = 100, onClick, open }: { rings: RingS
       </svg>
     </button>
   )
+  // Christmas: a cap and a loop on top, and the rings hang and sway like a bauble
+  if (!bauble) return btn
+  return <span className="fx-bauble">{btn}<OrnamentCap size="1.35rem" /></span>
 }
 
 export function RingsLegend({ rings, open }: { rings: RingSpec[]; open: boolean }) {

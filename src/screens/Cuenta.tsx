@@ -5,6 +5,8 @@ import {
 } from 'lucide-react'
 import emblem from '../assets/logo/emblem_gold_t.png'
 import { FoilTilt } from '../components/FoilTilt'
+import { fiestas } from '../lib/fiestas'
+import { BowSvg, NavSnow, SnowflakeMark, starPath } from '../components/fiestas/Adornos'
 import { getClientName, getGender } from '../lib/store'
 import { isDemo } from '../lib/api'
 import { useCuenta, refreshCuenta, setDemoCuenta, getDemoCuenta } from '../lib/useCuenta'
@@ -161,6 +163,8 @@ function Pase({ flipped, setFlipped, pago, config, turnos, prox, ahora, puedePag
   const socio = getGender() === 'F' ? 'Socia' : 'Socio'
   const plan = pago?.dias ? `${pago.dias} ${pago.dias === 1 ? 'día' : 'días'} x sem` : null
   const flip = (v: boolean) => { setFlipped(v); try { navigator.vibrate?.(8) } catch { /* no-op */ } }
+  // Christmas edition of the pass: snow resting on its top edge + a snowflake in the foil
+  const fx = !!fiestas()
 
   return (
     <div className="pass-stage">
@@ -169,17 +173,22 @@ function Pase({ flipped, setFlipped, pago, config, turnos, prox, ahora, puedePag
         <div ref={front} className="pass-face">
           <FoilTilt className="pass-front rounded-[22px]">
             <span className="pass-glint" aria-hidden />
+            {fx && <span className="fx-pass-flake" aria-hidden><SnowflakeMark /></span>}
+            {fx && <NavSnow className="fx-passsnow" />}
             <div className="relative px-5 pt-4 pb-5">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <img src={emblem} alt="" className="h-7 w-7 object-contain" />
-                  <span className="text-[0.6rem] font-bold uppercase tracking-[0.28em] text-white/60">FORCE · {socio}</span>
+                  <span className="text-[0.6rem] font-bold uppercase tracking-[0.28em] text-white/60 whitespace-nowrap">FORCE · {socio}</span>
                 </div>
                 {plan && (
-                  <span className="rounded-full border border-gold/35 bg-gold/[0.08] px-2.5 py-1 text-[0.62rem] font-bold uppercase tracking-wide text-gold tabular-nums">{plan}</span>
+                  <span className="rounded-full border border-gold/35 bg-gold/[0.08] px-2.5 py-1 text-[0.62rem] font-bold uppercase tracking-wide text-gold tabular-nums whitespace-nowrap shrink-0">{plan}</span>
                 )}
               </div>
-              <h2 className="heading text-white text-[1.45rem] mt-3 truncate">{nombre ?? 'Tu pase'}</h2>
+              <div className="mt-3 flex items-center gap-2.5 min-w-0">
+                <h2 className="heading text-white text-[1.45rem] truncate min-w-0">{nombre ?? 'Tu pase'}</h2>
+                {fx && <span className="fx-pass-ed shrink-0">Fiestas</span>}
+              </div>
 
               {prox ? <ProximoTurnoTile prox={prox} ahora={ahora} /> : (
                 <div className="mt-4 flex items-center gap-3">
@@ -290,6 +299,8 @@ function SemanaStrip({ turnos, hoy, prox }: { turnos: Turnos; hoy: Date; prox: P
         const next = d === proxDia
         const esHoy = d === hoyDia
         const fer = on ? esFeriado(fechaDe(i)) : null
+        const md = fechaDe(i).slice(5)
+        const noche = md === '12-24' ? 'Nochebuena' : md === '12-31' ? 'Fin de año' : null
         return (
           <div key={d} style={{ animationDelay: `${380 + i * 45}ms` }}
             className={`cell-in relative h-[3.25rem] rounded-xl flex flex-col items-center justify-center gap-1
@@ -302,6 +313,9 @@ function SemanaStrip({ turnos, hoy, prox }: { turnos: Turnos; hoy: Date; prox: P
               ? <span className={`text-[0.66rem] font-black tabular-nums leading-none ${next ? 'text-ink' : 'text-white/90'} ${fer ? 'line-through' : ''}`}>{l[0].hora}</span>
               : <span className="h-1 w-1 rounded-full bg-white/20" aria-hidden />}
             {l.length > 1 && <span className="absolute top-1 right-1.5 text-[0.5rem] font-black opacity-70">+{l.length - 1}</span>}
+            {noche && (
+              <svg viewBox="0 0 20 20" className="fx-noche" aria-label={noche} role="img"><path d={starPath(10, 10.5, 8.5)} /></svg>
+            )}
           </div>
         )
       })}
@@ -486,6 +500,8 @@ function CuotaDial({ pago, config, hoy, onPagar }: {
             </g>
           )}
         </svg>
+        {/* Christmas: the bezel gets tied with a bow at its gap, like a wreath */}
+        {fiestas() && <BowSvg className="fx-dial-bow" />}
         {/* center readout */}
         <div className="absolute inset-0 grid place-items-center pointer-events-none">
           <div className="text-center -mt-1">
