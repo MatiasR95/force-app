@@ -94,7 +94,8 @@ export default function App() {
   const { prefs } = useUiPrefs()
   const resumeChecked = useRef(false)
   const [askGender, setAskGender] = useState(!getGender())
-  const [intro, setIntro] = useState(!getIntroSeen())
+  // `?intro` on the URL replays the opening screen (demo / QA) without waiting out the 6h gap
+  const [intro, setIntro] = useState(() => !getIntroSeen() || new URLSearchParams(location.search).has('intro'))
   const [slow, setSlow] = useState(false)
   const [askStartDay, setAskStartDay] = useState(getStartDay() == null && getSessions().length === 0)
   const [newCycle, setNewCycle] = useState(false)
@@ -468,7 +469,7 @@ export default function App() {
           }}
         />
       )}
-      {intro && <Intro day={routine.days[suggestedDay]} week={currentWk} onStart={() => { setIntroSeen(); setIntro(false) }} />}
+      {intro && <Intro day={routine.days[suggestedDay]} days={routine.days} week={currentWk} onStart={() => { setIntroSeen(); setIntro(false) }} />}
     </div>
   )
 }
