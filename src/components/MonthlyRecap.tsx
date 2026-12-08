@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { getSessions, getMyRecords, getRecapSeen, setRecapSeen, getClientName, getCheckins } from '../lib/store'
 import { tonnageComparison, currentStreakWeeks } from '../lib/metrics'
 import { liftLabel } from '../lib/records'
@@ -74,8 +75,11 @@ export function RecapStory({ data, onClose }: { data: RecapData; onClose: () => 
       : {}),
   })
 
-  return (
-    <div className="fixed inset-0 z-[60] bg-black/95 backdrop-blur-md max-w-[448px] mx-auto flex flex-col"
+  // portaled: opened from Inicio, whose transformed screen wrapper would otherwise
+  // trap `position: fixed` and cut the story (and its share button) at the nav
+  return createPortal(
+    <div data-theme="dark" className="fixed left-0 right-0 top-0 z-[60] bg-black/95 backdrop-blur-md max-w-[448px] mx-auto flex flex-col"
+      style={{ height: 'var(--app-vh, 100dvh)' }}
       role="dialog" aria-modal="true" aria-label={`Tu ${data.label} en FORCE`}>
       {/* story progress */}
       <div className="flex gap-1.5 px-4 pt-[calc(var(--safe-top)+0.75rem)]">
@@ -90,8 +94,9 @@ export function RecapStory({ data, onClose }: { data: RecapData; onClose: () => 
       </div>
 
       {/* tap zones */}
-      <div className="relative flex-1 flex items-center justify-center px-8 text-center select-none"
+      <div className="relative flex-1 min-h-0 overflow-y-auto flex flex-col px-8 text-center select-none"
         onClick={(e) => { const x = (e.clientX - e.currentTarget.getBoundingClientRect().left) / e.currentTarget.clientWidth; (x < 0.33 ? back : next)() }}>
+        <div className="my-auto w-full py-4">
         {cur === 'intro' && (
           <div key="intro" className="animate-[pop_.35s_ease]">
             <Disc3 size={40} className="text-gold mx-auto mb-4" />
@@ -144,9 +149,11 @@ export function RecapStory({ data, onClose }: { data: RecapData; onClose: () => 
             <button onClick={(e) => { e.stopPropagation(); onClose() }} className="mt-3 text-white/50 text-sm font-bold py-2 w-full">Cerrar</button>
           </div>
         )}
+        </div>
       </div>
-      <div className="pb-[calc(env(safe-area-inset-bottom)+1rem)] text-center text-[0.55rem] uppercase tracking-kicker text-gold/50 font-bold">#TrustTheProcess</div>
+      <div className="pb-[calc(max(env(safe-area-inset-bottom),0.5rem)+0.75rem)] text-center text-[0.55rem] uppercase tracking-kicker text-gold/50 font-bold">#TrustTheProcess</div>
       {share && <ShareCard data={card()} onClose={() => setShare(false)} />}
-    </div>
+    </div>,
+    document.body,
   )
 }

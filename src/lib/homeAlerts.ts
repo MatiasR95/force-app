@@ -16,11 +16,12 @@ export type AlertKind =
   | 'cumple'  // es tu cumpleaños
   | 'cuota'   // día 10 o cuota vencida
   | 'rival'   // te pasaron un récord
+  | 'anual'   // tu año en FORCE (diciembre y enero)
   | 'recap'   // tu resumen del mes pasado está listo
 
 /** De mayor a menor. El cumpleaños va primero a propósito: cobrarle a alguien el
  *  día que cumple años es exactamente lo que FORCE no hace. */
-export const ALERT_PRIORITY: AlertKind[] = ['cumple', 'cuota', 'rival', 'recap']
+export const ALERT_PRIORITY: AlertKind[] = ['cumple', 'cuota', 'rival', 'anual', 'recap']
 
 /** El único bloque de atención que Inicio va a pintar hoy. */
 export function topAlert(disponibles: AlertKind[]): AlertKind | null {

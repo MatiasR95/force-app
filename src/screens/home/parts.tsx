@@ -1,9 +1,11 @@
 import { Fragment, useEffect, useState } from 'react'
-import { BarChart3, Cake, Check, ChevronRight, Disc3, Flame, Play, RefreshCw, Scale, UserCog, WalletCards, X } from 'lucide-react'
+import { BarChart3, Sparkles, Cake, Check, ChevronRight, Disc3, Flame, Play, RefreshCw, Scale, UserCog, WalletCards, X } from 'lucide-react'
 import { cuandoTurno, type ProximoTurno } from '../../lib/cuenta'
 import type { CuotaResumen } from '../../lib/cuotaResumen'
 import { clearRivalPending } from '../../lib/rivalWatch'
 import { dismissRecap, RecapStory } from '../../components/MonthlyRecap'
+import { YearRecapStory } from '../../components/year/YearRecapStory'
+import { setYearRecapSeen } from '../../lib/store'
 import { EventThemeBanner } from '../../components/EventThemeBanner'
 import { Adviento } from '../../components/fiestas/Adviento'
 import { OrnamentCap } from '../../components/fiestas/Adornos'
@@ -148,6 +150,7 @@ export function CuotaRing({ c, size = 72 }: { c: CuotaResumen; size?: number | s
 /** Inicio's attention slot + gym news + the day's event, as quiet notification rows. */
 export function Attention({ h, onGoRecords }: { h: HomeData; onGoRecords: () => void }) {
   const [recapOpen, setRecapOpen] = useState(false)
+  const [anualOpen, setAnualOpen] = useState(false)
   return (
     <>
       <Adviento />
@@ -158,6 +161,13 @@ export function Attention({ h, onGoRecords }: { h: HomeData; onGoRecords: () => 
           Hoy entrenás con todo. La sala te festeja.
         </Note>
       )}
+      {h.alerta === 'anual' && h.anual && (
+        <Note icon={<Sparkles size={18} />} title={<>Tu {h.anual.year} en FORCE ya está</>}
+          go="abrir" onClick={() => setAnualOpen(true)} onClose={() => { setYearRecapSeen(h.anual!.year); h.setAnual(null) }}>
+          {h.anual.days.length} días entrenando, contados uno por uno. Miralo y compartilo.
+        </Note>
+      )}
+      {anualOpen && h.anual && <YearRecapStory data={h.anual} onClose={() => { setAnualOpen(false); setYearRecapSeen(h.anual!.year); h.setAnual(null) }} />}
       {h.alerta === 'recap' && h.recap && (
         <Note icon={<Disc3 size={18} />} title={<>Tu <span className="capitalize">{h.recap.label}</span> en FORCE está listo</>}
           go="abrir" onClick={() => setRecapOpen(true)} onClose={() => { dismissRecap(h.recap!.ym); h.setRecap(null) }}>

@@ -39,6 +39,10 @@ see `.claude/launch.json`. For terminal commands, prefix PATH:
   gender; members don't enter them manually.
 - Photos/animations must have no baked-in text or faces (brand rule); exercise demos are generated
   animated SVGs (`AnimatedExercise.tsx`), implement-aware.
+- **Share images** (Dec 2026): one canvas renderer (`src/lib/share/cards.ts`) draws the preview AND the
+  exported 1080×1920 PNG, so they can't differ. No emoji in images; content inside Instagram's safe zones;
+  the file is built before the tap so iOS `navigator.share` keeps its permission. QA at `/share-lab.html`.
+  **Tu año en FORCE** (yearly story + poster + MP4 video): `src/lib/yearRecap.ts`, `src/components/year/`.
 
 ## Screens
 `Inicio` (Dec 2026 "widget stack": sky-glyph greeting + name + one smart line, status rings

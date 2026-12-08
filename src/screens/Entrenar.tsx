@@ -1149,8 +1149,10 @@ function MedalIntro({ cards, onContinue }: { cards: ShareData[]; onContinue: () 
     ? `Hoy sumaste ${cards.length} logros`
     : hasRec ? '¡Rompiste tu marca!' : 'La ganaste hoy'
   return (
-    <div className="fixed inset-0 z-[55] flex items-center justify-center px-6 bg-black/90 backdrop-blur-sm max-w-[448px] mx-auto">
+    <div data-theme="dark" className="fixed inset-0 z-[55] overflow-y-auto overscroll-contain bg-black/90 backdrop-blur-sm max-w-[448px] mx-auto"
+      style={{ height: 'var(--app-vh, 100dvh)' }}>
       <FoilBurst />
+      <div className="min-h-full flex items-center px-6 pt-[calc(var(--safe-top)+1.5rem)] pb-[calc(max(env(safe-area-inset-bottom),0.5rem)+1.5rem)]">
       <div className="relative z-[58] w-full text-center stagger">
         <div className="ring-pop mx-auto mb-4 h-24 w-24 rounded-full border-2 border-gold bg-gold/[0.12] grid place-items-center">
           <Trophy size={44} className="text-gold-pale" />
@@ -1174,6 +1176,7 @@ function MedalIntro({ cards, onContinue }: { cards: ShareData[]; onContinue: () 
           className="press btn-glow w-full rounded-full bg-gold-fill text-ink font-black uppercase py-4">
           Ver y compartir
         </button>
+      </div>
       </div>
     </div>
   )
@@ -1230,7 +1233,7 @@ function Finish({ day, week, lastWeek, prHits, prCards, simple, startedAt, readi
     const s = sessionStats(day, week)
     return {
       kind: 'finish', name: getClientName() ?? 'Vos', dayLabel: day.label.replace('DÍA', 'Día'), week,
-      totalKg: s.kg, series: s.series, streak: currentStreakWeeks(getCheckins()),
+      totalKg: s.kg, series: s.series, streak: currentStreakWeeks(getCheckins()), durationMin,
       bigOnes: (bigBlock?.exercises ?? []).map((ex) => bigOneRow(ex, week, prHits)), quote,
       ...(pulses.length > 1 ? { signature: pulses } : {}),
     }
@@ -1266,7 +1269,8 @@ function Finish({ day, week, lastWeek, prHits, prCards, simple, startedAt, readi
   if (phase === 'medals') {
     const card = queue[0]
     if (!card) { onClose(); return null }
-    return <ShareCard data={card} onClose={() => { setQueue((q) => q.slice(1)); if (queue.length <= 1) onClose() }} />
+    return <ShareCard key={queue.length} data={card} closeLabel={queue.length > 1 ? 'Siguiente' : 'Listo'}
+      onClose={() => { setQueue((q) => q.slice(1)); if (queue.length <= 1) onClose() }} />
   }
   return (
     <div className="stagger fixed inset-0 z-40 bg-dark-stage flex flex-col px-5 pt-[calc(var(--safe-top)+1rem)] max-w-[448px] mx-auto">

@@ -92,9 +92,15 @@ export function Celebration({ title, extra, stats, intense = false, onClose, onS
   const [fact] = useState(() => nextFact())
   const [fx] = useState(() => fiestas())
   return (
-    <div data-theme="dark" className="fixed inset-0 z-[55] flex items-center justify-center px-6 bg-black/85 backdrop-blur-sm max-w-[448px] mx-auto">
+    // Scrolls when it must: with Texto grande on a small phone the stats + fact +
+    // two buttons are taller than the screen, and a centred, non-scrolling overlay
+    // used to push "Listo" (the only way out) below the fold.
+    <div data-theme="dark" className="fixed inset-0 z-[55] overflow-y-auto overscroll-contain bg-black/85 backdrop-blur-sm max-w-[448px] mx-auto"
+      style={{ height: 'var(--app-vh, 100dvh)' }}>
       {intense && <FoilBurst />}
       {fx && <Snowfall burst />}
+      <button onClick={onClose} aria-label="Cerrar" className="fixed z-[59] right-2 top-[calc(var(--safe-top)+0.25rem)] h-11 w-11 grid place-items-center text-white/50 active:scale-90"><X size={20} /></button>
+      <div className="min-h-full flex items-center px-6 pt-[calc(var(--safe-top)+3rem)] pb-[calc(max(env(safe-area-inset-bottom),0.5rem)+1.5rem)]">
       <div className="relative z-[58] w-full text-center animate-[pop_.35s_ease]">
         <SweepRing intense={intense} bauble={!!fx} />
         <div className="kicker">{title}</div>
@@ -148,7 +154,7 @@ export function Celebration({ title, extra, stats, intense = false, onClose, onS
           className={`${onShare ? 'mt-2.5' : 'mt-6'} w-full rounded-full bg-gold-fill text-ink font-black uppercase py-4 active:scale-[0.98]`}>
           Listo
         </button>
-        <button onClick={onClose} aria-label="Cerrar" className="absolute -top-4 -right-3 h-11 w-11 grid place-items-center text-white/40 active:scale-90"><X size={20} /></button>
+      </div>
       </div>
       <style>{`@keyframes pop { from { transform: scale(.9); opacity: 0 } to { transform: none; opacity: 1 } }`}</style>
     </div>

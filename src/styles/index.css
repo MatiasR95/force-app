@@ -4,6 +4,8 @@
 @import './plan.css';
 @import './did.css';
 @import './fiestas.css';
+@import './share.css';
+@import './year.css';
 @tailwind base;
 @tailwind components;
 @tailwind utilities;

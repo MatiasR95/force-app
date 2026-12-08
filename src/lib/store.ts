@@ -3,7 +3,7 @@
 // the backend when online. Coaches read the synced log in the Seguimiento sheet.
 
 import type { RecordEntry, Gender } from './records'
-import type { ShareData } from '../components/ShareCard' // type-only: erased at build
+import type { ShareData } from './share/types' // type-only: erased at build
 
 export interface SetLog {
   exerciseId: string
@@ -697,6 +697,9 @@ export const setAwakeIdleSec = (sec: number): void =>
 // ---- monthly recap (the "tu mes en FORCE" story, shown once per month) ----
 export const getRecapSeen = (): string => read<string>(KEYS.recapSeen, '')
 export const setRecapSeen = (ym: string): void => write(KEYS.recapSeen, ym)
+// yearly recap banner dismissed for this year (the Panel card stays available)
+export const getYearRecapSeen = (): number => read<number>('force.yearRecapSeen', 0)
+export const setYearRecapSeen = (y: number): void => write('force.yearRecapSeen', y)
 
 // ---- medals already celebrated (so a new one triggers the unlock card once) ----
 export const getSeenMedals = (): string[] => read<string[]>(KEYS.seenMedals, [])

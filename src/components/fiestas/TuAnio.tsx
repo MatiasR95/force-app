@@ -5,6 +5,9 @@ import { getCheckins, getMaxStreak, getMyRecords, getSessions } from '../../lib/
 import { currentStreakWeeks, lifetimeKg } from '../../lib/metrics'
 import { CountUp } from '../NumberTicker'
 import { BowSvg } from './Adornos'
+import { Sparkles } from 'lucide-react'
+import { YearRecapStory } from '../year/YearRecapStory'
+import { yearRecapNow } from '../year/offer'
 
 // Panel · "Tu año en FORCE": the member's year, wrapped as a present. Closed, it's
 // a gold box with a garnet ribbon and a bow. One tap unties it (the bow lifts off,
@@ -41,8 +44,11 @@ export function TuAnio({ routine }: { routine: Routine }) {
   const year = f?.year ?? new Date().getFullYear()
   const [open, setOpen] = useState(() => { try { return localStorage.getItem(KEY(year)) === '1' } catch { return false } })
   const [opening, setOpening] = useState(false)
+  const [story, setStory] = useState(false)
   if (!f) return null
-  const a = resumenAnio(routine, year)
+  // one source of truth with the story + poster: the gift box must not say 122
+  // days while the recap it opens says 123
+  const a = withRecap(resumenAnio(routine, year), year)
 
   const unwrap = () => {
     if (open || opening) return
@@ -101,6 +107,7 @@ export function TuAnio({ routine }: { routine: Routine }) {
               Tu mes más constante fue <b className="text-gold">{a.mes}</b>. Gracias por entrenar con nosotros este año.
             </p>
           )}
+          <YearStoryCta open={story} onOpen={() => setStory(true)} onClose={() => setStory(false)} />
         </>
       )}
     </section>
@@ -113,5 +120,35 @@ function Tile({ i, label, value, note }: { i: number; label: string; value: Reac
       <div className="text-white text-[1.5rem] font-black leading-none tabular-nums">{value}{note && <span className="text-white/40 text-[0.6rem] font-bold ml-1">{note}</span>}</div>
       <div className="text-white/55 text-[0.65rem] font-extrabold uppercase tracking-micro mt-1.5 leading-snug">{label}</div>
     </div>
+  )
+}
+
+function withRecap(a: Anio, year: number): Anio {
+  const r = yearRecapNow()
+  if (!r || r.year !== year) return a
+  return {
+    ...a,
+    dias: r.days.length,
+    kg: r.kg > 0 ? r.kg : a.kg,
+    approx: r.kg > 0 ? false : a.approx,
+    records: r.records.count,
+    racha: r.streak?.weeks ?? a.racha,
+    mes: r.bestMonth?.label ?? a.mes,
+    minutos: r.hours != null ? r.hours * 60 : a.minutos,
+  }
+}
+
+/** The full animated recap (and its shareable poster/video) behind the present. */
+function YearStoryCta({ open, onOpen, onClose }: { open: boolean; onOpen: () => void; onClose: () => void }) {
+  const [data] = useState(() => yearRecapNow())
+  if (!data) return null
+  return (
+    <>
+      <button onClick={onOpen}
+        className="press btn-glow mt-4 flex w-full items-center justify-center gap-2 rounded-full bg-gold-fill py-3 text-[0.8rem] font-black uppercase tracking-wide text-ink">
+        <Sparkles size={16} /> Ver tu año completo
+      </button>
+      {open && <YearRecapStory data={data} onClose={onClose} />}
+    </>
   )
 }

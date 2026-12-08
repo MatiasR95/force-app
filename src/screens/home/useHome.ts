@@ -16,6 +16,7 @@ import { resumenCuota } from '../../lib/cuotaResumen'
 import { topAlert, type AlertKind } from '../../lib/homeAlerts'
 import { sameClient } from '../../lib/records'
 import { recapMonth } from '../../components/MonthlyRecap'
+import { yearRecapBanner } from '../../components/year/offer'
 
 // Everything Inicio knows, in one place, so the layout is only layout.
 
@@ -40,6 +41,7 @@ export function useHome(routine: Routine, suggestedDay: number, onRefresh?: () =
   const ahora = useAhora()
   const [weather, setWeather] = useState<WeatherBundle | null>(null)
   const [recap, setRecap] = useState(() => recapMonth())
+  const [anual, setAnual] = useState(() => yearRecapBanner())
   const [rivals, setRivals] = useState(() => getRivalPending())
   const [refresh, setRefresh] = useState<'idle' | 'busy' | 'ok'>('idle')
 
@@ -75,6 +77,7 @@ export function useHome(routine: Routine, suggestedDay: number, onRefresh?: () =
   const alerta = topAlert([
     birthday && 'cumple',
     rivals.length > 0 && 'rival',
+    anual && 'anual',
     recap && 'recap',
   ].filter(Boolean) as AlertKind[])
 
@@ -107,7 +110,7 @@ export function useHome(routine: Routine, suggestedDay: number, onRefresh?: () =
   return {
     ahora, name, first, day, bigEx, bigOne, tip, fer, streak, best, weeks, needBw, bodyweightMissing: getBodyweight() == null,
     daysTrainedThisWeek, totalDays, birthday, work, series, trainedToday, totalWeeks,
-    weather, cuenta, prox, cuota, alerta, recap, setRecap, rivals, setRivals, otherBdays,
+    weather, cuenta, prox, cuota, alerta, recap, setRecap, anual, setAnual, rivals, setRivals, otherBdays,
     refresh, doRefresh, style: routine.style,
   }
 }
