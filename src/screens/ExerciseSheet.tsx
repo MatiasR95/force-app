@@ -3,6 +3,7 @@ import { BottomSheet } from '../components/ui'
 import { TechniqueChips, setsReps, loadText, liftName } from '../components/TechniqueChips'
 import { PlateCalc } from '../components/PlateCalc'
 import { LastTime } from '../components/LastTime'
+import { DoneCard } from '../components/did/DoneBits'
 import { isDeadliftName } from '../lib/plates'
 import { ExerciseMedia } from '../components/ExerciseMedia'
 import { PATTERN_LABEL } from '../lib/media'
@@ -34,6 +35,8 @@ export function ExerciseSheet({ ex: row, week = 1, onClose }: {
             <Mini label="Series × reps" value={setsReps(ex, week)} />
             <Mini label="Carga" value={loadText(ex, week)} />
           </div>
+
+          <DoneCard ex={ex} week={week} />
 
           <div><LastTime exId={ex.id} /></div>
 

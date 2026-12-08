@@ -10,7 +10,7 @@ import { getOutbox, clearOutbox, getMyRecords, reconcileMyRecords, getClientName
 // Set via Vite env: VITE_FORCE_API=https://script.google.com/macros/s/XXXX/exec
 const API_BASE = import.meta.env.VITE_FORCE_API ?? ''
 
-interface RawRoutine { title: string; values: string[][]; nombre?: string }
+interface RawRoutine { title: string; values: string[][]; nombre?: string; notes?: Array<[number, number, string]> }
 
 export const isDemo = (): boolean => !API_BASE
 
@@ -48,7 +48,7 @@ export async function fetchRoutine(token: string | null): Promise<Routine> {
   // real client (not the "Vos" fallback). Only overwrite when it actually changed.
   const nombre = raw.nombre?.trim()
   if (nombre && nombre !== getClientName()) setClientName(nombre)
-  return parseRoutine(raw.values, raw.title)
+  return parseRoutine(raw.values, raw.title, Array.isArray(raw.notes) ? raw.notes : undefined)
 }
 
 export interface NewsItem { titulo: string; mensaje: string; tipo: string; desde?: string; hasta?: string }
@@ -291,8 +291,9 @@ async function flushOutbox(token: string | null): Promise<number> {
   })
 
   const cells = box.filter((i) => i.kind === 'cell')
+  const cellNotes = box.filter((i) => i.kind === 'cellnote')
   const records = box.filter((i) => i.kind === 'record')
-  const logs = box.filter((i) => i.kind !== 'cell' && i.kind !== 'record')
+  const logs = box.filter((i) => i.kind !== 'cell' && i.kind !== 'cellnote' && i.kind !== 'record')
 
   // Each group flushes INDEPENDENTLY and only what actually landed is cleared.
   // This used to be one all-or-nothing chain with the Seguimiento logs FIRST: a
@@ -324,6 +325,15 @@ async function flushOutbox(token: string | null): Promise<number> {
     try {
       await assertWritten(await post({ action: 'updateCells', token, cells: cells.map((i) => i.payload) }), 'updateCells')
       for (const c of cells) sent.push(c.id)
+    } catch (e) { failure = e }
+  }
+  // "lo que hizo" notes on the coach's sheet. After the numbers, so a note never
+  // describes a value the cell doesn't hold yet. An older backend answers
+  // "unknown action" → assertWritten throws → the notes wait in the outbox.
+  if (cellNotes.length) {
+    try {
+      await assertWritten(await post({ action: 'annotateCells', token, notes: cellNotes.map((i) => i.payload) }), 'annotateCells')
+      for (const c of cellNotes) sent.push(c.id)
     } catch (e) { failure = e }
   }
   clearOutbox(sent)

@@ -2,6 +2,7 @@
 @import './motion.css';
 @import './home.css';
 @import './plan.css';
+@import './did.css';
 @import './fiestas.css';
 @tailwind base;
 @tailwind components;

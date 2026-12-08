@@ -89,6 +89,7 @@ function doPost(e) {
     if (body.action === 'postStreak') return json(postStreak_(body.token, body.entry))
     if (body.action === 'postBirthday') return json(postBirthday_(body.token, body.mmdd))
     if (body.action === 'updateCells') return json(updateCells_(body.token, body.cells))
+    if (body.action === 'annotateCells') return json(annotateCells_(body.token, body.notes))
     return json({ error: 'unknown action' }, 400)
   } catch (err) {
     return json({ error: errMsg_(err) }, 500)
@@ -165,8 +166,11 @@ function getRoutine_(token) {
   var out
   if (!file) out = { title: 'Sin rutina', values: [], nombre: c.nombre }
   else {
-    var r = allTabRows_(file.getId())
-    out = { title: file.getName(), values: r.values, nombre: c.nombre }
+    var r = allTabRows_(file.getId(), true)
+    // `notes` = only the FORCE "lo que hizo" notes the app itself wrote (see
+    // annotateCells_), as [row, col, text] in the same stitched coordinates as
+    // `values` — so the member sees what they really did on any phone.
+    out = { title: file.getName(), values: r.values, nombre: c.nombre, notes: r.notes }
   }
   try { cache.put(key, JSON.stringify(out), 90) } catch (e) { /* >100 KB: serve uncached */ }
   return out
@@ -188,12 +192,14 @@ function getRoutine_(token) {
  * can map an absolute stitched row back to its tab, and `injected[i]` = how many
  * synthetic rows tab i got, so the local row can be shifted back to the real cell.
  */
-function allTabRows_(fileId) {
+function allTabRows_(fileId, withNotes) {
   var sheets = SpreadsheetApp.openById(fileId).getSheets()
-  var values = [], sizes = [], injected = []
+  var values = [], sizes = [], injected = [], notes = []
   var counter = 0
   for (var i = 0; i < sheets.length; i++) {
-    var v = sheets[i].getLastRow() ? sheets[i].getDataRange().getValues() : []
+    var range = sheets[i].getLastRow() ? sheets[i].getDataRange() : null
+    var v = range ? range.getValues() : []
+    var tabNotes = withNotes && range ? range.getNotes() : null
     var inj = 0
     if (v.length && !hasInCellDayMarker_(v) && hasExerciseRow_(v)) {
       counter++
@@ -204,10 +210,18 @@ function allTabRows_(fileId) {
       counter++ // keep the running counter aligned with day tabs
     }
     injected.push(inj)
+    if (tabNotes) {
+      for (var nr = 0; nr < tabNotes.length; nr++) {
+        for (var nc = 0; nc < tabNotes[nr].length; nc++) {
+          var nt = tabNotes[nr][nc]
+          if (nt && nt.indexOf(FORCE_NOTE_HEAD) >= 0) notes.push([values.length + inj + nr, nc, nt])
+        }
+      }
+    }
     sizes.push(v.length)
     for (var j = 0; j < v.length; j++) values.push(v[j])
   }
-  return { values: values, sizes: sizes, sheets: sheets, injected: injected }
+  return { values: values, sizes: sizes, sheets: sheets, injected: injected, notes: notes }
 }
 
 /** True if any row carries an in-cell day marker in column A: "DÍA 1"/"DAY 1" or a
@@ -468,6 +482,8 @@ function updateCells_(token, cells) {
       return
     }
     cell.setValue(w.value)
+    // pale gold = "the member changed this number" — coaches spot edits at a glance
+    if (w.tint) { try { cell.setBackground(FORCE_TINT) } catch (e) { /* formatting is best-effort */ } }
     written++
     log.push([new Date(), 'cell', '', 't' + ti + 'r' + abs + 'c' + w.col, '', '', '', 'antes: "' + prev + '" → "' + w.value + '"'])
   })
@@ -481,6 +497,108 @@ function updateCells_(token, cells) {
     } catch (err) { /* logging is best-effort */ }
   }
   return { ok: true, written: written }
+}
+
+// ---- annotateCells: "lo que hizo" notes on the routine sheet --------------
+// Coaches don't read Seguimiento, so what a member really did (and their comments)
+// is written as a Sheets NOTE on the exercise's name cell — one note per lift that
+// keeps a short log, newest week first:
+//
+//   FORCE · lo que hizo Juan Pérez
+//   Sem 3 · 8/12/26
+//   Plan: 10×3 · 25 kg
+//   Hizo: 10×3 · 27,5 kg
+//   Series: 1ª 25×10 · 2ª 27,5×10
+//   Comentario: molestó el hombro
+//
+// Anything the coach had already written in that note stays above the FORCE block.
+// A week's FIRST "Plan:" is kept on later edits — after the first overwrite the cell
+// no longer holds the coach's number, the note is where it survives. The app reads
+// these notes back (getRoutine_ → notes) to show plan vs done on any phone.
+// notes = [ { row, col, prev, entry: { week, date, plan?, did?, series?, comment? } } ]
+var FORCE_NOTE_HEAD = 'FORCE · lo que hizo'
+var FORCE_TINT = '#F4EAD2'
+var FORCE_NOTE_MAX_WEEKS = 8
+
+function annotateCells_(token, notes) {
+  var c = clientFor_(token)
+  var folder = DriveApp.getFolderById(c.folderId)
+  var file = currentRoutineFile_(folder)
+  if (!file) return { error: 'sin rutina' }
+  var r = allTabRows_(file.getId())
+  var sheets = r.sheets, sizes = r.sizes, injected = r.injected || []
+  var written = 0
+  ;(notes || []).forEach(function (n) {
+    if (!n || n.row == null || n.col == null || !n.entry) return
+    var abs = n.row, ti = 0
+    while (ti < sizes.length && abs >= sizes[ti]) { abs -= sizes[ti]; ti++ }
+    if (ti >= sheets.length) return
+    abs -= (injected[ti] || 0)
+    if (abs < 0) return
+    var cell = sheets[ti].getRange(abs + 1, n.col + 1)
+    // same guard as updateCells_: the coach may have moved rows since the member
+    // loaded the plan — never hang a note on the wrong lift
+    if (n.prev != null && squash_(cell.getValue()) !== squash_(n.prev)) return
+    cell.setNote(mergeForceNote_(cell.getNote(), c.nombre, n.entry))
+    written++
+  })
+  if (written) { try { CacheService.getScriptCache().remove('routine:' + token) } catch (e) { /* no-op */ } }
+  return { ok: true, written: written }
+}
+
+function squash_(v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim() }
+
+/** Merge one week's entry into a cell note, keeping the coach's own text above. */
+function mergeForceNote_(existing, nombre, e) {
+  existing = String(existing || '')
+  var at = existing.indexOf('FORCE · ')
+  var coach = (at >= 0 ? existing.slice(0, at) : existing).replace(/\s+$/, '')
+  var entries = parseForceNote_(at >= 0 ? existing.slice(at) : '')
+  var week = Math.max(1, Math.floor(Number(e.week) || 1))
+  var cur = null
+  for (var i = 0; i < entries.length; i++) if (entries[i].week === week) cur = entries[i]
+  if (!cur) { cur = { week: week }; entries.push(cur) }
+  cur.date = fmtNoteDate_(e.date) || cur.date || fmtNoteDate_(new Date())
+  if (e.plan && !cur.plan) cur.plan = String(e.plan) // the first plan wins: it's the coach's
+  if (e.did) cur.did = String(e.did)
+  if (e.series != null) cur.series = String(e.series)
+  if (e.comment != null) cur.comment = String(e.comment).trim()
+  entries.sort(function (a, b) { return b.week - a.week })
+  entries = entries.slice(0, FORCE_NOTE_MAX_WEEKS)
+  var lines = [FORCE_NOTE_HEAD + ' ' + nombre]
+  entries.forEach(function (x) {
+    lines.push('')
+    lines.push('Sem ' + x.week + ' · ' + (x.date || ''))
+    if (x.plan) lines.push('Plan: ' + x.plan)
+    if (x.did) lines.push('Hizo: ' + x.did)
+    if (x.series) lines.push('Series: ' + x.series)
+    if (x.comment) lines.push('Comentario: ' + x.comment)
+  })
+  return (coach ? coach + '\n\n' : '') + lines.join('\n')
+}
+
+function parseForceNote_(text) {
+  var out = [], cur = null
+  String(text || '').split('\n').forEach(function (raw) {
+    var line = raw.trim()
+    var m = line.match(/^Sem (\d+) · (.*)$/)
+    if (m) { cur = { week: Number(m[1]), date: m[2].trim() }; out.push(cur); return }
+    if (!cur) return
+    var f = line.match(/^(Plan|Hizo|Series|Comentario): (.*)$/)
+    if (!f) return
+    var key = { Plan: 'plan', Hizo: 'did', Series: 'series', Comentario: 'comment' }[f[1]]
+    cur[key] = f[2]
+  })
+  return out
+}
+
+/** 'YYYY-MM-DD' / Date → 'd/m/yy' (short enough for a note line). */
+function fmtNoteDate_(v) {
+  if (!v) return ''
+  var d = Object.prototype.toString.call(v) === '[object Date]' ? v
+    : /^\d{4}-\d{2}-\d{2}/.test(String(v)) ? new Date(String(v).slice(0, 10) + 'T12:00:00') : null
+  if (!d || isNaN(d.getTime())) return ''
+  return d.getDate() + '/' + (d.getMonth() + 1) + '/' + String(d.getFullYear()).slice(2)
 }
 
 // ---- records (gym-wide PRs) -----------------------------------------------

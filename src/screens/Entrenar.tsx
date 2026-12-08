@@ -10,7 +10,7 @@ import { groupInfo } from '../components/DayView'
 import { SegmentRail, BottomSheet } from '../components/ui'
 import { resolveWeek, circuitRounds, liftOfWeek } from '../lib/week'
 import { splitWarmup } from '../lib/parser'
-import { logSet, logSession, localDate, getNote, saveNote, saveNoteDraft, getActual, saveActual, saveSetActual, actualForSet, topSet, getLastDone, getGender, getClientName, getMyRecords, addMyRecord, getToken, queueCellWrites, getBodyweight, addCheckin, hasCheckedInToday, setLastDone, getCheckins, getSessions, getSeenMedals, markMedalsSeen, getSessionProgress, saveSessionProgress, clearSessionProgress, getAwakeIdleSec, getFinishDraft, saveFinishDraft, READINESS_LABEL, type Readiness } from '../lib/store'
+import { logSet, logSession, localDate, getNote, saveNote, saveNoteDraft, getActual, saveSetActual, actualForSet, topSet, setsDetail, getLastDone, getGender, getClientName, getMyRecords, addMyRecord, getToken, getBodyweight, addCheckin, hasCheckedInToday, setLastDone, getCheckins, getSessions, getSeenMedals, markMedalsSeen, getSessionProgress, saveSessionProgress, clearSessionProgress, getAwakeIdleSec, getFinishDraft, saveFinishDraft, READINESS_LABEL, type Readiness } from '../lib/store'
 import { keepAwake, stopAwake } from '../lib/screenAwake'
 import { useUiPrefs } from '../lib/UiPrefsContext'
 import { matchRecordLift, recordKg, recordTotal, noteLoad, plausibleMax, bestOf, liftLabel, weightClass, wcLabel } from '../lib/records'
@@ -18,15 +18,18 @@ import { currentStreakWeeks } from '../lib/metrics'
 import {
   type Tier, TIER_LABEL, defaultCat, strengthThresholds, strengthMedals, earnedMedalIds, STREAK_LADDER, SESSION_LADDER,
 } from '../lib/medals'
-import { submitRecord, syncOutbox } from '../lib/api'
-import { buildCellWrites } from '../lib/sheetWrite'
+import { submitRecord } from '../lib/api'
+import { DidField } from '../components/did/DidField'
+import { DidSheet } from '../components/did/DidSheet'
+import { Fix } from '../components/did/Correction'
+import { commitDid, commitComment, planNumbers } from '../lib/didCommit'
 import { Celebration, FoilBurst } from '../components/Celebration'
 import { FoilTilt } from '../components/FoilTilt'
 import { NumberTicker } from '../components/NumberTicker'
 import { ShareCard, type ShareData } from '../components/ShareCard'
 import { SessionSignature } from '../components/SessionSignature'
 import { TempoPacer } from '../components/TempoPacer'
-import { X, ChevronLeft, ChevronRight, ChevronUp, Check, Repeat, MessageSquarePlus, Trophy, Megaphone, SlidersHorizontal, Minus, Plus, Flame, ListChecks, Circle, CheckCircle2, Award, Timer, HeartPulse, SkipForward } from 'lucide-react'
+import { X, ChevronLeft, ChevronRight, Check, Repeat, MessageSquarePlus, Trophy, Megaphone, SlidersHorizontal, Flame, ListChecks, Circle, CheckCircle2, Award, Timer, HeartPulse, SkipForward } from 'lucide-react'
 
 const ORDER: SectionTag[] = ['ramp', 'big', 'accessory', 'hiit', 'finisher', 'core', 'other']
 const rid = () => `r-${Date.now().toString(36)}-${Math.floor(performance.now()).toString(36)}`
@@ -671,6 +674,18 @@ function SetLedger({ ex, dayId, dayLabel, week, count, done, flash, readOnly = f
     if (kgV != null) full.kg = kgV
     if (repsV != null) full.reps = repsV
     saveSetActual(ex.id, dayId, i, full, { exName: ex.name, dayLabel, sets: count })
+  }
+  // One save from the sheet: this series (and, if asked, the ones after it), then the
+  // coach's sheet — the TOP set's weight into the cell (no cell means "series 3
+  // only"), the full breakdown into the note.
+  const saveSeries = (i: number, v: { kg: number | null; reps: number | null }, extra: { comment: string; applyRest: boolean }) => {
+    const last = extra.applyRest ? count - 1 : i
+    for (let k = i; k <= last; k++) put(k, { kg: v.kg ?? undefined, reps: v.reps ?? undefined })
+    const a = getActual(ex.id)
+    const top = topSet(a)
+    const p = planNumbers(ex, week)
+    commitDid({ ex, week, did: { kg: top?.kg ?? p.kg, reps: p.reps, sets: count },
+      series: setsDetail(a, count), comment: extra.comment || undefined })
     setRev((n) => n + 1)
     onEdit?.()
   }
@@ -703,9 +718,9 @@ function SetLedger({ ex, dayId, dayLabel, week, count, done, flash, readOnly = f
                   {complete ? <Check size={15} /> : i + 1}
                 </span>
                 <div className="flex-1 min-w-0">
-                  <div className="font-black text-white tabular-nums">
-                    {reps != null ? `${fmtN(reps)} reps` : '—'}
-                    {kg != null && <span className="text-gold"> · {fmtN(kg)} kg{perSide ? '/lado' : ''}</span>}
+                  <div className="font-black text-white tabular-nums flex items-baseline gap-1.5 flex-wrap">
+                    {reps != null ? <Fix plan={edited ? (r.plan?.[i] ?? r.reps) : null} did={reps} unit="reps" delta={false} /> : '—'}
+                    {kg != null && <><span className="text-white/30">·</span><Fix plan={edited ? r.load.value : null} did={kg} unit={perSide ? 'kg/lado' : 'kg'} delta={false} className={edited ? '' : 'text-gold'} /></>}
                   </div>
                   {/* la sombra: this series, last time — the number to beat, on the
                       row where they'll type today's. Silent when nothing changed. */}
@@ -730,28 +745,32 @@ function SetLedger({ ex, dayId, dayLabel, week, count, done, flash, readOnly = f
                     : <SlidersHorizontal size={15} className="shrink-0 text-white/30" />
                 )}
               </button>
-              {open === i && !readOnly && (
-                <div className="px-3 pb-3 pt-1 border-t border-white/8 grid grid-cols-2 gap-2.5">
-                  <Stepper label={perSide ? 'Kg x lado' : 'Kg'} value={kg ?? 0} step={perSide ? 1.25 : 2.5}
-                    steps={perSide ? DISC_STEPS : LOAD_STEPS} onChange={(v) => put(i, { kg: v })} />
-                  <Stepper label="Reps" value={reps ?? 0} step={1} onChange={(v) => put(i, { reps: v })} />
-                </div>
-              )}
             </div>
           )
         })}
       </div>
       {!readOnly && (
         <p className="text-[0.62rem] text-white/40 mt-2">
-          Cada serie va con su peso y sus reps. Esto manda para tu récord y lo ve el coach.
+          Cada serie va con su peso y sus reps. Lo que cambies queda en tu planilla y lo ve el coach.
         </p>
+      )}
+      {open != null && (
+        <DidSheet open onClose={() => setOpen(null)} kicker={`Lo que hiciste · Semana ${week}`} title={ex.name}
+          series={{ index: open, count }} showSets={false} perSide={perSide}
+          plan={{ kg: r.load.value, reps: r.plan?.[open] ?? r.reps, sets: null }}
+          initial={{ kg: rows[open].kg ?? null, reps: rows[open].reps ?? null, sets: null }}
+          onSave={(v, extra) => saveSeries(open, v, extra)} />
       )}
     </div>
   )
 }
 
 // Per-exercise observación (e.g. "no pude terminar", "bajé el peso"). Saved to Seguimiento.
-function NoteField({ id, dayId, name, dayLabel }: { id: string; dayId: string; name?: string; dayLabel?: string }) {
+function NoteField({ id, dayId, name, dayLabel, ex, week }: {
+  id: string; dayId: string; name?: string; dayLabel?: string
+  /** when it's one lift's note, it also hangs on that lift in the coach's sheet */
+  ex?: ExerciseRow; week?: number
+}) {
   const [open, setOpen] = useState(() => !!getNote(id))
   const [text, setText] = useState(() => getNote(id))
   const textRef = useRef(text)
@@ -771,6 +790,7 @@ function NoteField({ id, dayId, name, dayLabel }: { id: string; dayId: string; n
     if (textRef.current === syncedRef.current) return
     syncedRef.current = textRef.current
     saveNote(id, dayId, textRef.current, { exName: name, dayLabel })
+    if (ex && week != null) commitComment(ex, week, textRef.current)
   }
   const commitRef = useRef(commit)
   commitRef.current = commit
@@ -806,98 +826,6 @@ function NoteField({ id, dayId, name, dayLabel }: { id: string; dayId: string; n
   )
 }
 
-// Increment options the ± buttons can step by. Per-side (barbell) = the real
-// disc set at the gym; free-weight/machine = typical dumbbell/stack jumps.
-const DISC_STEPS = [0.5, 1, 1.25, 1.5, 2, 2.5]
-const LOAD_STEPS = [0.5, 1, 2, 2.5, 5]
-
-// Adjust what the member actually did (weight / reps / series). Saved to
-// Seguimiento and used for records + progress. Prefilled with the prescription.
-// `showSets` is off for circuit exercises (series come from the round count there).
-function AdjustField({ ex, dayId, dayLabel, week, showSets = true, compact = false }: {
-  ex: ExerciseRow; dayId: string; dayLabel: string; week: number; showSets?: boolean; compact?: boolean
-}) {
-  const r = resolveWeek(ex, week)
-  const perSide = r.load.perSide
-  const saved = getActual(ex.id)
-  const [open, setOpen] = useState(() => !!saved)
-  const [touched, setTouched] = useState(() => !!saved) // has the member logged something?
-  const [kg, setKg] = useState(() => saved?.kg ?? r.load.value ?? 0)
-  const [reps, setReps] = useState(() => saved?.reps ?? r.reps ?? 0)
-  const [sets, setSets] = useState(() => saved?.sets ?? r.sets ?? 0)
-  const commit = (a: { kg?: number; reps?: number; sets?: number }) => {
-    if (a.kg != null) setKg(a.kg); if (a.reps != null) setReps(a.reps); if (a.sets != null) setSets(a.sets)
-    setTouched(true)
-    saveActual(ex.id, dayId, { kg, reps, sets, ...a }, { exName: ex.name, dayLabel })
-    // overwrite the matching prescription cell(s) in the routine sheet (only the
-    // field the member just changed). Queued + flushed; no-op offline / in demo.
-    const writes = buildCellWrites(ex, week, { kg: a.kg, reps: a.reps, series: a.sets })
-    if (writes.length) { queueCellWrites(writes); syncOutbox(getToken()).catch(() => {}) }
-  }
-  // Collapsed: a plain prompt if nothing logged yet, or a compact summary chip once
-  // the member has set a value — so it can live minimised and out of the way.
-  if (!open) {
-    const fmt = (n: number) => n.toLocaleString('es-AR')
-    const summary = touched
-      ? [`${fmt(kg)}${perSide ? ' kg/lado' : ' kg'}`, reps ? `${fmt(reps)} reps` : '', showSets && sets ? `${fmt(sets)} series` : ''].filter(Boolean).join(' · ')
-      : ''
-    return (
-      <button onClick={() => setOpen(true)}
-        className={`flex items-center gap-2 font-bold ${compact ? 'mt-2 text-xs' : 'mt-3 text-sm'} ${touched ? 'text-gold/90' : 'text-white/55'}`}>
-        {touched ? <Check size={compact ? 14 : 16} className="text-gold" /> : <SlidersHorizontal size={compact ? 14 : 16} className="text-gold/70" />}
-        {touched ? <>Registraste <span className="text-white/70">{summary}</span> · editar</> : (compact ? 'Anotar peso / reps' : 'Ajustar lo que hiciste')}
-      </button>
-    )
-  }
-  return (
-    <div className={`rounded-card bg-white/5 border border-white/10 p-3 ${compact ? 'mt-2' : 'mt-3'}`}>
-      <div className="flex items-center justify-between mb-2">
-        <div className="kicker">Lo que hiciste de verdad</div>
-        <button onClick={() => setOpen(false)} aria-label="Minimizar"
-          className="flex items-center gap-1 text-white/50 text-[0.62rem] font-bold active:scale-95">
-          Listo <ChevronUp size={14} />
-        </button>
-      </div>
-      <Stepper label={perSide ? 'Kg x lado' : 'Kg'} value={kg} step={perSide ? 1.25 : 2.5}
-        steps={perSide ? DISC_STEPS : LOAD_STEPS} onChange={(v) => commit({ kg: v })} />
-      <div className={`grid ${showSets ? 'grid-cols-2' : 'grid-cols-1'} gap-2.5 mt-3`}>
-        <Stepper label="Reps" value={reps} step={1} onChange={(v) => commit({ reps: v })} />
-        {showSets && <Stepper label="Series" value={sets} step={1} onChange={(v) => commit({ sets: v })} />}
-      </div>
-      <p className="text-[0.62rem] text-white/40 mt-2">Esto manda. Se usa para tu récord y progreso, y lo ve el coach.</p>
-    </div>
-  )
-}
-
-// A ± number field. When `steps` is given, a small chip row lets the member pick
-// how much each ± tap moves — so they can nudge by 0,5 / 1 / 1,25 / 1,5 / 2 / 2,5.
-function Stepper({ label, value, step, steps, onChange }: { label: string; value: number; step: number; steps?: number[]; onChange: (v: number) => void }) {
-  const [active, setActive] = useState(step)
-  const bump = (dir: -1 | 1) => onChange(Math.max(0, Math.round((value + dir * active) * 100) / 100))
-  return (
-    <div>
-      <div className="flex items-center justify-between mb-1.5">
-        <span className="text-[0.52rem] uppercase tracking-micro text-white/45 font-bold truncate">{label}</span>
-        {steps && <span className="text-[0.52rem] text-white/35 font-bold">de a {active.toLocaleString('es-AR')}</span>}
-      </div>
-      <div className="flex items-center gap-1">
-        <button onClick={() => bump(-1)} className="h-8 w-8 shrink-0 grid place-items-center rounded-full bg-white/5 border border-white/10 text-white/70 active:scale-90"><Minus size={14} /></button>
-        <div className="flex-1 text-center text-gold text-lg font-black tabular-nums">{value.toLocaleString('es-AR')}</div>
-        <button onClick={() => bump(1)} className="h-8 w-8 shrink-0 grid place-items-center rounded-full bg-white/5 border border-white/10 text-white/70 active:scale-90"><Plus size={14} /></button>
-      </div>
-      {steps && (
-        <div className="flex flex-wrap gap-1 mt-1.5">
-          {steps.map((s) => (
-            <button key={s} onClick={() => setActive(s)}
-              className={`px-2 py-0.5 rounded-full text-[0.62rem] font-bold border active:scale-95 ${active === s ? 'bg-gold/20 border-gold/50 text-gold' : 'border-white/12 text-white/45'}`}>
-              {s.toLocaleString('es-AR')}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
 
 // The day's entrada en calor as the opening step. Split the "A + B + C" line the
 // coach writes into a short checklist so it reads clearly before the first lift.
@@ -1016,10 +944,10 @@ function SingleView({ ex, dayId, dayLabel, section, week, done, target, flash, s
         : plan && plan.length > 1
           ? <Dots n={target} done={done} flash={flash} label={(s) => `${plan[s] ?? ''}`} />
           : <Dots n={target} done={done} flash={flash} />}
-      {!simple && <NoteField id={ex.id} dayId={dayId} name={ex.name} dayLabel={dayLabel} />}
+      {!simple && <NoteField id={ex.id} dayId={dayId} name={ex.name} dayLabel={dayLabel} ex={ex} week={week} />}
       {/* let members log their real weight/reps — including accessories with no
           prescribed load (dumbbell curls, machine work, bodyweight + lastre) */}
-      {!simple && section !== 'ramp' && !ledger && <AdjustField ex={ex} dayId={dayId} dayLabel={dayLabel} week={week} />}
+      {!simple && section !== 'ramp' && !ledger && <DidField ex={ex} dayId={dayId} dayLabel={dayLabel} week={week} />}
     </>
   )
 }
@@ -1060,7 +988,7 @@ function CircuitView({ block, dayId, dayLabel, noteId, week, round, rounds, flas
               </div>
             </div>
             {/* accessories in a superset/circuit can now record the weight they used */}
-            <AdjustField ex={ex} dayId={dayId} dayLabel={dayLabel} week={week} showSets={false} compact />
+            <DidField ex={ex} dayId={dayId} dayLabel={dayLabel} week={week} showSets={false} compact />
           </div>
         ))}
       </div>

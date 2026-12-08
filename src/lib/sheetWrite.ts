@@ -10,12 +10,14 @@
 // x lado") in that week's "Semana N" column (WeekCell.col).
 
 import type { ExerciseRow } from './types'
+import { resolveWeek } from './week'
 
 // `prev` = the cell text this app parsed when the routine loaded. The backend
 // refuses the write if the live cell no longer matches — the coach may have
 // inserted/edited rows since, which would make our row index point at a
 // DIFFERENT cell and silently corrupt the plan.
-export interface CellWrite { row: number; col: number; value: string; prev: string }
+// `tint` = paint the cell pale gold so the coach sees at a glance the member changed it.
+export interface CellWrite { row: number; col: number; value: string; prev: string; tint?: boolean }
 export interface ActualEdit { kg?: number; reps?: number; series?: number }
 
 // default layout; a sheet with a block-code column shifts all three one to the right
@@ -38,7 +40,7 @@ function cellWrite(row: number, col: number, value: string, parsed: string): Cel
   const key = `${row}:${col}`
   const prev = lastWritten.get(key) ?? parsed
   lastWritten.set(key, value)
-  return { row, col, value, prev }
+  return { row, col, value, prev, tint: true }
 }
 
 /** "27.5" → "27,5", "30" → "30" (match the rioplatense comma the sheets use). */
@@ -59,16 +61,26 @@ export function replaceKg(text: string, kg: number): string {
  * Build the cell overwrites for one edit, for the week being trained. Mirrors
  * `resolveWeek` (src/lib/week.ts): each field is written wherever the effective
  * prescription is READ from — the "Semana N" cell when that cell carries the
- * field, otherwise the base reps/series/OBSERVACIONES cell. Inherited ("Mismo
- * semana ant.") or un-splittable week cells are too ambiguous to overwrite, so
- * they're skipped (the edit is still logged to Seguimiento, just not written back).
+ * field, otherwise the base reps/series/OBSERVACIONES cell.
+ *
+ * A week with NO cell of its own (blank, or "Mismo semana ant.") used to be skipped,
+ * so most edits never reached the sheet. Now that week's own "Semana N" cell is
+ * filled with the full prescription as done ("10X3 27,5kg x lado") — the edit lands
+ * on THAT week only, never on the earlier week it was repeating. Later blank weeks
+ * then carry it forward, which Matías chose (Dec 2026): progress from what was done.
+ * A week past the last "Semana N" column has no cell at all → nothing is written
+ * (the edit still reaches the coach as the name-cell note).
  */
 export function buildCellWrites(ex: ExerciseRow, week: number, edit: ActualEdit): CellWrite[] {
   const w = week > 1 ? ex.weeks[week] : undefined
-  // week > 1 with no cell of its own = an inherited ("repeat previous") week —
-  // there's no single cell that owns this value, so don't guess; log only.
-  if (week > 1 && !w) return []
-  if (w && (w.inherit || w.complex)) return [] // ambiguous — skip writeback
+  if (week > 1 && (!w || w.inherit)) return fillWeekCell(ex, week, edit, w?.raw ?? '')
+  // a non-linear scheme ("3X1+2X3") can't take new reps/series without destroying
+  // it; its weight is still safe to rewrite.
+  if (w && w.complex) {
+    if (edit.kg == null || w.col < 0) return []
+    const v = replaceKg(w.raw, edit.kg)
+    return v === w.raw ? [] : [cellWrite(ex.row, w.col, v, w.raw)]
+  }
   if (!w && ex.plan && ex.plan.length) {
     // base row is a non-linear per-series plan ("3X2+2X2") — overwriting reps/series
     // would destroy the scheme; only kg is safe to rewrite.
@@ -94,4 +106,32 @@ export function buildCellWrites(ex: ExerciseRow, week: number, edit: ActualEdit)
   if (edit.series != null && ex.setOrdinal == null && !(w && w.sets != null)) writes.push(cellWrite(ex.row, c.series, String(edit.series), ex.raw.series))
   if (edit.kg != null && !(w && w.load != null)) writes.push(cellWrite(ex.row, c.obs, replaceKg(ex.raw.obs, edit.kg), ex.raw.obs))
   return writes
+}
+
+/** Write the whole week-as-done into that week's own (blank / "Mismo…") cell. */
+function fillWeekCell(ex: ExerciseRow, week: number, edit: ActualEdit, prevRaw: string): CellWrite[] {
+  const col = ex.weekCols?.[week]
+  if (col == null || col < 0 || ex.setOrdinal != null) return []
+  const r = resolveWeek(ex, week)
+  if (r.timeSec != null) return [] // a timed HIIT slot: nothing a member edits here
+  const kg = edit.kg ?? r.load.value
+  const kgTok = kg != null ? ` ${fmtKg(kg)}kg${r.load.perSide ? ' x lado' : ''}` : ''
+  let value: string
+  if (r.plan && r.plan.length) {
+    // the repeated scheme stays; only the weight can change
+    if (edit.kg == null) return []
+    value = replaceKg(r.complexRaw ?? ex.raw.series ?? '', edit.kg)
+  } else {
+    const reps = edit.reps ?? r.reps
+    const sets = edit.series ?? r.sets
+    if (reps == null || sets == null) return []
+    value = `${reps}X${sets}${kgTok}${r.load.band && kg == null ? ` ${r.load.band}` : ''}`
+  }
+  return value.trim() ? [cellWrite(ex.row, col, value.trim(), prevRaw)] : []
+}
+
+/** Where the "lo que hizo" note hangs: the exercise's name cell (one note per lift,
+ *  holding every week). `prev` guards against the coach having moved rows since. */
+export function noteTarget(ex: ExerciseRow): { row: number; col: number; prev: string } {
+  return { row: ex.row, col: ex.nameCol ?? 1, prev: ex.raw.exercise }
 }

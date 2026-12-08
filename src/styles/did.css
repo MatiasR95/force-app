@@ -1,0 +1,110 @@
+/* =============================================================================
+   FORCE · "Pizarra corregida" — what you really did, written over the plan.
+   The coach's number stays readable in chalk under a hand-drawn strike; yours is
+   written in over it in gold. The same mark everywhere: the edit sheet, Entrenar,
+   Plan and Panel › Hecho. transform / opacity / clip-path / dashoffset only.
+   ============================================================================= */
+
+/* ---- the correction mark ---------------------------------------------------- */
+.fix { display: inline-flex; align-items: baseline; gap: .4em; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
+.fix-plan { position: relative; color: rgb(var(--fg-rgb) / .42); font-weight: 700; white-space: nowrap; }
+.fix-strike {
+  position: absolute; left: -6%; top: 50%; width: 112%; height: .7em; translate: 0 -46%;
+  overflow: visible; pointer-events: none;
+}
+.fix-strike path {
+  fill: none; stroke: rgb(var(--fg-rgb) / .62); stroke-width: 1.6; stroke-linecap: round;
+  stroke-dasharray: 1; stroke-dashoffset: 0;
+}
+.fix-did { color: rgb(var(--gold-rgb)); font-weight: 900; white-space: nowrap; }
+.fix-delta {
+  align-self: center; border-radius: 9999px; padding: .05em .45em; font-size: .72em; font-weight: 900;
+  background: rgb(var(--gold-rgb) / .15); color: rgb(var(--gold-rgb));
+}
+.fix-delta[data-down] { background: rgb(var(--fg-rgb) / .08); color: rgb(var(--fg-rgb) / .55); }
+
+/* play once: chalk strike draws, then the gold writes in left→right, delta pops */
+.fix[data-play] .fix-strike path { stroke-dashoffset: 1; animation: fixStrike .34s var(--ease-out) .06s forwards; }
+.fix[data-play] .fix-did { animation: fixWrite .52s var(--ease-out) .3s backwards; }
+.fix[data-play] .fix-delta { animation: fixPop .42s var(--ease-spring) .66s backwards; }
+@keyframes fixStrike { to { stroke-dashoffset: 0; } }
+@keyframes fixWrite {
+  from { clip-path: inset(0 100% 0 0); translate: -4px 0; opacity: .4; }
+  to   { clip-path: inset(0 0 0 0);    translate: 0 0;    opacity: 1; }
+}
+@keyframes fixPop { from { scale: .4; opacity: 0; } to { scale: 1; opacity: 1; } }
+
+/* the small "Hecho" seal next to a corrected lift (Plan, Entrenar summary) */
+.did-seal {
+  display: inline-flex; align-items: center; gap: .3em; border-radius: 9999px;
+  padding: .12em .55em; font-size: .56rem; font-weight: 900; letter-spacing: .08em; text-transform: uppercase;
+  color: rgb(var(--gold-rgb)); border: 1px solid rgb(var(--gold-rgb) / .45); background: rgb(var(--gold-rgb) / .08);
+}
+
+/* ---- drum wheels ------------------------------------------------------------ */
+.drum-set { --drum-item: 2.9rem; position: relative; display: grid; gap: .5rem; perspective: 600px; }
+.drum-label { text-align: center; font-size: .55rem; text-transform: uppercase; letter-spacing: .14em; font-weight: 900; color: rgb(var(--fg-rgb) / .45); }
+/* the lens: one ruled band across every wheel — the line you write on */
+.drum-lens {
+  position: absolute; inset-inline: 0; top: 50%; height: var(--drum-item); translate: 0 -50%;
+  border-block: 1px solid rgb(var(--gold-rgb) / .55); background: rgb(var(--gold-rgb) / .07);
+  border-radius: .75rem; pointer-events: none;
+}
+.drum {
+  position: relative; height: calc(var(--drum-item) * 5); overflow-y: auto; overscroll-behavior: contain;
+  scroll-snap-type: y mandatory; scrollbar-width: none; touch-action: pan-y;
+  -webkit-mask-image: linear-gradient(transparent, #000 32%, #000 68%, transparent);
+          mask-image: linear-gradient(transparent, #000 32%, #000 68%, transparent);
+}
+.drum::-webkit-scrollbar { display: none; }
+.drum-pad { height: calc(var(--drum-item) * 2); }
+.drum-item {
+  height: var(--drum-item); display: grid; place-items: center; scroll-snap-align: center;
+  font-weight: 900; font-size: 1.55rem; font-variant-numeric: tabular-nums;
+  color: rgb(var(--fg-rgb) / .9); transform-origin: 50% 50%; will-change: transform, opacity;
+  -webkit-tap-highlight-color: transparent;
+}
+.drum-item[data-on] { color: rgb(var(--gold-rgb)); }
+/* the coach's number: a small chalk dot riding on it, so you can always roll back */
+.drum-num { position: relative; }
+.drum-item[data-plan] .drum-num::after {
+  content: ''; position: absolute; left: calc(100% + .3rem); top: .2em; width: .3rem; height: .3rem;
+  border-radius: 9999px; background: rgb(var(--fg-rgb) / .4);
+}
+.drum-item[data-plan][data-on] .drum-num::after { background: rgb(var(--gold-rgb) / .7); }
+.drum-input {
+  position: absolute; inset-inline: .25rem; top: 50%; translate: 0 -50%; height: var(--drum-item);
+  border-radius: .7rem; background: rgb(var(--surface-3-rgb)); border: 1px solid rgb(var(--gold-rgb) / .6);
+  text-align: center; font-weight: 900; font-size: 1.55rem; color: rgb(var(--gold-rgb)); outline: none;
+  font-variant-numeric: tabular-nums;
+}
+
+/* the sheet's save button: gold, then a check sweeps across when it lands */
+.did-save { position: relative; overflow: hidden; }
+.did-save[data-saved]::after {
+  content: ''; position: absolute; inset: 0; background: rgb(255 255 255 / .28);
+  animation: didSweep .5s var(--ease-out) forwards;
+}
+@keyframes didSweep { from { translate: -100% 0; } to { translate: 100% 0; } }
+
+/* reason chips: a quick "why" for the coach */
+.why-chip { transition: background-color var(--dur-2) ease, border-color var(--dur-2) ease, color var(--dur-2) ease, scale var(--dur-1) var(--ease-out); }
+.why-chip:active { scale: .95; }
+
+/* ---- Panel › Hecho: the cycle as a chalk log -------------------------------- */
+.log-rail { position: relative; padding-left: 1.15rem; }
+.log-rail::before {
+  content: ''; position: absolute; left: .32rem; top: .4rem; bottom: .4rem; width: 1px;
+  background: linear-gradient(rgb(var(--gold-rgb) / .55), rgb(var(--gold-rgb) / .08));
+}
+.log-dot {
+  position: absolute; left: -1.06rem; top: .38rem; width: .55rem; height: .55rem; border-radius: 9999px;
+  background: rgb(var(--gold-rgb)); box-shadow: 0 0 0 3px rgb(var(--gold-rgb) / .15);
+}
+.log-dot[data-quiet] { background: rgb(var(--fg-rgb) / .3); box-shadow: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .fix[data-play] .fix-strike path { animation: none; stroke-dashoffset: 0; }
+  .fix[data-play] .fix-did, .fix[data-play] .fix-delta, .did-save[data-saved]::after { animation: none; }
+  .drum { scroll-behavior: auto; }
+}

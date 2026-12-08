@@ -13,23 +13,25 @@ import { Medallero } from '../components/Medallero'
 import { StreakHeatmap } from '../components/StreakHeatmap'
 import { Reveal, useInView } from '../components/Reveal'
 import { CountUp } from '../components/NumberTicker'
-import { Flame, TrendingUp, Dumbbell, Activity, LineChart, ArrowUp, Award, Trophy } from 'lucide-react'
+import { Flame, TrendingUp, Dumbbell, Activity, LineChart, ArrowUp, Award, Trophy, PenLine } from 'lucide-react'
+import { DoneLog } from '../components/did/DoneBits'
 import { Records } from './Records'
 import { TuAnio } from '../components/fiestas/TuAnio'
 
+export type PanelView = 'progreso' | 'hecho' | 'records'
 export function Dashboard({ routine, view = 'progreso', onView }: {
-  routine: Routine; view?: 'progreso' | 'records'; onView?: (v: 'progreso' | 'records') => void
+  routine: Routine; view?: PanelView; onView?: (v: PanelView) => void
 }) {
   return (
     <div className="px-4 pt-[calc(var(--safe-top)+1rem)] pb-24">
       <div className="stagger">
-        <div className="kicker">{view === 'records' ? 'Salón de la fama' : 'Tu progreso'}</div>
+        <div className="kicker">{view === 'records' ? 'Salón de la fama' : view === 'hecho' ? 'Lo que hiciste' : 'Tu progreso'}</div>
         <h1 className="heading text-2xl text-white mb-4">Panel</h1>
         <Segmented value={view} onChange={(v) => onView?.(v)}
-          options={[['progreso', 'Progreso', <TrendingUp key="p" size={15} />], ['records', 'Récords', <Trophy key="r" size={15} />]]} />
+          options={[['progreso', 'Progreso', <TrendingUp key="p" size={15} />], ['hecho', 'Hecho', <PenLine key="h" size={15} />], ['records', 'Récords', <Trophy key="r" size={15} />]]} />
       </div>
       <div key={view} className="swap-in mt-5">
-        {view === 'records' ? <Records embedded /> : <Progreso routine={routine} />}
+        {view === 'records' ? <Records embedded /> : view === 'hecho' ? <DoneLog routine={routine} /> : <Progreso routine={routine} />}
       </div>
     </div>
   )

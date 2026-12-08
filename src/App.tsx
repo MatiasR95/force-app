@@ -13,7 +13,7 @@ import { Snowfall } from './components/fiestas/Snowfall'
 import { Home } from './screens/Home'
 import { Hoy } from './screens/Hoy'
 import { Semana } from './screens/Semana'
-import { Dashboard } from './screens/Dashboard'
+import { Dashboard, type PanelView } from './screens/Dashboard'
 import { Cuenta } from './screens/Cuenta'
 import { Intro } from './screens/Intro'
 import { Entrenar } from './screens/Entrenar'
@@ -71,7 +71,7 @@ export default function App() {
   const [error, setError] = useState<string | null>(null)
   const [tab, setTab] = useState<Tab>('inicio')
   const [navDir, setNavDir] = useState(0) // -1 back, +1 forward, 0 first paint
-  const [panelView, setPanelView] = useState<'progreso' | 'records'>('progreso')
+  const [panelView, setPanelView] = useState<PanelView>('progreso')
   const [pagarAlAbrir, setPagarAlAbrir] = useState(false) // Cuenta opens on the back of the pass
   const [lensMoving, setLensMoving] = useState(false)
   // all tab changes go through here: sets the glide direction + a tiny haptic tick

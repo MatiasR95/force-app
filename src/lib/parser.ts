@@ -1,3 +1,4 @@
+import { doneNotesByRow } from './done'
 import type {
   Routine, RoutineDay, RoutineMeta, ExerciseRow, Load, Technique, SectionTag, WeekCell, Block,
 } from './types'
@@ -593,7 +594,9 @@ function looksLikeLogSheet(rows: string[][]): boolean {
  * Tolerant: anything it can't classify is preserved in `raw` and surfaced in
  * `parsedWarnings`, never dropped or thrown.
  */
-export function parseRoutine(rows: string[][], title = 'Rutina'): Routine {
+export function parseRoutine(rows: string[][], title = 'Rutina', notes?: Array<[number, number, string]>): Routine {
+  // the app's own "lo que hizo" notes (name cell, or any cell of the row), by row
+  const doneByRow = notes?.length ? doneNotesByRow(notes) : null
   const meta: RoutineMeta = { sessionsPerWeek: '', startDate: '', weeks: '', goal: '' }
   const days: RoutineDay[] = []
   const warnings: string[] = []
@@ -668,6 +671,9 @@ export function parseRoutine(rows: string[][], title = 'Rutina'): Routine {
       weeks,
       raw: { exercise: b, reps: c, series: d, obs: e },
       ...(co ? { baseCol: 2 + co } : {}),
+      ...(co && (!norm(cells[1]) || BLOCK_CODE.test(norm(cells[1]))) ? { nameCol: 2 } : {}),
+      ...(weekCols.length ? { weekCols: Object.fromEntries(weekCols.map((wc) => [wc.week, wc.col])) } : {}),
+      ...(doneByRow?.get(rowIdx) ? { done: doneByRow.get(rowIdx) } : {}),
     }
     const tag = row.section
     let block = labelBlock && labelBlock.tag === tag ? labelBlock : day.blocks.find((bl) => bl.tag === tag)

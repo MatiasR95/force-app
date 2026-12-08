@@ -28,7 +28,7 @@ export interface SessionLog {
 
 export interface OutboxItem {
   id: string
-  kind: 'checkin' | 'set' | 'session' | 'note' | 'record' | 'cell'
+  kind: 'checkin' | 'set' | 'session' | 'note' | 'record' | 'cell' | 'cellnote'
   payload: unknown
   ts: string
 }
@@ -281,7 +281,7 @@ export const getCycleBaseline = (): number => read<number>(KEYS.cycleBaseline, 0
  * (a renamed sheet, a corrected start date), nothing the member did is destroyed.
  */
 export function resetForNewRoutine(): void {
-  for (const k of [KEYS.startWeek, KEYS.startDay, KEYS.progress, KEYS.actuals, KEYS.lastDone, KEYS.sets, KEYS.notes]) {
+  for (const k of [KEYS.startWeek, KEYS.startDay, KEYS.progress, KEYS.actuals, KEYS.lastDone, KEYS.sets, KEYS.notes, 'force.doneLog']) {
     try {
       const v = localStorage.getItem(k)
       if (v != null) localStorage.setItem(`${k}.prev`, v)
@@ -713,6 +713,12 @@ export interface CellWrite { row: number; col: number; value: string }
 export function queueCellWrites(writes: CellWrite[]): void {
   for (const w of writes) enqueue('cell', w)
 }
+/** A "lo que hizo" note for the exercise's name cell (flushed to `annotateCells`).
+ *  The backend merges by week, so a second save of the same week just updates it.
+ *  (No in-outbox dedupe: rewriting a queued item while a flush is in flight would
+ *  let clearOutbox drop the newer payload.) */
+export interface CellNote { row: number; col: number; prev: string; entry: { week: number } & Record<string, unknown> }
+export function queueCellNote(note: CellNote): void { enqueue('cellnote', note) }
 
 // ---- offline outbox -------------------------------------------------------
 export const getOutbox = (): OutboxItem[] => read<OutboxItem[]>(KEYS.outbox, [])

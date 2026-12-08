@@ -4,6 +4,8 @@ import { setsReps, loadText, repsText, liftName } from './TechniqueChips'
 import { AnimatedExercise } from './AnimatedExercise'
 import { circuitRounds, liftOfWeek } from '../lib/week'
 import { Flame, ChevronRight, Repeat, Layers, Zap } from 'lucide-react'
+import { doneFor } from '../lib/done'
+import { DoneLine } from './did/DoneBits'
 
 // Human label for a grouped block. "Circuito" is reserved for HIIT; accessories
 // done back-to-back are superseries/triseries/bloques; a multi-lift Big One is
@@ -68,9 +70,16 @@ export function PlainBlock({ block, week, onPick, bare = false }: {
             <div className="flex-1 min-w-0">
               <div className="font-bold text-white truncate">{liftName(ex) || '—'}</div>
               <SwapNote ex={ex} />
-              <div className="text-xs text-white/55 mt-0.5">
-                {setsReps(ex, week)}{showLoad(ex) ? ` · ${loadText(ex, week)}` : ''}
-              </div>
+              {/* a week the member already trained reads as done: the coach's plan
+                  in chalk, what they really did in gold */}
+              {(() => {
+                const d = doneFor(ex, week)
+                return d ? <DoneLine entry={d} /> : (
+                  <div className="text-xs text-white/55 mt-0.5">
+                    {setsReps(ex, week)}{showLoad(ex) ? ` · ${loadText(ex, week)}` : ''}
+                  </div>
+                )
+              })()}
             </div>
             <ChevronRight size={18} className="self-center text-white/30 shrink-0" />
           </button>
@@ -109,9 +118,14 @@ export function CircuitCard({ block, week, onPick, bare = false }: {
               <div className="flex-1 min-w-0">
                 <div className="font-bold text-white text-sm truncate">{liftName(ex) || '—'}</div>
                 <SwapNote ex={ex} />
-                <div className="text-xs text-white/55">
-                  {repsOnly(ex, week)}{showLoad(ex) ? ` · ${loadText(ex, week)}` : ''}
-                </div>
+                {(() => {
+                  const d = doneFor(ex, week)
+                  return d ? <DoneLine entry={d} /> : (
+                    <div className="text-xs text-white/55">
+                      {repsOnly(ex, week)}{showLoad(ex) ? ` · ${loadText(ex, week)}` : ''}
+                    </div>
+                  )
+                })()}
               </div>
               <ChevronRight size={16} className="text-white/30 shrink-0" />
             </button>

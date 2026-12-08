@@ -101,7 +101,7 @@ describe('block-code layout (Macarena Martínez, Oct 2026)', () => {
   it('writes an edited weight back to the shifted OBSERVACIONES cell', () => {
     _resetWritebackMemory()
     const w = buildCellWrites(ex[3], 1, { kg: 22.5 })
-    expect(w).toEqual([{ row: 9, col: 5, value: '22,5kg x lado', prev: '20kg x lado' }])
+    expect(w).toEqual([{ row: 9, col: 5, value: '22,5kg x lado', prev: '20kg x lado', tint: true }])
   })
 })
 

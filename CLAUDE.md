@@ -31,7 +31,10 @@ see `.claude/launch.json`. For terminal commands, prefix PATH:
   on dark, Montserrat, emblem. Brand kit originates in the sibling `force-ig` repo.
 - Coaches keep planning in Sheets unchanged; the app reads the current (loose) sheet in
   `Clientes/<name>/`. Member inputs (RPE, notes, check-ins, records) flow to a `Seguimiento` sheet
-  + a gym-wide `records` sheet — the routine sheet is never modified.
+  + a gym-wide `records` sheet. **Exception (Dec 2026, "lo que hiciste"):** kg/reps/series edits
+  overwrite that week's cell in the routine sheet (tinted pale gold) and a "FORCE · lo que hizo"
+  note on the lift's name cell keeps the coach's original + what was done (coaches don't read
+  Seguimiento). Code: `src/lib/done.ts`, `didCommit.ts`, `sheetWrite.ts`, `annotateCells_` in Code.gs.
 - **Records** are captured automatically when a record-eligible lift's set is completed, split by
   gender; members don't enter them manually.
 - Photos/animations must have no baked-in text or faces (brand rule); exercise demos are generated

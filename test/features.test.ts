@@ -55,9 +55,9 @@ describe('sheet writeback cell rebuild', () => {
   })
   it('week 1: writes separate reps/series/obs cells (prev = the parsed cell text)', () => {
     const ex = mkEx({ row: 12 })
-    expect(buildCellWrites(ex, 1, { kg: 30 })).toEqual([{ row: 12, col: 4, value: '30kg x lado', prev: '28,75kg x lado' }])
-    expect(buildCellWrites(ex, 1, { reps: 8 })).toEqual([{ row: 12, col: 2, value: '8', prev: '5' }])
-    expect(buildCellWrites(ex, 1, { series: 5 })).toEqual([{ row: 12, col: 3, value: '5', prev: '4' }])
+    expect(buildCellWrites(ex, 1, { kg: 30 })).toEqual([{ row: 12, col: 4, value: '30kg x lado', prev: '28,75kg x lado', tint: true }])
+    expect(buildCellWrites(ex, 1, { reps: 8 })).toEqual([{ row: 12, col: 2, value: '8', prev: '5', tint: true }])
+    expect(buildCellWrites(ex, 1, { series: 5 })).toEqual([{ row: 12, col: 3, value: '5', prev: '4', tint: true }])
   })
   it('does not overwrite ramp ordinal series', () => {
     const ex = mkEx({ setOrdinal: 2, setsRaw: '2°' })
@@ -66,22 +66,30 @@ describe('sheet writeback cell rebuild', () => {
   it('week N: rewrites the composite "Semana N" cell for fields it owns', () => {
     const load = { value: 28.75, perSide: true, unit: 'kg' as const, raw: '28,75kg x lado' }
     const ex = mkEx({ row: 12, weeks: { 2: wk({ raw: '2X4 28,75kg x lado', reps: 2, sets: 4, load }) } })
-    expect(buildCellWrites(ex, 2, { reps: 12 })).toEqual([{ row: 12, col: 7, value: '12X4 28,75kg x lado', prev: '2X4 28,75kg x lado' }])
+    expect(buildCellWrites(ex, 2, { reps: 12 })).toEqual([{ row: 12, col: 7, value: '12X4 28,75kg x lado', prev: '2X4 28,75kg x lado', tint: true }])
     // a SECOND edit to the same cell fingerprints against what we last wrote
     // (now live in the sheet), not the original text.
-    expect(buildCellWrites(ex, 2, { kg: 30 })).toEqual([{ row: 12, col: 7, value: '2X4 30kg x lado', prev: '12X4 28,75kg x lado' }])
+    expect(buildCellWrites(ex, 2, { kg: 30 })).toEqual([{ row: 12, col: 7, value: '2X4 30kg x lado', prev: '12X4 28,75kg x lado', tint: true }])
   })
   it('week N without its own weight: kg falls back to the base OBSERVACIONES cell', () => {
     // "5X4" overrides only reps/sets; weight is inherited from the base row.
     const ex = mkEx({ row: 12, weeks: { 8: wk({ week: 8, raw: '5X4', reps: 5, sets: 4, load: null, col: 9 }) } })
-    expect(buildCellWrites(ex, 8, { kg: 30 })).toEqual([{ row: 12, col: 4, value: '30kg x lado', prev: '28,75kg x lado' }])
-    expect(buildCellWrites(ex, 8, { reps: 6 })).toEqual([{ row: 12, col: 9, value: '6X4', prev: '5X4' }])
+    expect(buildCellWrites(ex, 8, { kg: 30 })).toEqual([{ row: 12, col: 4, value: '30kg x lado', prev: '28,75kg x lado', tint: true }])
+    expect(buildCellWrites(ex, 8, { reps: 6 })).toEqual([{ row: 12, col: 9, value: '6X4', prev: '5X4', tint: true }])
   })
-  it('skips inherited / complex week cells', () => {
-    const inh = mkEx({ weeks: { 2: wk({ inherit: true, raw: 'Mismo semana ant.' }) } })
+  it('complex week cells only take a new weight', () => {
     const cx = mkEx({ weeks: { 2: wk({ complex: true, raw: '3X1+2X3' }) } })
-    expect(buildCellWrites(inh, 2, { reps: 9 })).toEqual([])
     expect(buildCellWrites(cx, 2, { reps: 9 })).toEqual([])
+    expect(buildCellWrites(cx, 2, { kg: 110 })).toEqual([{ row: 10, col: 7, value: '3X1+2X3 110kg', prev: '3X1+2X3', tint: true }])
+  })
+  it('an inherited / blank week fills ITS OWN Semana N cell, never the week it repeats', () => {
+    const inh = mkEx({ weeks: { 2: wk({ inherit: true, raw: 'Mismo semana ant.' }) }, weekCols: { 2: 7, 3: 8 } })
+    expect(buildCellWrites(inh, 2, { reps: 9 })).toEqual([{ row: 10, col: 7, value: '9X4 28,75kg x lado', prev: 'Mismo semana ant.', tint: true }])
+    _resetWritebackMemory()
+    const blank = mkEx({ weeks: {}, weekCols: { 2: 7, 3: 8 } })
+    expect(buildCellWrites(blank, 3, { kg: 30 })).toEqual([{ row: 10, col: 8, value: '5X4 30kg x lado', prev: '', tint: true }])
+    // no "Semana N" column for that week → nothing to write (the note still goes)
+    expect(buildCellWrites(blank, 9, { kg: 30 })).toEqual([])
   })
 })
 
@@ -117,7 +125,7 @@ describe('multi-tab routine (tabs stitched by the backend)', () => {
     expect(press.weeks[2].col).toBe(5)      // "Semana 2" column on the DÍA 2 row
     // a kg edit on week 1 targets that exact row's OBSERVACIONES cell (col 4)
     _resetWritebackMemory()
-    expect(buildCellWrites(press, 1, { kg: 42.5 })).toEqual([{ row: 11, col: 4, value: '42,5kg', prev: '40kg' }])
+    expect(buildCellWrites(press, 1, { kg: 42.5 })).toEqual([{ row: 11, col: 4, value: '42,5kg', prev: '40kg', tint: true }])
   })
 })
 

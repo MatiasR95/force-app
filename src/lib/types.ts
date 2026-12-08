@@ -76,7 +76,22 @@ export interface ExerciseRow {
   weeks: Record<number, WeekCell> // per-week overrides (week 2+); week 1 = base fields
   raw: { exercise: string; reps: string; series: string; obs: string }
   baseCol?: number           // sheet column of the REPS cell (default 2 = C); 3 in the block-code layout
+  nameCol?: number           // sheet column of the exercise NAME cell (default 1 = B) — where "lo que hizo" notes hang
+  weekCols?: Record<number, number> // every "Semana N" column of this day, blank cells included (writeback target)
+  done?: Record<number, DoneEntry>  // what the member really did per week, read back from the sheet note
   swappedFrom?: string       // set by liftOfWeek: the base lift a variation week replaced ("Z Press")
+}
+
+/** One week of "what I really did" for one exercise. The strings are the app's own
+ *  prescription format ("10×3 · 27,5 kg") so they read the same in the app and in
+ *  the coach's sheet note; `plan` is the coach's ORIGINAL prescription. */
+export interface DoneEntry {
+  week: number
+  date: string       // YYYY-MM-DD
+  plan?: string
+  did?: string
+  series?: string    // per-series breakdown "1ª 100×4 · 2ª 105×3"
+  comment?: string
 }
 
 export interface Block {
