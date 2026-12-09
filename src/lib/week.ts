@@ -64,6 +64,21 @@ function applyCell(w: WeekCell, prev: Resolved): Resolved {
   }
 }
 
+/** The label of a base per-series plan: the coach's own scheme when one column holds
+ *  it ("3X2+2X2", "10-10-8-8"); for the paired-columns notation (REPS "2 / 3", SERIES
+ *  "3 / 2") neither column reads alone, so it is spelled out: "2 × 3 + 3 × 2". */
+function planLabel(ex: ExerciseRow): string {
+  const own = [ex.raw.series, ex.raw.reps].find((v) => /\d\s*[xX]\s*\d|\d\s*-\s*\d/.test(v))
+  if (own) return own
+  const groups: Array<[number, number]> = []
+  for (const r of ex.plan ?? []) {
+    const last = groups[groups.length - 1]
+    if (last && last[0] === r) last[1]++
+    else groups.push([r, 1])
+  }
+  return groups.map(([r, n]) => `${r} × ${n}`).join(' + ')
+}
+
 /**
  * The BASE progression at `week` — the chain a blank cell inherits from.
  * Substitution weeks are deliberately skipped: when a coach swaps the lift for one
@@ -75,7 +90,7 @@ function carryTo(ex: ExerciseRow, week: number): Resolved {
   const base: Resolved = {
     reps: ex.reps, sets: ex.sets, repsRaw: ex.repsRaw, setsRaw: ex.setsRaw,
     load: ex.load,
-    complexRaw: ex.plan && ex.plan.length ? (ex.raw.series || ex.raw.reps) : null,
+    complexRaw: ex.plan && ex.plan.length ? planLabel(ex) : null,
     plan: ex.plan ?? null,
     timeSec: ex.timeSec,
     name: ex.name, slug: ex.slug, substitution: false, variant: false,

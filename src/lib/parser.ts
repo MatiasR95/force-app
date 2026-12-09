@@ -69,7 +69,8 @@ const titleCase = (s: string): string =>
   s.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()).trim()
 
 // A block code in column B ("1.a", "2.b", "3)c") — the coded-superset layout.
-const BLOCK_CODE = /^\d+\s*[.)]\s*[a-z]\s*$/i
+const BLOCK_CODE = /^\d+(?:\s*[.)]\s*[a-z])+\s*$/i // "1.a", "3)c", nested "3.b.a"
+const codeKey = (code: string): string => code.toLowerCase().replace(/[\s.)]+/g, '.')
 
 // A numbered day marker in column A: "DÍA 1", "DIA 1", or English "DAY 1".
 const isDayMarker = (a: string): RegExpMatchArray | null => deburr(a).match(/^(?:dia|day)\s*(\d+)/)
@@ -98,7 +99,8 @@ function scanWeekCols(cells: string[]): Array<{ week: number; col: number }> {
 
 // "per side" loads — coaches write it many ways (es/en): "x lado", "/lado",
 // "por lado", "x side", "per side", "e/side" (each side), "p/side".
-const PER_SIDE = /x\s*lado|\/\s*lado|por\s*lado|p\/\s*lado|x\s*side|per\s*side|e\/?\s*side|p\/\s*side/i
+// …and "XL", the shorthand several coaches use ("13,75kg (XL)", "6 XL").
+const PER_SIDE = /x\s*lado|\/\s*lado|por\s*lado|p\/\s*lado|x\s*side|per\s*side|e\/?\s*side|p\/\s*side|\bxl\b/i
 
 // ---- value parsers ------------------------------------------------------
 
@@ -131,10 +133,24 @@ export function parseLoad(obs: string): Load {
   // coach comment is never the prescription either ("60 x lado (la próxima subí
   // 2,5kg)" is 60), so brackets are ignored while hunting for the weight.
   // (an UNCLOSED bracket is a comment too — coaches forget the closing one)
-  const scan = raw.replace(/\([^)]*\)/g, ' ').replace(/\([^)]*$/, ' ')
+  const outside = raw.replace(/\([^)]*\)/g, ' ').replace(/\([^)]*$/, ' ')
+  // …unless the brackets are the ONLY place a weight appears: "3X5 (40kg)", "6X4
+  // (62,5kg)", "RIR: 2 (35kg por lado)" (Dec 2026 audit — Gonzalo Melo, Julián
+  // Bruzzone, Joaqui Hernandez). Nothing outside competes, so the bracket IS the load.
+  // A band outside still wins ("Rojas (hice fuerza alternada 6kg)" is a red band).
+  const outsideNums = outside.replace(SCHEME, ' ').replace(/\d+\s*\+\s*\d+/g, ' ')
+    .replace(/\brir\s*:?\s*\d+(?:\s*-\s*\d+)?/gi, ' ').replace(/\d+\s*%/g, ' ')
+  const outsideHasLoad = /\d/.test(outsideNums) || BAND.test(outside) || BAND_COLOR.test(outside)
+  // (only next to a prescription: a cell that is ALL bracket is a comment — "(pasé a
+  // barra con 7,5kg x lado e hice 8 repeticiones"), unless the bracket opens on the
+  // weight itself: a week cell's "3X5 (40kg)" reaches here as just "(40kg)")
+  const bracketIsLoad = !!outside.trim() || /^\(\s*\d+(?:[.,]\d+)?(?:\s*[-–/]\s*\d+(?:[.,]\d+)?)*\s*kg/i.test(raw)
+  const scan = !outsideHasLoad && bracketIsLoad && /\d\s*kg/i.test(raw) ? raw.replace(/[()]/g, ' ') : outside
   // (a leading "-" is a sign only when no number sits right before it: "22,5-20kg"
   // is a descending dumbbell range that starts at 22,5, not a -20 kg load)
-  const range = scan.match(/(\d+(?:[.,]\d+)?)\s*[-–]\s*\d+(?:[.,]\d+)?\s*kg/i)
+  // A slash range reads the same way: "MC 22,5/25kg", "8/10kg x lado" start at the
+  // first (lighter) weight — prefilling the heavier one is the riskier mistake.
+  const range = scan.match(/(\d+(?:[.,]\d+)?)\s*[-–/]\s*\d+(?:[.,]\d+)?\s*kg/i)
   const kg = range ? ['', '', range[1]] : scan.match(/([+↑↓]?)\s*(-?\d+(?:[.,]\d+)?)\s*kg/i)
   let value: number | null = null
   let delta = false
@@ -148,8 +164,21 @@ export function parseLoad(obs: string): Load {
     // …and a percentage is an intensity, not kilos: "80% (32,5kg x lado)" is 32,5 per
     // side (real case, Macarena Martínez — it showed an 80 kg-per-side squat)
     const bare = scan.replace(SCHEME, ' ').replace(/\d+\s*\+\s*\d+/g, ' ')
-      .replace(/\d+(?:[.,]\d+)?\s*%/g, ' ').trim()
-    if (/^-?\d/.test(bare)) value = toNum(bare)
+      .replace(/\d+(?:[.,]\d+)?\s*%/g, ' ')
+      // "MC: 17,5" / "MC 20/KB Violeta" — the dumbbell's weight (Alma Barrios, Rodrigo V.)
+      .replace(/^\s*(?:mc|mancuernas?)\s*:?\s*(?=\d)/i, '')
+      // "3 75 x lado" is 3,75 with the comma lost; "12 1/2" is 12,5
+      .replace(/^(\s*\d{1,3})\s+(25|5|50|75)(?=\s*(?:x\s*lado|por\s*lado|\/\s*lado|$))/i, '$1.$2')
+      .replace(/^(\s*\d+)\s+1\/2\b/, '$1.5')
+      .trim()
+    // A bare number is a weight only when nothing says it counts something else:
+    // "10/15 segundos entre mini series" (rest), "30¨ X3" (time), "4 ladrillos" /
+    // "5/6 placas" (machine stack), "2 KB Amarillas" (two bells), "2-0-2" (tempo),
+    // "14 con violetas, 14 sin" (reps). Showing those as kilos was wrong on the card
+    // and in the plate calculator (Dec 2026 audit).
+    const counts = /^\d+(?:[.,]\d+)?(?:\s*\/\s*\d+(?:[.,]\d+)?)?\s*(?:["¨'’´″”]|seg|s\b|ladrillos?|placas?|kbs?\b|kettlebells?|con\b|sin\b|reps?\b)/i
+    const tempo = /^\d+\s*-\s*\d+\s*-\s*\d+/
+    if (/^-?\d/.test(bare) && !counts.test(bare) && !tempo.test(bare)) value = toNum(bare)
     else if (/\d\s*%/.test(scan)) {
       const inner = raw.match(/(\d+(?:[.,]\d+)?)\s*kg/i)
       if (inner) value = toNum(inner[1])
@@ -240,7 +269,7 @@ const EXERCISE_NOUN = new RegExp([
   'puente', 'gluteo', 'bisagra', 'hyper', 'nordic', 'isquio', 'swing', 'back extension',
   'remo', 'dominada', 'jalon', 'polea', 'pull ?over', 'face ?pull', 'pull ?apart', 'band ?pull', 'traccion', 'menton',
   'encogimiento', 'shrug', 'pajaro', 'biceps', 'curl',
-  'press', 'flexion', 'fondos?', 'empuje', 'push ?up', 'militar', 'frances', 'tricep',
+  'press', 'flexion', 'flex\\b', 'fondos?', 'empuje', 'push ?up', 'militar', 'frances', 'tricep', // "Flex. Brazo"
   'apertura', 'vuelo', 'elevacion', 'patada', 'gemelos', 'calf',
   'caminata', 'carry', 'farmer', 'valijero', 'paseo', 'traslado',
   'abdominal', 'plancha', 'pallof', 'hollow', 'bird ?dog', 'dead ?bug', 'oblicuo',
@@ -360,7 +389,13 @@ export function detectVariant(raw: string, base: string): string | null {
     .filter((m) => !b.includes(m[0].replace(/^c\/\s*/, '').replace(/s$/, '')))
     // hand back the coach's own spelling (accents, capitals) for the display name
     // (deburr keeps the length of precomposed text, so the offsets line up)
-    .map((m) => text.slice(m.index!, m.index! + m[0].length))
+    .map((m) => {
+      // "2X3 sin cajón" is the lift WITHOUT the box — reading it as "… cajón" said
+      // the opposite (Renata Tiberi)
+      const without = text.slice(0, m.index!).match(/(?:\bsin|\bs\/)\s*$/i)
+      const from = without ? m.index! - without[0].length : m.index!
+      return text.slice(from, m.index! + m[0].length)
+    })
   return mods.length ? mods.join(' ') : null
 }
 
@@ -415,11 +450,13 @@ export function splitWarmup(text: string): string[] {
 // A "Semana N" cell, e.g. "10X3", "2X4 28,75kg x lado", "3X1+2X3" (complex),
 // "Mismo semana ant." (inherit previous week).
 export function parseWeekCell(raw: string, week: number, col = -1, base = ''): WeekCell | null {
-  const s = raw.trim()
+  // "10+1\"×3" — the multiplication sign is the coach's X (Cami VonWernich)
+  const s = raw.trim().replace(/×/g, 'X')
   // a lone dash is the coach's "nothing new" — same as a blank cell
   if (!s || /^[-–—]+$/.test(s)) return null
-  // "Mismo semana ant.", "mismo que semana pasada", "Mismo semana 4"
-  if (/mism[oa]s?\s+(?:que\s+)?(?:la\s+)?sem|sem(ana)?\s*(?:ant|pasada)|^=$|^idem$|^igual/i.test(deburr(s))) {
+  // "Mismo semana ant.", "mismo que semana pasada", "Mismo semana 4" (and the typo
+  // "mismonque semana 4")
+  if (/mism\w*\s+(?:que\s+)?(?:la\s+)?sem|sem(ana)?\s*(?:ant|pasada)|^=$|^idem$|^igual/i.test(deburr(s))) {
     // "Mismo semana 4" points at a SPECIFIC week, not simply the previous one — real
     // case (Rodri Leuzzi): S5 "Mismo semana 4", S8 "Mismo semana 7".
     const from = deburr(s).match(/sem(?:ana)?\s*(\d+)/)
@@ -506,11 +543,54 @@ export function parseWeekCell(raw: string, week: number, col = -1, base = ''): W
       repsRaw: pair[3] ? `${pair[1]} + ${pair[2]}″` : `${pair[1]}+${pair[2]}`,
     })
   }
-  // reps per side × series: "8 x lado x3", "10x lado X4", "6 ladoX3"
-  const side = body.match(/^(\d+)\s*(?:x\s*)?lado\s*[xX]\s*(\d+)\s*(.*)$/i)
-  if (side) {
+  // reps per side × series: "8 x lado x3", "10x lado X4", "6 ladoX3" — and the "XL"
+  // shorthand several coaches use (Dec 2026 audit: Rodrigo Valdovinos, Mariano
+  // Améndola, Pilar Olmos, Pau Verderosa…): "6XL x4", "12 XL x3", "14 XLx3", "5xl x 4",
+  // "8XL x3 15kg", plus "5xlado4", "6 x lado 4", "4xlado (8)x3" (the bracket is the
+  // total) and a bare "10xlado" (series unchanged). The series number must not be
+  // the start of a weight ("8 x lado 15kg" keeps its series).
+  const side = body.match(/^(\d+)\s*(?:x\s*lado|lado|xl(?![a-wyz]))\s*(?:\(\s*\d+\s*\))?\s*(?:[xX]?\s*(\d{1,2})(?![\d.,]|\s*kg))?\s*(.*)$/i)
+  // (not when another part follows: "7x lado + 12X3" is a two-part target, below)
+  if (side && !/^\+/.test(side[3].trim())) {
     const rest = side[3].trim()
-    return withSwap({ week, reps: parseInt(side[1], 10), sets: parseInt(side[2], 10), load: rest ? parseLoad(rest) : null, raw: s, complex: false, inherit: false, col, repsRaw: `${side[1]} x lado` })
+    return withSwap({ week, reps: parseInt(side[1], 10), sets: side[2] ? parseInt(side[2], 10) : null, load: rest ? parseLoad(rest) : null, raw: s, complex: false, inherit: false, col, repsRaw: `${side[1]} x lado` })
+  }
+  // reps counted as a total, in steps or as laps: "16totalesx4", "12 totales 10kg",
+  // "12 pasos x lado", "8ida y vueltaX3" (Marisol, Rodrigo V., Mariela, Beatriz)
+  const counted = body.match(/^(\d+)\s*(totales|pasos(?:\s*(?:totales|x\s*lado|por\s*lado))?|ida\s*y\s*vuelta)\s*(?:[xX]\s*(\d{1,2})(?![\d.,]|\s*kg))?\s*(.*)$/i)
+  if (counted) {
+    const rest = counted[4].trim()
+    return withSwap({ week, reps: parseInt(counted[1], 10), sets: counted[3] ? parseInt(counted[3], 10) : null, load: rest ? parseLoad(rest) : null, raw: s, complex: false, inherit: false, col, repsRaw: `${counted[1]} ${counted[2].toLowerCase().replace(/\s+/g, ' ')}` })
+  }
+  // a hold written in brackets on the reps: "4 (4\") X4" = 4 reps holding 4″, 4 series
+  const heldReps = body.match(/^(\d+)\s*\(\s*(\d+)\s*["¨'’´″”]\s*\)\s*[xX]\s*(\d+)\s*(.*)$/)
+  if (heldReps) {
+    const rest = heldReps[4].trim()
+    return withSwap({ week, reps: parseInt(heldReps[1], 10), sets: parseInt(heldReps[3], 10), load: rest ? parseLoad(rest) : null, raw: s, complex: false, inherit: false, col, repsRaw: `${heldReps[1]} (${heldReps[2]}″)` })
+  }
+  // "12 con 15kg X3" — reps, then the weight, then the series (Cande Mazzey)
+  const repsWith = body.match(/^(\d+)\s*con\s+(\d+(?:[.,]\d+)?\s*kg.*?)\s*[xX]\s*(\d{1,2})\s*$/i)
+  if (repsWith) {
+    return withSwap({ week, reps: parseInt(repsWith[1], 10), sets: parseInt(repsWith[3], 10), load: parseLoad(repsWith[2]), raw: s, complex: false, inherit: false, col })
+  }
+  // A cell that only moves the weight: "10kg x lado", "52,5kg x lado", "con 25 kg"
+  // (Loli Maffia, Santi Maffia, Candela DeLuca). Reps and series stay as they were —
+  // it used to land in the "complex" bucket and hide the reps behind the raw text.
+  // (A lone "1" or "0" is not a weight: it needs a kg, a side or a "con".)
+  const loadOnly = body.match(/^(con\s+)?(\d+(?:[.,]\d+)?)\s*(kg)?\s*(x\s*lado|por\s*lado|\/\s*lado)?$/i)
+  if (loadOnly && (loadOnly[1] || loadOnly[3] || loadOnly[4])) {
+    return withSwap({ week, reps: null, sets: null, load: parseLoad(body.replace(/^con\s+/i, '')), raw: s, complex: false, inherit: false, col })
+  }
+  // Rep counts in parts that the cases above don't cover: a hold or a side on ANY
+  // part, or no series at all — "10+10 + 12\"X2", "15\" + 15\"X3", "14\"+14\"+14\"x3",
+  // "8 + 6x lado X3", "7x lado + 12X3", "6+6" (series unchanged), "6 + 3 + 3 + 3"
+  // (myo-reps: one set). The coach's target stays the label; the series count is real.
+  const PART = String.raw`\d+(?![.,]\d)\s*(?:["¨'’´″”]|x\s*lado)?`
+  const parts = body.match(new RegExp(String.raw`^(${PART}(?:\s*\+\s*${PART})+)\s*(?:c\/u\s*)?(?:[xX]\s*(\d{1,2})(?![\d.,]|\s*kg))?\s*(.*)$`, 'i'))
+  if (parts) {
+    const rest = parts[3].trim()
+    const label = parts[1].replace(/["¨'’´”]/g, '″').replace(/\s*x\s*lado/gi, ' x lado').replace(/\s*\+\s*/g, ' + ').trim()
+    return withSwap({ week, reps: null, sets: parts[2] ? parseInt(parts[2], 10) : null, load: rest ? parseLoad(rest) : null, raw: s, complex: false, inherit: false, col, repsRaw: label })
   }
   // a descending ladder per series: "7 a 1 X3" = 7, 6, … 1 reps, three times (it used
   // to be cut to "1X3", and on a swap week the 7 was read as 7 kg)
@@ -539,7 +619,22 @@ export function parseWeekCell(raw: string, week: number, col = -1, base = ''): W
     // and the round count then sits before it instead of at the end
     const band = body.match(BAND)
     const rounds = body.match(band ? /[x×]\s*(\d+)/i : /[x×]\s*(\d+)\s*$/i)
-    return withSwap({ week, reps: null, sets: rounds ? parseInt(rounds[1], 10) : null, load: band ? parseLoad(band[0]) : null, raw: s, complex: false, inherit: false, col, timeSec: secs })
+    // …and so is a weight: "15\" 17,5kg x lado" (a loaded hold, Emanuel Fernandez)
+    const load = band ? parseLoad(band[0]) : /\d\s*kg/i.test(body) ? parseLoad(body) : null
+    return withSwap({ week, reps: null, sets: rounds ? parseInt(rounds[1], 10) : null, load, raw: s, complex: false, inherit: false, col, timeSec: secs })
+  }
+  // A target in words or symbols, then the series: "4 - 6 - FX3 VERDE" (4, 6, then to
+  // failure), "80%Fx3", "RIR:0X2", "ida, vuelta, idax3", "3 Rosas + 3X2". The label is
+  // the coach's own and stays as written; the series count is real, so logging and
+  // the circuit rounds follow it instead of the previous week's. Only when nothing
+  // but a weight or a band follows, and the label holds no other scheme.
+  const lab = body.match(/^(.{1,24}?)\s*[xX]\s*(\d{1,2})(?![\d.,]|\s*kg)\s*(.*)$/)
+  if (lab && !/\d\s*[xX]|kg/i.test(lab[1]) && /\d|ida|vuelta|amrap|fallo|max|rir/i.test(lab[1])) {
+    const rest = lab[3].trim()
+    const restLoad = rest ? parseLoad(rest) : null
+    if (!rest || ((restLoad!.value != null || restLoad!.band) && !/\d\s*[xX]\s*\d|\+/.test(rest))) {
+      return withSwap({ week, reps: null, sets: parseInt(lab[2], 10), load: restLoad, raw: s, complex: false, inherit: false, col, repsRaw: lab[1].replace(/\s+/g, ' ').trim() })
+    }
   }
   // couldn't cleanly split → keep raw, surface any weight. With the substituted lift's
   // name removed, a bare number left behind IS its weight ("remo pronado 12.5 6reps").
@@ -622,6 +717,23 @@ export function parseRoutine(rows: string[][], title = 'Rutina', notes?: Array<[
   // name in C, reps in D…) — real case, Macarena Martínez, Oct 2026: every lift was
   // named "1.a" and the reps column was read as series. Set from the EJERCICIO header.
   let co = 0
+  // block codes of the current day ("3.b.a" → "Sentadilla Frontal"), and the week cells
+  // that name another code — resolved when the next day starts or the sheet ends
+  let dayCodes = new Map<string, { name: string; load: Load }>()
+  let codedCells: Array<{ cell: WeekCell; code: string }> = []
+  const settleCodes = () => {
+    for (const { cell, code } of codedCells) {
+      const other = dayCodes.get(code)
+      if (!other) continue
+      cell.name = other.name
+      delete cell.variant
+      // no weight in the cell → that lift's own (a hip bridge must not inherit the
+      // front squat's kilos)
+      if (!cell.load || (cell.load.value == null && !cell.load.band)) cell.load = other.load
+    }
+    dayCodes = new Map()
+    codedCells = []
+  }
   // the lift's name: in the code layout it sits in C (B holds the code, or is blank on
   // a row with no code); the ramp rows above the blocks still name it in B
   const nameOf = (cells: string[]): string => {
@@ -644,11 +756,33 @@ export function parseRoutine(rows: string[][], title = 'Rutina', notes?: Array<[
     // (no separate "Semana N" columns for it) — advanced coaches (Rodri Leuzzi, Alva
     // Cornaggia, Sergio Sosa…) write it straight into REPETICIONES or SERIES. Check
     // both since either column may carry it.
-    const basePlan = setOrdinalMatch ? null : (parseSeriesPlan(d)?.plan ?? parseSeriesPlan(c)?.plan ?? null)
+    // A third notation pairs the two columns: REPS "2 / 3", SERIES "3 / 2" = 2 reps × 3
+    // series, then 3 × 2 (Vicky Ricetti's bench, Nov 2026); "5 / 4" × "1 / 3" is a top
+    // single set of 5 and three back-off sets of 4. Read alone, it showed "2 × 3".
+    const slashPair = (): number[] | null => {
+      const SLASH = /^\d+(?:\s*\/\s*\d+)+$/
+      if (!SLASH.test(c) || !SLASH.test(d)) return null
+      const rs = c.split('/').map((n) => parseInt(n, 10)), ss = d.split('/').map((n) => parseInt(n, 10))
+      if (rs.length !== ss.length) return null
+      return rs.flatMap((r, i) => Array.from({ length: ss[i] }, () => r))
+    }
+    const basePlan = setOrdinalMatch ? null : (parseSeriesPlan(d)?.plan ?? parseSeriesPlan(c)?.plan ?? slashPair())
     const weeks: Record<number, WeekCell> = {}
+    const ownCode = co && BLOCK_CODE.test(norm(cells[1])) ? codeKey(norm(cells[1])) : ''
+    if (ownCode) dayCodes.set(ownCode, { name: b, load })
     for (const wc of weekCols) {
-      const cell = parseWeekCell(repsCell(cells[wc.col]), wc.week, wc.col, b)
-      if (cell) weeks[wc.week] = cell
+      // In the block-code layout a week cell can open with a code: "3.b.b 10X4" on the
+      // 3.b.a row means "this week, the 3.b.b lift" — the two alternate week by week
+      // (Macarena Martínez). The code is resolved to that row's name once the day is read.
+      const text = repsCell(cells[wc.col])
+      const lead = co ? text.match(/^(\d+(?:\s*[.)]\s*[a-z])+)\s+(?=\S)/i) : null
+      const cell = parseWeekCell(lead ? text.slice(lead[0].length) : text, wc.week, wc.col, b)
+      if (!cell) continue
+      if (lead) {
+        cell.raw = text
+        if (codeKey(lead[1]) !== ownCode) codedCells.push({ cell, code: codeKey(lead[1]) })
+      }
+      weeks[wc.week] = cell
     }
     const row: ExerciseRow = {
       id: `${day.id}-x${exIdx++}`,
@@ -724,6 +858,7 @@ export function parseRoutine(rows: string[][], title = 'Rutina', notes?: Array<[
       explicitDayIdx.add(idx)
       lastDayIndex = idx
       const label = dm ? dayLabel(markerCell).replace(/\d+/, String(idx)) : markerCell.toUpperCase()
+      settleCodes()
       day = { id: `d${days.length + 1}-${idx}`, label, index: idx, warmup: '', weeks: [1], blocks: [] }
       days.push(day)
       section = 'ramp'
@@ -820,6 +955,8 @@ export function parseRoutine(rows: string[][], title = 'Rutina', notes?: Array<[
    }
   }
 
+  settleCodes()
+
   // finalize blocks: circuits (done in rounds), the alternating Big One pair, HIIT timing
   for (const dd of days) {
     // a section label with no exercise under it (a stray note in column A, an image
@@ -833,6 +970,18 @@ export function parseRoutine(rows: string[][], title = 'Rutina', notes?: Array<[
     for (const bl of dd.blocks) {
       // a multi-exercise THE BIG ONE is a superset done set-by-set (alternated)
       const groupable = CIRCUIT_TAGS.has(bl.tag) || bl.tag === 'big'
+      // Coaches MERGE the SERIES cell down a circuit (one "3" for the whole block), and a
+      // merged cell reaches us only in its top row — the rows below arrived with no
+      // series at all (Dec 2026 audit: Rodrigo Valdovinos, Luis Quintas and others;
+      // Entrenar fell back to 1 series and the volume counted one). A blank SERIES
+      // under a row that has one shares it.
+      if (groupable && bl.exercises.length > 1) {
+        let shared: number | null = null
+        for (const ex of bl.exercises) {
+          if (ex.sets != null) shared = ex.sets
+          else if (shared != null && !ex.setsRaw && ex.setOrdinal == null && !ex.plan) ex.sets = shared
+        }
+      }
       if (groupable && bl.exercises.length > 1) {
         bl.circuit = true
         const setCounts = bl.exercises.map((x) => x.sets).filter((n): n is number => n != null)
@@ -887,7 +1036,13 @@ export function parseRoutine(rows: string[][], title = 'Rutina', notes?: Array<[
   // appear when the backend prepends a synthetic marker AND the tab also carries an
   // in-cell marker (version skew) — leaving a phantom day that scrambles day/warm-up
   // alignment. Keep only days that actually have content.
-  const live = days.filter((d) => d.warmup || d.blocks.some((b) => b.exercises.length))
+  // A day with a warm-up but no exercise at all is an unfilled template — Julieta
+  // Garcia Torres' sheet carries a second, empty copy of the plan below the real one
+  // and showed eight phantom days (Dec 2026 audit). Dropped as long as some day has
+  // real work; a sheet with none keeps them so the app still has a day to show.
+  const hasEx = (d: RoutineDay) => d.blocks.some((b) => b.exercises.length)
+  const anyEx = days.some(hasEx)
+  const live = days.filter((d) => anyEx ? hasEx(d) : !!d.warmup)
   // de-dup by index, preferring the richer day (more exercises) if two share a number
   const byIndex = new Map<number, RoutineDay>()
   for (const d of live) {
@@ -901,7 +1056,12 @@ export function parseRoutine(rows: string[][], title = 'Rutina', notes?: Array<[
   dedup.sort((x, y) => x.index - y.index)
 
   const weeksAvailable = [...new Set(dedup.flatMap((d) => d.weeks))].sort((x, y) => x - y)
-  const totalWeeks = toNum(meta.weeks) ?? (weeksAvailable.length ? Math.max(...weeksAvailable) : 1)
+  // The header's "8 semanas" is a floor, not a ceiling: coaches stretch a cycle by
+  // writing a "Semana 9" column and never touch the header (Candela Perea, Tomás
+  // Vitale, Belu's 12 weeks under "10 semanas"). Capped at the header, the weeks the
+  // coach actually wrote could never be reached.
+  const lastCol = weeksAvailable.length ? Math.max(...weeksAvailable) : 1
+  const totalWeeks = Math.max(toNum(meta.weeks) ?? 0, lastCol) || 1
   // weekly (powerlifting: same lifts, per-week columns) vs daily (changes day by day)
   const style: 'weekly' | 'daily' = weeksAvailable.length > 1 ? 'weekly' : 'daily'
 
