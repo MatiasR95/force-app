@@ -1336,42 +1336,63 @@ function pagoDe_(padron, panel, id, turnos) {
   var pagadorId = yo.pagaPor && padron.socios[yo.pagaPor] ? yo.pagaPor : id
   var miembrosIds = padron.grupos[pagadorId] || [pagadorId]
   var soyPagador = pagadorId === id
+  var enGrupo = miembrosIds.length > 1
+
+  // La fila de cada uno. Los grupos se cobran DE A UNO, una fila por persona (así carga
+  // el Panel desde Cobros, y así está todo noviembre 2026: Beatriz, Cintia y Micaela,
+  // tres filas de $53.000). Una fila del pagador NO cubre a los demás: el 5/12/2026
+  // Beatriz pagó sólo la suya y la regla vieja («alcanza con que cualquiera del grupo
+  // tenga fila») les decía «al día» a las tres. Excepción: una sola fila que trae la
+  // plata de todo el grupo (pasó con los Suárez en septiembre) cubre a todos.
+  var filas = {}, registradas = 0, sumaFilas = 0, nombres = [], pagoAnterior = false
+  var totalGrupo = 0
+  for (var i = 0; i < miembrosIds.length; i++) {
+    var mid = miembrosIds[i]
+    var m = padron.socios[mid]
+    if (!m) continue
+    nombres.push(primerNombre_(m.nombre))
+    var f = filaDe(mid, padron.pagaron)
+    if (f) { filas[mid] = f; registradas++; sumaFilas += Number(f.monto) || 0 }
+    if (filaDe(mid, padron.pagaronAnterior)) pagoAnterior = true
+    var sub = montoDe_(padron, m)
+    totalGrupo = (totalGrupo == null || sub == null) ? null : totalGrupo + sub
+  }
+  var grupoCubierto = registradas === miembrosIds.length ||
+    (enGrupo && totalGrupo != null && totalGrupo > 0 && sumaFilas >= totalGrupo)
+
   var grupo = null
-  if (miembrosIds.length > 1) {
-    var nombres = [], registradas = 0
-    for (var i = 0; i < miembrosIds.length; i++) {
-      var m = padron.socios[miembrosIds[i]]
-      if (!m) continue
-      nombres.push(primerNombre_(m.nombre))
-      if (filaDe(miembrosIds[i], padron.pagaron)) registradas++
-    }
+  if (enGrupo) {
     var pagador = padron.socios[pagadorId]
     grupo = {
       pagador: pagador ? primerNombre_(pagador.nombre) : '',
       soyPagador: soyPagador,
       miembros: nombres,
-      cuotasRegistradas: registradas,
+      cuotasRegistradas: grupoCubierto ? miembrosIds.length : registradas,
       cuotasTotales: miembrosIds.length
     }
   }
 
-  // --- pagado? ---  alcanza con que CUALQUIERA del grupo tenga fila (la de los Suárez
-  // está a nombre de Charo y paga Fernanda).
-  var pagado = false, pagadoEl = '', medio = '', pagoAnterior = false
-  for (var j = 0; j < miembrosIds.length; j++) {
-    var fila = filaDe(miembrosIds[j], padron.pagaron)
-    if (fila) { pagado = true; if (!pagadoEl) { pagadoEl = fila.fecha; medio = fila.medio } }
-    if (filaDe(miembrosIds[j], padron.pagaronAnterior)) pagoAnterior = true
-  }
+  // --- pagado? --- el pagador de un grupo: cuando están TODAS. Los demás: su propia
+  // fila, o una fila que cubre al grupo entero.
+  var pagado = (soyPagador && enGrupo) ? grupoCubierto : !!(filas[id] || grupoCubierto)
+  var pagadoEl = '', medio = ''
+  var deMuestra = filas[id] || filas[pagadorId]
+  if (!deMuestra) for (var fk in filas) { deMuestra = filas[fk]; break }
+  if (pagado && deMuestra) { pagadoEl = deMuestra.fecha; medio = deMuestra.medio }
 
-  // --- monto esperado --- el pagador de un grupo ve el total del grupo.
+  // --- monto --- el pagador de un grupo ve lo que FALTA (las cuotas sin fila); al día,
+  // el total. Sin días cargados en alguno, null: mejor sin monto que uno inventado.
   var monto = null
-  if (soyPagador && miembrosIds.length > 1) {
-    monto = 0
-    for (var k = 0; k < miembrosIds.length; k++) {
-      var sub = montoDe_(padron, padron.socios[miembrosIds[k]])
-      if (sub == null) { monto = null; break }
-      monto += sub
+  if (soyPagador && enGrupo) {
+    if (pagado) monto = totalGrupo
+    else {
+      monto = 0
+      for (var k = 0; k < miembrosIds.length; k++) {
+        if (filas[miembrosIds[k]]) continue
+        var falta = montoDe_(padron, padron.socios[miembrosIds[k]])
+        if (falta == null) { monto = null; break }
+        monto += falta
+      }
     }
   } else {
     monto = montoDe_(padron, yo)
@@ -1451,7 +1472,7 @@ function pagosSheetId_(anio) {
  */
 function padronPagos_() {
   var cache = CacheService.getScriptCache()
-  var hit = cache.get('padron2')
+  var hit = cache.get('padron3')
   if (hit) return JSON.parse(hit)
 
   var hoy = new Date()
@@ -1509,7 +1530,7 @@ function padronPagos_() {
     var mv = sh.getDataRange().getValues()
     // por NOMBRE de encabezado: febrero no tiene columna `Medio` y el formato cambia
     var mNom = col_(mv[0], 'nombreyapellido'), mMes = col_(mv[0], 'mesdepago')
-    var mFecha = col_(mv[0], 'fecha'), mMedio = col_(mv[0], 'medio')
+    var mFecha = col_(mv[0], 'fecha'), mMedio = col_(mv[0], 'medio'), mMonto = col_(mv[0], 'monto')
     if (mNom < 0 || mMes < 0) return
     for (var r = 1; r < mv.length; r++) {
       var nom = String(mv[r][mNom] || '').trim()
@@ -1517,7 +1538,11 @@ function padronPagos_() {
       var mes = normPago_(mv[r][mMes])
       var fecha = mFecha >= 0 ? fechaIso_(mv[r][mFecha]) : ''
       if (mes === mesNombre) {
-        pagaron[normPago_(nom)] = { fecha: fecha, medio: mMedio >= 0 ? String(mv[r][mMedio] || '') : '' }
+        pagaron[normPago_(nom)] = {
+          fecha: fecha, medio: mMedio >= 0 ? String(mv[r][mMedio] || '') : '',
+          // la plata de la fila: sólo para ver si UNA fila cubre a todo un grupo familiar
+          monto: mMonto >= 0 ? (Number(String(mv[r][mMonto]).replace(/[^0-9.]/g, '')) || 0) : 0
+        }
       } else if (mes === MESES_ES[antIdx]) {
         pagaronAnterior[normPago_(nom)] = true
       }
@@ -1534,7 +1559,7 @@ function padronPagos_() {
     tabDelMes: !!tab,
     actualizadoAl: actualizadoAl || localIso_(hoy)
   }
-  try { cache.put('padron2', JSON.stringify(out), 600) } catch (e) { /* >100 KB: sin caché */ }
+  try { cache.put('padron3', JSON.stringify(out), 600) } catch (e) { /* >100 KB: sin caché */ }
   return out
 }
 
@@ -1760,6 +1785,6 @@ function probarCuenta() {
 
 /** Borra los cachés de cuota y turnos (después de corregir algo a mano en las planillas). */
 function limpiarCacheCuenta() {
-  CacheService.getScriptCache().removeAll(['padron2', 'panel', 'pagos_kv', 'pagos_config', 'news'])
+  CacheService.getScriptCache().removeAll(['padron3', 'panel', 'pagos_kv', 'pagos_config', 'news'])
   Logger.log('Listo. Los cachés por socio (cuenta:<token>) vencen solos en 10 minutos.')
 }

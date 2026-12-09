@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  estadoDePago, diasVencida, diasParaVencer, mesDe, visibilidadEnInicio, grupoCubierto,
+  estadoDePago, diasVencida, diasParaVencer, mesDe, visibilidadEnInicio, grupoCubierto, cuotasQueFaltan,
   recargoAcumulado, semanasDeAtraso, DIA_LIMITE,
 } from '../src/lib/pagos'
 
@@ -83,9 +83,13 @@ describe('grupos familiares', () => {
     expect(visibilidadEnInicio('por_vencer', d(7), grupo(true))).toBe('linea')
   })
 
-  it('alcanza una fila de cualquiera del grupo, no necesariamente la de quien paga', () => {
-    expect(grupoCubierto({ ...grupo(false), cuotasRegistradas: 1 })).toBe(true)
-    expect(grupoCubierto({ ...grupo(false), cuotasRegistradas: 0 })).toBe(false)
+  it('el grupo está cubierto sólo con todas sus cuotas (dic 2026: Beatriz pagó la suya sola)', () => {
+    expect(grupoCubierto({ ...grupo(false), cuotasRegistradas: 3, cuotasTotales: 3 })).toBe(true)
+    expect(grupoCubierto({ ...grupo(false), cuotasRegistradas: 1, cuotasTotales: 3 })).toBe(false)
+    expect(grupoCubierto({ ...grupo(false), cuotasRegistradas: 0, cuotasTotales: 3 })).toBe(false)
+    expect(cuotasQueFaltan({ ...grupo(true), cuotasRegistradas: 1, cuotasTotales: 3 })).toBe('Faltan 2 de 3 cuotas')
+    expect(cuotasQueFaltan({ ...grupo(true), cuotasRegistradas: 2, cuotasTotales: 3 })).toBe('Falta 1 de 3 cuotas')
+    expect(cuotasQueFaltan({ ...grupo(true), cuotasRegistradas: 0, cuotasTotales: 3 })).toBeNull()
   })
 
   it('sin grupo, la regla de siempre', () => {

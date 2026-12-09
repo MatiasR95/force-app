@@ -11,7 +11,7 @@ import { getClientName, getGender } from '../lib/store'
 import { isDemo } from '../lib/api'
 import { useCuenta, refreshCuenta, setDemoCuenta, getDemoCuenta } from '../lib/useCuenta'
 import {
-  diasVencida, fechaCorta, formatARS, mesDe, recargoAcumulado, semanasDeAtraso,
+  cuotasQueFaltan, diasVencida, fechaCorta, formatARS, mesDe, recargoAcumulado, semanasDeAtraso,
   type DemoRol, type PagoConfig, type PagoEstado, type PagoInfo,
 } from '../lib/pagos'
 import {
@@ -354,7 +354,7 @@ function Dorso({ pago, config, onBack }: { pago: PagoInfo; config: PagoConfig; o
         <div className="min-w-0">
           {pago.monto != null && <div className="text-white text-[2.2rem] font-light tabular-nums leading-none tracking-tight">{formatARS(pago.monto)}</div>}
           <p className="text-white/55 text-xs mt-1.5">
-            {g ? `Las ${g.cuotasTotales} cuotas de ${mes}` : `Cuota de ${mes}`}{pago.estado === 'vencida' ? '' : ` · hasta el ${lim}`}
+            {g ? `${cuotasQueFaltan(g) ?? `Las ${g.cuotasTotales} cuotas`} de ${mes}` : `Cuota de ${mes}`}{pago.estado === 'vencida' ? '' : ` · hasta el ${lim}`}
           </p>
         </div>
       </div>

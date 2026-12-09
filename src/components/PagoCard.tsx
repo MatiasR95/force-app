@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Banknote, BadgeCheck, Copy, Check, MessageCircle, Users } from 'lucide-react'
 import { BottomSheet } from './ui'
-import { fechaCorta, formatARS, mesDe, type PagoConfig, type PagoGrupo, type PagoInfo } from '../lib/pagos'
+import { cuotasQueFaltan, fechaCorta, formatARS, mesDe, type PagoConfig, type PagoGrupo, type PagoInfo } from '../lib/pagos'
 
 /** La cuota en Perfil (Inicio usa su propio widget: `src/lib/cuotaResumen.ts`).
  *
@@ -57,7 +57,7 @@ export function PagoPerfil({ pago, config, onVer }: { pago: PagoInfo; config: Pa
         <Banknote size={18} className="text-gold shrink-0 mt-0.5" />
         <div className="min-w-0 flex-1">
           <p className="text-white/85 text-sm">
-            Cuota de {mes} pendiente{monto ? ` · ${monto}` : ''}.
+            {cuotasQueFaltan(g) ? `${cuotasQueFaltan(g)} de ${mes}` : `Cuota de ${mes} pendiente`}{monto ? ` · ${monto}` : ''}.
           </p>
           <div className="flex items-center gap-3 mt-1.5">
             <button onClick={() => (onVer ? onVer() : setComoPagar(true))} className="text-gold text-xs font-black uppercase tracking-wide">

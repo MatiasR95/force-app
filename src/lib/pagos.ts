@@ -48,14 +48,21 @@ export interface PagoInfo {
   precios?: Array<{ dias: number; monto: number }> // tabla `Cuotas` del mes
 }
 
-/** ¿El grupo tiene el mes cubierto?
+/** ¿El grupo tiene el mes cubierto? Cuando están TODAS sus cuotas.
  *
- *  Alcanza con que CUALQUIERA del grupo tenga fila, no específicamente el pagador.
- *  Hay un grupo donde paga la madre pero la fila del mes está cargada a nombre de
- *  una hija. Una regla que mirara solo al pagador dejaría a los tres marcados como
- *  deudores. */
+ *  Los grupos se cobran de a uno, una fila por persona (así carga el Panel). Una fila
+ *  sola NO cubre al resto: en diciembre 2026 Beatriz pagó sólo la suya y la regla
+ *  vieja («alcanza con una fila de cualquiera») les decía «al día» a las tres. Si una
+ *  sola fila trae la plata del grupo entero, el backend ya la cuenta como todas. */
 export function grupoCubierto(g: PagoGrupo): boolean {
-  return g.cuotasRegistradas > 0
+  return g.cuotasRegistradas >= g.cuotasTotales
+}
+
+/** "Faltan 2 de 3 cuotas" cuando el grupo pagó una parte; null si no pagó ninguna o pagó todo. */
+export function cuotasQueFaltan(g: PagoGrupo | null | undefined): string | null {
+  if (!g || g.cuotasRegistradas <= 0 || g.cuotasRegistradas >= g.cuotasTotales) return null
+  const f = g.cuotasTotales - g.cuotasRegistradas
+  return `${f === 1 ? 'Falta' : 'Faltan'} ${f} de ${g.cuotasTotales} cuotas`
 }
 
 /** Datos de transferencia. Salen de la pestaña `pagos_config` del Config sheet,
