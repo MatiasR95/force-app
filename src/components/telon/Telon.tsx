@@ -34,6 +34,19 @@ const DUR = { cuota: 9000, cerrado: 6500, horario: 6500, info: 6500 }
 // one auto-drop per app session: switching tabs back to Inicio must not drop it again
 let droppedThisSession = false
 
+// The last good news list, so the drop never waits on Apps Script (a cold call can
+// take seconds). Paint from it, refresh behind; expired notices are filtered here
+// too, since the cache can be days old.
+const NEWS_KEY = 'force.telon.news'
+function cachedNews(): NewsItem[] | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(NEWS_KEY) || 'null')
+    if (!Array.isArray(v)) return null
+    const hoy = localDate()
+    return v.filter((n: NewsItem) => (!n.desde || n.desde <= hoy) && (!n.hasta || n.hasta >= hoy))
+  } catch { return null }
+}
+
 export function Telon({ cuota, periodo, cumple, onPagar, held = false }: {
   cuota: CuotaResumen | null
   periodo?: string
@@ -43,15 +56,26 @@ export function Telon({ cuota, periodo, cumple, onPagar, held = false }: {
   held?: boolean
 }) {
   const q = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('telon') : null
-  const [news, setNews] = useState<NewsItem[] | null>(null)
+  const demoNews = q === 'demo' && isDemo()
+  const [news, setNews] = useState<NewsItem[] | null>(() => (demoNews ? DEMO_NEWS : isDemo() ? null : cachedNews()))
   useEffect(() => {
-    if (q === 'demo' && isDemo()) { setNews(DEMO_NEWS); return }
+    if (demoNews) return
     let live = true
-    fetchNews(getToken()).then((n) => { if (live) setNews(n) }).catch(() => { if (live) setNews([]) })
+    fetchNews(getToken()).then((n) => {
+      if (!live) return
+      // fetchNews answers [] on a failed call too: offline, keep what we had
+      if (!n.length && typeof navigator !== 'undefined' && navigator.onLine === false) { setNews((x) => x ?? []); return }
+      setNews(n)
+      if (!isDemo()) try { localStorage.setItem(NEWS_KEY, JSON.stringify(n)) } catch { /* quota */ }
+    }).catch(() => { if (live) setNews((x) => x ?? []) })
     return () => { live = false }
-  }, [q])
+  }, [demoNews])
 
-  const items = useMemo(() => telonItems(news ?? [], cuota, periodo), [news, cuota, periodo])
+  // `cuota` is a fresh object on every Inicio render (weather, clock, cuenta refresh):
+  // key the list on its content, or every re-render would restart the drop's timer.
+  const cuotaSig = cuota ? `${cuota.tono}|${cuota.montoN}|${cuota.numero}|${cuota.recargo?.monto}|${cuota.recargo?.enDias}|${cuota.puedePagar}` : ''
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const items = useMemo(() => telonItems(news ?? [], cuota, periodo), [news, cuotaSig, periodo])
   const [open, setOpen] = useState(false)
   const [idx, setIdx] = useState(0)
   const [first, setFirst] = useState(true) // first open drops from the top; later ones grow out of the capsule
@@ -64,15 +88,33 @@ export function Telon({ cuota, periodo, cumple, onPagar, held = false }: {
 
   // the drop on entering. Until it's decided the capsule keeps its space but stays
   // invisible, so it never blinks in and straight back out under the telón.
+  // Re-runs when fresher news lands: a notice that arrives after the cached list
+  // still drops (once). A pending drop is never restarted by a re-render (the cuota
+  // landing, the clock ticking): it reads the latest list when it fires. The session
+  // flag is set only when it actually drops.
   const [decided, setDecided] = useState(false)
+  const latest = useRef({ items, cumple, held })
+  latest.current = { items, cumple, held }
+  const timer = useRef<number | undefined>(undefined)
   useEffect(() => {
-    if (news == null || decided || held) return
-    const due = droppedThisSession && q == null ? [] : q != null ? items : pendientes(items, readSeen(), localDate(), cumple)
-    if (!due.length) { setDecided(true); return }
-    droppedThisSession = true
-    const t = window.setTimeout(() => { setIdx(items.indexOf(due[0])); setFirst(true); setOpen(true); setDecided(true) }, 650)
-    return () => clearTimeout(t)
-  }, [news, items, cumple, q, decided, held])
+    if (news == null || held || open || timer.current) return
+    if (droppedThisSession) { setDecided(true); return }
+    const dueNow = q != null ? items : pendientes(items, readSeen(), localDate(), cumple)
+    if (!dueNow.length) { setDecided(true); return }
+    timer.current = window.setTimeout(() => {
+      timer.current = undefined
+      const { items: it, cumple: c, held: h } = latest.current
+      if (h) return // covered meanwhile: the effect runs again when it's uncovered
+      const due = q != null ? it : pendientes(it, readSeen(), localDate(), c)
+      if (!due.length) { setDecided(true); return }
+      droppedThisSession = true
+      setIdx(it.indexOf(due[0])); setFirst(true); setOpen(true); setDecided(true)
+    }, 380) // just behind Inicio's own entrance
+  }, [news, items, cumple, q, held, open])
+  useEffect(() => () => { clearTimeout(timer.current); timer.current = undefined }, [])
+
+  // the handwritten face is only used here: start loading it before the drop
+  useEffect(() => { if (items.length) document.fonts?.load('700 1.6rem Caveat').catch(() => {}) }, [items.length])
 
   // the capsule's rotation (paused while the telón is down)
   useEffect(() => {

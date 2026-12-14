@@ -23,7 +23,7 @@
 }
 .telon-scrim {
   position: absolute; inset: 0; pointer-events: auto;
-  background: rgb(0 0 0 / 0.55); backdrop-filter: blur(6px) saturate(.8); -webkit-backdrop-filter: blur(6px) saturate(.8);
+  background: rgb(0 0 0 / 0.62);
   animation: tlFade .5s var(--ease-out) backwards;
 }
 [data-theme='light'] .telon-scrim { background: rgb(20 18 14 / 0.28); }
@@ -48,13 +48,13 @@
 }
 /* film grain, so the surface reads as material, not a flat fill */
 .telon::after {
-  content: ''; position: absolute; inset: 0; pointer-events: none; opacity: .07; mix-blend-mode: overlay;
+  content: ''; position: absolute; inset: 0; pointer-events: none; opacity: .035;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 .telon-glow {
   position: absolute; inset: -30% -20% auto; height: 80%; pointer-events: none;
   background: radial-gradient(50% 55% at 50% 40%, rgb(var(--acc-rgb) / .30), transparent 70%);
-  animation: tlDrift 9s ease-in-out infinite alternate;
+  animation: tlDrift 9s ease-in-out infinite alternate; will-change: translate;
 }
 [data-theme='light'] .telon-glow { opacity: .6; }
 @keyframes tlDrift { from { translate: -8% 0; } to { translate: 8% 4%; } }
@@ -129,13 +129,16 @@
 
 /* the handwritten aside: written left to right, underline drawn after */
 .telon-nota {
-  position: relative; display: inline-block; margin-top: .5rem; padding: 0 .15rem .35rem;
-  font-family: var(--font-accent); font-size: 1.6rem; font-weight: 700; line-height: 1; color: rgb(var(--acc-ink-rgb));
-  rotate: -2.5deg; clip-path: inset(-20% 100% -20% 0); animation: tlWrite .9s steps(18, end) .75s forwards;
+  position: relative; display: inline-block; max-width: 100%; margin: .45rem 0 0 -.1rem; padding: .1rem .55rem .4rem .2rem;
+  font-family: var(--font-accent); font-size: 1.6rem; font-weight: 700; line-height: 1.1; color: rgb(var(--acc-ink-rgb));
+  rotate: -2.5deg;
+  /* written left to right: the clip margins (-50% / -20%) are wider than any swash,
+     so the finished line is never trimmed */
+  animation: tlWrite .9s steps(18, end) .75s backwards; /* no clip at rest: once written, nothing can trim it */
 }
-.telon-nota svg { position: absolute; left: 0; right: 0; bottom: -.1rem; width: 100%; height: .5rem; overflow: visible; }
+.telon-nota svg { position: absolute; left: .2rem; right: .55rem; width: calc(100% - .75rem); bottom: 0; height: .5rem; overflow: visible; }
 .telon-nota path { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: tlDraw .6s var(--ease-out) 1.55s forwards; }
-@keyframes tlWrite { to { clip-path: inset(-20% 0 -20% 0); } }
+@keyframes tlWrite { from { clip-path: inset(-50% 100% -60% -20%); } to { clip-path: inset(-50% -20% -60% -20%); } }
 @keyframes tlDraw { to { stroke-dashoffset: 0; } }
 
 .telon-msg {
@@ -320,7 +323,7 @@
   .telon-scrim, .telon-glow, .telon-sweep, .telon-tile, .telon-title .tw > span, .telon-msg, .telon-debt, .telon-acts,
   .tl-knob svg, .telon-pill, .tp-title, .tp-open svg, .tg *, .tg-tag, .tg-door { animation: none !important; }
   .telon-sweep { display: none; }
-  .telon-nota { animation: none; clip-path: none; }
+  .telon-nota { animation: none; }
   .telon-nota path, .tg-draw { animation: none; stroke-dashoffset: 0; }
   .td-ring .arc { animation: none; stroke-dashoffset: var(--to); }
   .tg-tick, .tg-wave { opacity: 1; }
