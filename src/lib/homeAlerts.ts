@@ -9,7 +9,7 @@
 // Ninguno se pierde: el recap sigue ofrecido hasta que lo descarta, el récord
 // robado queda pendiente hasta que lo ve, y la cuota no se paga sola.
 //
-// Los avisos del gym (`NewsBanner`) quedan afuera a propósito: que el martes está
+// Los avisos del gym (el Telón, `components/telon`) quedan afuera a propósito: que el martes está
 // cerrado no es una alerta personal que pueda esperar al día siguiente.
 
 export type AlertKind =

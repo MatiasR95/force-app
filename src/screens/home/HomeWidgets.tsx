@@ -12,6 +12,7 @@ import { saludo, type HomeData } from './useHome'
 import type { HomeNav } from './nav'
 import { fiestas, seasonNow } from '../../lib/fiestas'
 import { GiftBow } from '../../components/fiestas/Adornos'
+import { Telon } from '../../components/telon/Telon'
 
 // Inicio — "Widget stack". A greeting that reads the sky (time of day, rain), the
 // member's name as the hero, one useful line about the week, and the watch-face
@@ -123,7 +124,10 @@ export function HomeWidgets({ h, nav }: { h: HomeData; nav: HomeNav }) {
         {h.prox && <TurnoIsland prox={h.prox} ahora={h.ahora} onClick={nav.onGoCuenta} className="mt-4" />}
       </header>
 
-      <div className="mt-5"><Attention h={h} onGoRecords={nav.onGoRecords} /></div>
+      <div className="mt-5">
+        <Telon cuota={h.cuota} periodo={h.cuenta.pago?.periodo} cumple={h.birthday} onPagar={nav.onPagar} held={nav.covered} />
+        <Attention h={h} onGoRecords={nav.onGoRecords} />
+      </div>
 
       {h.day && (
         <button onClick={nav.onTrain} className="widget widget-hero cq tap press w-full text-left p-5 mb-3 block">

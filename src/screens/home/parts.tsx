@@ -9,7 +9,6 @@ import { setYearRecapSeen } from '../../lib/store'
 import { EventThemeBanner } from '../../components/EventThemeBanner'
 import { Adviento } from '../../components/fiestas/Adviento'
 import { OrnamentCap } from '../../components/fiestas/Adornos'
-import { NewsBanner } from '../../components/NewsBanner'
 import type { HomeData } from './useHome'
 import { RollNumber } from '../../components/RollNumber'
 
@@ -147,7 +146,7 @@ export function CuotaRing({ c, size = 72 }: { c: CuotaResumen; size?: number | s
   )
 }
 
-/** Inicio's attention slot + gym news + the day's event, as quiet notification rows. */
+/** Inicio's attention slot + the day's event, as quiet notification rows (gym news: components/telon). */
 export function Attention({ h, onGoRecords }: { h: HomeData; onGoRecords: () => void }) {
   const [recapOpen, setRecapOpen] = useState(false)
   const [anualOpen, setAnualOpen] = useState(false)
@@ -155,7 +154,6 @@ export function Attention({ h, onGoRecords }: { h: HomeData; onGoRecords: () => 
     <>
       <Adviento />
       <EventThemeBanner />
-      <NewsBanner />
       {h.alerta === 'cumple' && (
         <Note icon={<Cake size={18} />} title={`¡Feliz cumpleaños${h.first ? `, ${h.first}` : ''}!`}>
           Hoy entrenás con todo. La sala te festeja.

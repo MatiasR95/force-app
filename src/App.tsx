@@ -357,7 +357,8 @@ export default function App() {
 
         <ErrorBoundary key={`${tab}-${histRev}`}>
           <div className={navDir === 0 ? 'screen-in' : navDir > 0 ? 'screen-in-right' : 'screen-in-left'}>
-            {tab === 'inicio' && <Home routine={routine} week={currentWk} suggestedDay={suggestedDay} onTrain={(dayIdx, w) => setTraining({ dayIdx, week: w })} onGoRecords={() => { setPanelView('records'); go('panel') }} onGoCuenta={() => go('cuenta')} onPagar={() => { setPagarAlAbrir(true); go('cuenta') }} onRefresh={refreshNow} />}
+            {tab === 'inicio' && <Home routine={routine} week={currentWk} suggestedDay={suggestedDay} onTrain={(dayIdx, w) => setTraining({ dayIdx, week: w })} onGoRecords={() => { setPanelView('records'); go('panel') }} onGoCuenta={() => go('cuenta')} onPagar={() => { setPagarAlAbrir(true); go('cuenta') }} onRefresh={refreshNow}
+              covered={intro || askGender || (askStartDay && routine.days.length > 1)} />}
             {tab === 'hoy' && <Hoy routine={routine} currentWk={currentWk} suggestedDay={suggestedDay}
               onPickWeek={(w) => { setStartWeek(w); setWeek(null) }}
               onTrain={(dayIdx, w) => setTraining({ dayIdx, week: w })} />}

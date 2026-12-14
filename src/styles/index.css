@@ -6,6 +6,7 @@
 @import './fiestas.css';
 @import './share.css';
 @import './year.css';
+@import './telon.css';
 @tailwind base;
 @tailwind components;
 @tailwind utilities;

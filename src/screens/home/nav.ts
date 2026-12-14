@@ -5,4 +5,6 @@ export interface HomeNav {
   onGoCuenta: () => void
   onPagar: () => void
   onProfile: () => void
+  /** something sits over Inicio (intro, first-run gates): hold the Telón's drop */
+  covered: boolean
 }
