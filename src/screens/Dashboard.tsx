@@ -15,6 +15,7 @@ import { Reveal, useInView } from '../components/Reveal'
 import { CountUp } from '../components/NumberTicker'
 import { Flame, TrendingUp, Dumbbell, Activity, LineChart, ArrowUp, Award, Trophy, PenLine } from 'lucide-react'
 import { DoneLog } from '../components/did/DoneBits'
+import { useFriccion } from '../lib/useFriccion'
 import { Records } from './Records'
 import { TuAnio } from '../components/fiestas/TuAnio'
 
@@ -22,6 +23,8 @@ export type PanelView = 'progreso' | 'hecho' | 'records'
 export function Dashboard({ routine, view = 'progreso', onView }: {
   routine: Routine; view?: PanelView; onView?: (v: PanelView) => void
 }) {
+  // Escalera de cuota, nivel 3+: los gráficos se desenfocan hasta que la cuota esté al día
+  const velo = useFriccion().soloEstaSemana
   return (
     <div className="px-4 pt-[calc(var(--safe-top)+1rem)] pb-24">
       <div className="stagger">
@@ -31,7 +34,15 @@ export function Dashboard({ routine, view = 'progreso', onView }: {
           options={[['progreso', 'Progreso', <TrendingUp key="p" size={15} />], ['hecho', 'Hecho', <PenLine key="h" size={15} />], ['records', 'Récords', <Trophy key="r" size={15} />]]} />
       </div>
       <div key={view} className="swap-in mt-5">
-        {view === 'records' ? <Records embedded /> : view === 'hecho' ? <DoneLog routine={routine} /> : <Progreso routine={routine} />}
+        {view === 'records' ? <Records embedded /> : view === 'hecho' ? <DoneLog routine={routine} /> : velo ? (
+          <div className="friccion-velo friccion-velo-arriba">
+            <div className="friccion-velo-fondo" aria-hidden><Progreso routine={routine} /></div>
+            <div className="friccion-velo-texto">
+              <p className="text-white font-bold text-[1rem]">Tu progreso te espera</p>
+              <p className="text-white/65 text-[0.8rem] leading-relaxed">Los gráficos vuelven a verse cuando tu cuota esté al día. Tus récords siguen en Récords.</p>
+            </div>
+          </div>
+        ) : <Progreso routine={routine} />}
       </div>
     </div>
   )

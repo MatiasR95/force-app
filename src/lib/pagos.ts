@@ -46,6 +46,10 @@ export interface PagoInfo {
    *  se fue sin que nadie marcara la baja: no se le reclama nada en Hoy. */
   activo?: boolean
   precios?: Array<{ dias: number; monto: number }> // tabla `Cuotas` del mes
+  /** ¿La planilla tiene su cuota del mes ANTERIOR? Ausente = backend viejo, no se sabe.
+   *  Solo la usa la escalera de cuota (friccion.ts), y solo junto con lo que este
+   *  teléfono vio vencido: sola no alcanza (quien recién arranca no tiene fila previa). */
+  pagoMesAnterior?: boolean
 }
 
 /** ¿El grupo tiene el mes cubierto? Cuando están TODAS sus cuotas.
@@ -78,6 +82,8 @@ export interface PagoConfig {
   recargoSemanal?: number     // $ por cada semana de atraso pasado el día 10
   diaLimite?: number          // `dia_limite` en pagos_config; si no está, el 10
   banco?: string              // dónde está la cuenta ("Mercado Pago", "Brubank"…)
+  /** `friccion = no` en pagos_config apaga la escalera de cuota para todos. Ausente = prendida. */
+  friccion?: boolean
 }
 
 /** Último día para abonar sin recargo. */

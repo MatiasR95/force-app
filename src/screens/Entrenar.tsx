@@ -27,6 +27,7 @@ import { Celebration, FoilBurst } from '../components/Celebration'
 import { FoilTilt } from '../components/FoilTilt'
 import { NumberTicker } from '../components/NumberTicker'
 import { ShareCard, type ShareData } from '../components/ShareCard'
+import { useFriccion } from '../lib/useFriccion'
 import { SessionSignature } from '../components/SessionSignature'
 import { TempoPacer } from '../components/TempoPacer'
 import { X, ChevronLeft, ChevronRight, Check, Repeat, MessageSquarePlus, Trophy, Megaphone, SlidersHorizontal, Flame, ListChecks, Circle, CheckCircle2, Award, Timer, HeartPulse, SkipForward } from 'lucide-react'
@@ -98,6 +99,8 @@ export function Entrenar({ day, week, lastWeek, onClose }: {
   day: RoutineDay; week: number; lastWeek?: boolean; onClose: () => void
 }) {
   const items = useMemo(() => buildItems(day, week), [day, week])
+  // Escalera de cuota, nivel 2+: un récord se guarda pero no va a la tabla hasta pagar
+  const reserva = useFriccion().recordsReserva
   // Modo Simple reuses THIS screen (never a fork): same set logging, same rest
   // timer, same locked-phone chime and wake lock. What it drops is the secondary
   // controls — RPE, observaciones, plate detail, per-set weight edits.
@@ -245,8 +248,8 @@ export function Entrenar({ day, week, lastWeek, onClose }: {
     if (prev && (kg < prev.kg || (kg === prev.kg && reps <= prev.reps))) return false // not a PR
     const wc = weightClass(gender, getBodyweight())?.key
     const entry = { id: rid(), client, gender, lift, kg, reps, ts: new Date().toISOString(), ...(wc ? { wc } : {}) }
-    addMyRecord(entry)
-    submitRecord(getToken(), entry).catch(() => {})
+    addMyRecord(entry, reserva)
+    if (!reserva) submitRecord(getToken(), entry).catch(() => {})
     setPrHits((s) => new Set(s).add(ex.id))
     if (!silent) {
       setPr({ lift: liftLabel(lift), kg, reps })
@@ -411,6 +414,7 @@ export function Entrenar({ day, week, lastWeek, onClose }: {
           <Trophy size={16} className="text-gold shrink-0" />
           <span className="text-gold font-bold text-sm">
             ¡Récord! {pr.lift}: <NumberTicker value={pr.kg} decimals={pr.kg % 1 ? 1 : 0} className="font-black" /> kg × {pr.reps}
+            {reserva && <span className="block text-white/60 font-normal text-[0.7rem]">Lo guardamos. Se publica en la tabla cuando tu cuota esté al día.</span>}
           </span>
         </div>
       )}
@@ -1209,6 +1213,9 @@ function Finish({ day, week, lastWeek, prHits, prCards, simple, startedAt, readi
   }, [rpe, note, phase])
   const [shareFinish, setShareFinish] = useState(false)
   const [queue, setQueue] = useState<ShareData[]>([])
+  // Escalera de cuota, nivel 2+: compartir y medallas en pausa. Las medallas no se
+  // marcan como vistas, así que llegan en la primera sesión después de pagar.
+  const pausa = useFriccion().brilloPausa
   const bigBlock = day.blocks.find((b) => b.tag === 'big')
   const bigOne = bigBlock?.exercises[0]?.name
   const quote = useMemo(() => COMMIT_QUOTES[[...day.id].reduce((a, c) => a + c.charCodeAt(0), 0) % COMMIT_QUOTES.length], [day.id])
@@ -1239,7 +1246,7 @@ function Finish({ day, week, lastWeek, prHits, prCards, simple, startedAt, readi
     }
   }
   // records first (the personal high), then any medal tiers they unlocked
-  const finish = (withRpe: boolean) => { persist(withRpe); clearSessionProgress(); setQueue([...prCards, ...computeUnlockCards()]); setPhase('celebrate') }
+  const finish = (withRpe: boolean) => { persist(withRpe); clearSessionProgress(); setQueue(pausa ? [] : [...prCards, ...computeUnlockCards()]); setPhase('celebrate') }
   const save = () => finish(true)
   const skip = () => finish(false)
   // Modo Simple skips the "¿Cómo te fue?" step entirely — the session is still
@@ -1256,9 +1263,10 @@ function Finish({ day, week, lastWeek, prHits, prCards, simple, startedAt, readi
           title={`${day.label.replace('DÍA', 'Día')} completado`}
           stats={{ totalKg: s.kg, series: s.series, streak: currentStreakWeeks(getCheckins()), durationMin }}
           intense={prHits.size > 0 || queue.length > 0}
-          extra={lastWeek ? 'Cerraste la última semana del ciclo. ¡Avisale a tu coach para armar el próximo!' : undefined}
+          extra={lastWeek ? 'Cerraste la última semana del ciclo. ¡Avisale a tu coach para armar el próximo!'
+            : pausa ? 'Compartir y medallas vuelven cuando tu cuota esté al día.' : undefined}
           onClose={() => (queue.length ? setPhase('medalIntro') : onClose())}
-          onShare={() => setShareFinish(true)}
+          onShare={pausa ? undefined : () => setShareFinish(true)}
         />
         {shareFinish && <ShareCard data={finishData()} onClose={() => setShareFinish(false)} />}
       </>

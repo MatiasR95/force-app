@@ -1412,6 +1412,10 @@ function pagoDe_(padron, panel, id, turnos) {
     activo: !!(pagado || pagoAnterior || (turnos && turnos.fijos && turnos.fijos.length)),
     precios: padron.listaPrecios,
     config: config,
+    // ¿Su cuota del mes ANTERIOR está en la planilla? La escalera de cuota de la app
+    // (friccion.ts) la cruza con lo que el teléfono vio vencido: sola NO es deuda
+    // (quien arrancó este mes no tiene fila previa).
+    pagoMesAnterior: !!(filaDe(id, padron.pagaronAnterior) || (!soyPagador && filaDe(pagadorId, padron.pagaronAnterior))),
   }
   if (pagado) { out.pagadoEl = pagadoEl; out.medio = medio }
   return out
@@ -1703,6 +1707,8 @@ function pagosConfig_() {
   if (rec) out.recargoSemanal = Number(String(rec).replace(/[^0-9]/g, '')) || 0
   if (kv.dia_limite) out.diaLimite = clampInt_(kv.dia_limite, 1, 28)
   if (kv.banco) out.banco = kv.banco
+  // `friccion = no` apaga la escalera de cuota de la app para todos (ausente = prendida)
+  if (kv.friccion) out.friccion = !/^(no|off|0|false|apagada)$/i.test(String(kv.friccion).trim())
   return out
 }
 

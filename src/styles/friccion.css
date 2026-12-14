@@ -1,0 +1,78 @@
+/* Escalera de cuota (src/lib/friccion.ts). */
+
+/* ---- nivel 3+: "sin brillo" ------------------------------------------------
+   El dorado baja a gris en todo el subárbol. Los derivados (--gold, gradientes…) se
+   calculan en :root, así que hay que redeclararlos acá o seguirían dorados. */
+[data-sin-brillo] {
+  --gold-rgb:      164 160 152;
+  --gold-pale-rgb: 206 202 194;
+  --gold-lit-rgb:  220 216 208;
+  --gold-deep-rgb: 104 101 96;
+  --gold-ink-rgb:  164 160 152;
+  --stage-in-rgb:  17 17 17;
+  --gold:      rgb(var(--gold-rgb));
+  --gold-pale: rgb(var(--gold-pale-rgb));
+  --gold-deep: rgb(var(--gold-deep-rgb));
+  --gold-ink:  rgb(var(--gold-ink-rgb));
+  --heat-2: rgb(var(--gold-deep-rgb) / 0.75);
+  --heat-3: rgb(var(--gold-rgb));
+  --heat-4: rgb(var(--gold-lit-rgb));
+  --good-fg: var(--gold-ink); --good-bg: rgb(var(--gold-rgb) / 0.13); --good-border: rgb(var(--gold-rgb) / 0.45);
+  --nav-active-ink: var(--gold);
+  --grad-dark-stage: radial-gradient(125% 90% at 72% 8%, rgb(var(--stage-in-rgb)) 0%, rgb(var(--stage-out-rgb)) 70%);
+  --grad-gold-rule: linear-gradient(180deg,var(--gold-deep),var(--gold) 18%,var(--gold) 82%,var(--gold-deep));
+  --grad-gold-fill: linear-gradient(90deg,var(--gold),var(--gold-deep));
+}
+[data-theme='light'] [data-sin-brillo] { --gold-ink-rgb: 92 89 84; --gold-deep-rgb: 92 89 84; }
+[data-sin-brillo] img[src*='emblem'] { filter: grayscale(1) brightness(.9); }
+
+/* ---- la puerta: mantener para arrancar ------------------------------------ */
+.friccion-hold-ring { stroke-dashoffset: 339.3; transition: stroke-dashoffset .25s ease-out; }
+.friccion-hold-ring[data-on='1'] { stroke-dashoffset: 0; transition: stroke-dashoffset var(--hold-ms, 2s) linear; }
+.friccion-hold { -webkit-user-select: none; -webkit-touch-callout: none; }
+.friccion-hold:active > span { scale: .97; }
+
+/* ---- entradas -------------------------------------------------------------- */
+@keyframes friccion-rise { from { transform: translateY(14px); opacity: 0 } to { transform: none; opacity: 1 } }
+.friccion-rise { animation: friccion-rise .5s var(--ease-out, cubic-bezier(.16,1,.3,1)) both; }
+
+/* ---- nivel 4: el sobre sellado --------------------------------------------- */
+.friccion-sobre { background: linear-gradient(170deg, rgb(var(--fg-rgb) / 0.07), rgb(var(--fg-rgb) / 0.02)); }
+.friccion-sello {
+  background: radial-gradient(circle at 35% 30%, rgb(var(--gold-pale-rgb)), rgb(var(--gold-deep-rgb)) 72%);
+  box-shadow: 0 6px 22px rgb(0 0 0 / 0.55), inset 0 0 0 3px rgb(0 0 0 / 0.12);
+}
+
+/* ---- Plan / Panel: lo que se destapa al pagar ------------------------------ */
+.friccion-velo { position: relative; overflow: hidden; border-radius: 1.25rem; }
+.friccion-velo > .friccion-velo-fondo { filter: blur(7px); opacity: .55; pointer-events: none; user-select: none; }
+.friccion-velo > .friccion-velo-texto {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: .4rem; padding: 0 1.75rem; text-align: center; background: rgb(var(--bg-rgb) / 0.45);
+}
+
+/* ---- vuelve el oro --------------------------------------------------------- */
+.friccion-oro { background: rgb(var(--bg-rgb) / 0.92); backdrop-filter: blur(6px); animation: friccion-fade .3s ease both; }
+.friccion-oro-wash {
+  position: absolute; left: 50%; top: 18%; width: 34rem; height: 34rem; margin-left: -17rem; border-radius: 50%;
+  background: radial-gradient(circle, rgb(198 174 120 / 0.32), rgb(198 174 120 / 0) 62%);
+  animation: friccion-wash 1.6s cubic-bezier(.16,1,.3,1) both;
+}
+.friccion-oro-emblem {
+  background: radial-gradient(circle at 35% 30%, #F0E2BE, #C6AE78 55%, #8A6A38);
+  box-shadow: 0 0 48px rgb(198 174 120 / 0.45);
+  animation: friccion-oro-in 1.4s cubic-bezier(.16,1,.3,1) both;
+}
+@keyframes friccion-fade { from { opacity: 0 } to { opacity: 1 } }
+@keyframes friccion-wash { from { transform: scale(.2); opacity: 0 } to { transform: none; opacity: 1 } }
+@keyframes friccion-oro-in {
+  0%   { filter: grayscale(1) brightness(.7); transform: scale(.85) }
+  55%  { filter: grayscale(0) brightness(1.15); transform: scale(1.06) }
+  100% { filter: none; transform: none }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .friccion-rise, .friccion-oro, .friccion-oro-wash, .friccion-oro-emblem { animation: none; }
+  .friccion-hold-ring, .friccion-hold-ring[data-on='1'] { transition: none; }
+}
+.friccion-velo-arriba > .friccion-velo-texto { justify-content: flex-start; padding-top: 6rem; }

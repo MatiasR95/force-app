@@ -3,6 +3,7 @@
 // the backend when online. Coaches read the synced log in the Seguimiento sheet.
 
 import type { RecordEntry, Gender } from './records'
+import type { FriccionMemoria } from './friccion'
 import type { ShareData } from './share/types' // type-only: erased at build
 
 export interface SetLog {
@@ -64,6 +65,10 @@ const KEYS = {
   fontScale: 'force.ui.fontScale',
   theme: 'force.ui.theme',
   simple: 'force.ui.simple',
+  friccion: 'force.friccion',
+  reserva: 'force.recordsReserva',
+  pase: 'force.paseSellada',
+  oroVisto: 'force.oroVisto',
 }
 
 function read<T>(key: string, fallback: T): T {
@@ -347,12 +352,37 @@ export function importHistory(h: {
 }
 
 export const getMyRecords = (): RecordEntry[] => read<RecordEntry[]>(KEYS.myRecords, [])
-export function addMyRecord(entry: RecordEntry): RecordEntry[] {
+export function addMyRecord(entry: RecordEntry, reserva = false): RecordEntry[] {
   const all = [...getMyRecords(), entry]
   write(KEYS.myRecords, all)
-  enqueue('record', entry)
+  // Escalera de cuota (friccion.ts), nivel 2+: el récord es suyo y se guarda acá, pero
+  // no va a la tabla de FORCE hasta que la cuota esté al día. Al pagar, `liberarReserva`.
+  if (reserva) write(KEYS.reserva, [...getReserva(), entry])
+  else enqueue('record', entry)
   return all
 }
+
+/** Récords guardados en este teléfono que esperan la cuota al día para publicarse. */
+export const getReserva = (): RecordEntry[] => read<RecordEntry[]>(KEYS.reserva, [])
+/** Manda a la tabla los récords en reserva (se llama cuando la cuota vuelve al día). */
+export function liberarReserva(): RecordEntry[] {
+  const r = getReserva()
+  if (!r.length) return r
+  const mine = new Set(getMyRecords().map((e) => e.id))
+  for (const e of r) if (mine.has(e.id)) enqueue('record', e)
+  write(KEYS.reserva, [])
+  return r
+}
+
+// ---- escalera de cuota: lo que este teléfono recuerda (friccion.ts) ----------
+export const getFriccionMem = (): FriccionMemoria => read<FriccionMemoria>(KEYS.friccion, { deudas: {} })
+export const setFriccionMem = (m: FriccionMemoria): void => write(KEYS.friccion, m)
+/** Nivel 4: el día (YYYY-MM-DD) en que se usó el pase de "abrir solo hoy". */
+export const getPaseSellada = (): string | null => read<string | null>(KEYS.pase, null)
+export const setPaseSellada = (day: string): void => write(KEYS.pase, day)
+/** El último nivel que vio el socio: si era > 0 y ahora está al día, "vuelve el oro". */
+export const getOroVisto = (): { nivel: number } => read<{ nivel: number }>(KEYS.oroVisto, { nivel: 0 })
+export const setOroVisto = (nivel: number): void => write(KEYS.oroVisto, { nivel })
 
 /**
  * Drop this device's marks that the gym board no longer has. The board (the `records`
@@ -367,6 +397,7 @@ export function addMyRecord(entry: RecordEntry): RecordEntry[] {
  */
 export function reconcileMyRecords(serverIds: Set<string>, now = Date.now()): number {
   const queued = new Set(getOutbox().filter((i) => i.kind === 'record').map((i) => (i.payload as { id?: string }).id))
+  for (const e of getReserva()) queued.add(e.id) // en reserva: todavía no se mandaron, no se tocan
   const mine = getMyRecords()
   const keep = mine.filter((e) =>
     serverIds.has(e.id) || queued.has(e.id) || !(now - Date.parse(e.ts) > 3_600_000))
@@ -399,6 +430,7 @@ export function clearRecordsLocal(): { records: number; queued: number } {
   write(KEYS.myRecords, [])
   write(KEYS.seenMedals, [])
   write(KEYS.outbox, box.filter((i) => i.kind !== 'record'))
+  write(KEYS.reserva, [])
   try { localStorage.removeItem('force.cache.records') } catch { /* no-op */ }
   return { records, queued }
 }

@@ -11,7 +11,8 @@ import { weekFocus, weekRange, fmtRange, fmtDay, fiestasIn, headlineRow } from '
 import { liftName } from '../components/TechniqueChips'
 import { fiestas } from '../lib/fiestas'
 import { Capsule, WeekStrip, WeekCard, DayBar, type WeekChip } from './plan/Explore'
-import { ChevronLeft, ChevronRight, History, Target, CalendarRange, CornerUpLeft, Eye } from 'lucide-react'
+import { ChevronLeft, ChevronRight, History, Target, CalendarRange, CornerUpLeft, Eye, Lock } from 'lucide-react'
+import { useFriccion } from '../lib/useFriccion'
 
 // PLAN · "Pronóstico del ciclo". The whole routine, any week, any day:
 //   1. where you are: Semana 3 de 8 + a capsule of weeks (tap one to go there)
@@ -28,6 +29,8 @@ export function Semana({ routine, currentWk, setWeek, initialDay = 0 }: {
   const total = Math.max(1, routine.totalWeeks || 1)
   const cycle = routine.style === 'weekly' && total > 1
   const cur = planWeek(routine, currentWk)
+  // Escalera de cuota, nivel 3+: las semanas que vienen se destapan al pagar
+  const soloEstaSemana = useFriccion().soloEstaSemana
   const nDays = routine.days.length
   const todayIdx = Math.min(Math.max(0, initialDay), Math.max(0, nDays - 1))
   const fx = !!fiestas()
@@ -166,7 +169,9 @@ export function Semana({ routine, currentWk, setWeek, initialDay = 0 }: {
             <span className="pn-hint">Tocá cualquier semana</span>
           </div>
           <WeekStrip weeks={chips} sel={selW} currentWk={cur} days={nDays} onPick={(w) => go(w, selD)} fx={fx} stripRef={stripRef} />
-          {focus[selW - 1] && <WeekCard f={focus[selW - 1]} week={selW} range={rangeOf(selW)} tags={chips[selW - 1]?.tags ?? []} fx={fx} />}
+          {focus[selW - 1] && (soloEstaSemana && selW > cur
+            ? <Velo><WeekCard f={focus[selW - 1]} week={selW} range={rangeOf(selW)} tags={chips[selW - 1]?.tags ?? []} fx={fx} /></Velo>
+            : <WeekCard f={focus[selW - 1]} week={selW} range={rangeOf(selW)} tags={chips[selW - 1]?.tags ?? []} fx={fx} />)}
         </section>
       )}
 
@@ -194,7 +199,9 @@ export function Semana({ routine, currentWk, setWeek, initialDay = 0 }: {
         <div className="pn-day-body" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
           {day && (
             <div key={`${selW}-${selD}`} className={dir > 0 ? 'screen-in-right' : dir < 0 ? 'screen-in-left' : 'swap-in'}>
-              <DayView day={day} week={planWeek(routine, selW)} onPick={setPicked} />
+              {soloEstaSemana && cycle && selW > cur
+                ? <Velo><DayView day={day} week={planWeek(routine, selW)} onPick={() => {}} /></Velo>
+                : <DayView day={day} week={planWeek(routine, selW)} onPick={setPicked} />}
             </div>
           )}
         </div>
@@ -227,6 +234,20 @@ export function Semana({ routine, currentWk, setWeek, initialDay = 0 }: {
       )}
 
       <ExerciseSheet ex={picked} week={planWeek(routine, selW)} onClose={() => setPicked(null)} />
+    </div>
+  )
+}
+
+/** Lo que se destapa al pagar: el contenido desenfocado debajo, el texto arriba. */
+function Velo({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="friccion-velo">
+      <div className="friccion-velo-fondo" aria-hidden>{children}</div>
+      <div className="friccion-velo-texto">
+        <Lock size={18} className="text-white/60" aria-hidden />
+        <p className="text-white font-bold text-[1rem]">Tus próximas semanas te esperan</p>
+        <p className="text-white/65 text-[0.8rem] leading-relaxed">Se destapan cuando tu cuota esté al día.</p>
+      </div>
     </div>
   )
 }

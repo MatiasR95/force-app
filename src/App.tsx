@@ -17,6 +17,12 @@ import { Dashboard, type PanelView } from './screens/Dashboard'
 import { Cuenta } from './screens/Cuenta'
 import { Intro } from './screens/Intro'
 import { Entrenar } from './screens/Entrenar'
+import { useFriccion } from './lib/useFriccion'
+import { PuertaCuota } from './components/friccion/PuertaCuota'
+import { VuelveOro } from './components/friccion/VuelveOro'
+import { Sellada, paseDeHoy } from './components/friccion/Sellada'
+import { getOroVisto, setOroVisto, getReserva, liberarReserva } from './lib/store'
+import type { RecordEntry } from './lib/records'
 import { EventDecor } from './components/EventDecor'
 import { RestTimerHost } from './components/RestTimerHost'
 import { InstallSheet, armInstallCapture, canPromptInstall } from './components/InstallSheet'
@@ -92,6 +98,33 @@ export default function App() {
   // Modo Simple: a separate 2-destination shell, entered ONLY by the member flipping
   // the switch in Apariencia. Off, the app below behaves exactly as it always has.
   const { prefs } = useUiPrefs()
+  // Escalera de cuota (lib/friccion.ts): la puerta antes de Entrenar, el "sin brillo",
+  // los récords en reserva y, al pagar, "vuelve el oro".
+  const fr = useFriccion()
+  const [puerta, setPuerta] = useState<{ dayIdx: number; week: number } | null>(null)
+  const [oro, setOro] = useState<RecordEntry[] | null>(null)
+  const [, setPaseRev] = useState(0)
+  const startTraining = (dayIdx: number, week: number) => {
+    // nivel 4: el ciclo está sellado; Hoy ofrece el pase del día
+    if (fr.sellada && !paseDeHoy()) { go('hoy'); return }
+    const hoy = localDate()
+    const vista = (() => { try { return localStorage.getItem('force.puertaVista') } catch { return null } })()
+    if (fr.puerta === 'siempre' || (fr.puerta === 'diaria' && vista !== hoy)) {
+      try { localStorage.setItem('force.puertaVista', hoy) } catch { /* no-op */ }
+      setPuerta({ dayIdx, week })
+      return
+    }
+    setTraining({ dayIdx, week })
+  }
+  useEffect(() => {
+    if (fr.nivel > 0) { if (getOroVisto().nivel !== fr.nivel) setOroVisto(fr.nivel); return }
+    if (!fr.pagado) return
+    // al día: los récords en reserva se publican, y si venía de la escalera, el oro vuelve
+    const venia = getOroVisto().nivel
+    const reserva = getReserva().length ? liberarReserva() : []
+    if (reserva.length) syncOutbox(getToken()).catch(() => {})
+    if (venia > 0) { setOroVisto(0); setOro(reserva) }
+  }, [fr.nivel, fr.pagado])
   const resumeChecked = useRef(false)
   const [askGender, setAskGender] = useState(!getGender())
   // `?intro` on the URL replays the opening screen (demo / QA) without waiting out the 6h gap
@@ -306,7 +339,7 @@ export default function App() {
   const suggestedDay = suggestedDayIndex(routine)
 
   return (
-    <div data-event={eventTheme?.id} data-fiestas={season?.phase} className="fixed inset-x-0 top-0 max-w-[448px] mx-auto overflow-hidden flex flex-col"
+    <div data-event={eventTheme?.id} data-fiestas={season?.phase} data-sin-brillo={fr.sinBrillo ? '' : undefined} className="fixed inset-x-0 top-0 max-w-[448px] mx-auto overflow-hidden flex flex-col"
       style={{ height: 'var(--app-vh, 100vh)', background: 'var(--grad-dark-stage)', ...(eventAccent ? { ['--event-accent' as string]: eventAccent } : {}) }}>
       {/* The app's OWN full-screen container paints the brand gradient edge-to-edge —
           incl. UNDER the Dynamic Island, since the status bar is black-translucent. */}
@@ -325,7 +358,7 @@ export default function App() {
       {prefs.simple && <EventDecor />}
       {prefs.simple ? (
         <SimpleShell key={histRev} routine={routine} week={currentWk} suggestedDay={suggestedDay}
-          onTrain={(dayIdx, w) => setTraining({ dayIdx, week: w })} />
+          onTrain={startTraining} />
       ) : (
         <>
       <div ref={setScroller} className="app-scroll relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain">
@@ -357,12 +390,17 @@ export default function App() {
 
         <ErrorBoundary key={`${tab}-${histRev}`}>
           <div className={navDir === 0 ? 'screen-in' : navDir > 0 ? 'screen-in-right' : 'screen-in-left'}>
-            {tab === 'inicio' && <Home routine={routine} week={currentWk} suggestedDay={suggestedDay} onTrain={(dayIdx, w) => setTraining({ dayIdx, week: w })} onGoRecords={() => { setPanelView('records'); go('panel') }} onGoCuenta={() => go('cuenta')} onPagar={() => { setPagarAlAbrir(true); go('cuenta') }} onRefresh={refreshNow}
+            {tab === 'inicio' && <Home routine={routine} week={currentWk} suggestedDay={suggestedDay} onTrain={startTraining} onGoRecords={() => { setPanelView('records'); go('panel') }} onGoCuenta={() => go('cuenta')} onPagar={() => { setPagarAlAbrir(true); go('cuenta') }} onRefresh={refreshNow}
               covered={intro || askGender || (askStartDay && routine.days.length > 1)} />}
+            {fr.sellada && (tab === 'semana' || (tab === 'hoy' && !paseDeHoy())) ? (
+              <Sellada f={fr} titulo={routine.title}
+                onAbrir={() => { setPaseRev((v) => v + 1); if (tab !== 'hoy') go('hoy') }} />
+            ) : <>
             {tab === 'hoy' && <Hoy routine={routine} currentWk={currentWk} suggestedDay={suggestedDay}
               onPickWeek={(w) => { setStartWeek(w); setWeek(null) }}
-              onTrain={(dayIdx, w) => setTraining({ dayIdx, week: w })} />}
+              onTrain={startTraining} />}
             {tab === 'semana' && <Semana routine={routine} week={wk} currentWk={currentWk} setWeek={setWeek} initialDay={suggestedDay} />}
+            </>}
             {tab === 'cuenta' && <Cuenta abrirPago={pagarAlAbrir} onAbierto={() => setPagarAlAbrir(false)} />}
             {tab === 'panel' && <Dashboard routine={routine} view={panelView} onView={setPanelView} />}
           </div>
@@ -452,6 +490,12 @@ export default function App() {
           />
         </ErrorBoundary>
       )}
+
+      {puerta && training == null && (
+        <PuertaCuota f={fr} onCerrar={() => setPuerta(null)}
+          onEntrenar={() => { setTraining(puerta); setPuerta(null) }} />
+      )}
+      {oro && training == null && <VuelveOro mes={fr.mesPagado} reserva={oro} onClose={() => setOro(null)} />}
 
       {showInstall && <InstallSheet onClose={() => setShowInstall(false)} />}
 
