@@ -159,3 +159,21 @@ Los horarios del medio día (turnos, cupo, apertura) están en dos lugares que c
 juntos: `FERIADO_*` en `Code.gs` y en `panel/src/feriado.js`. La lista de feriados
 nacionales del Panel solo sugiere candidatos: cuando salga el calendario del año nuevo,
 actualizá `FERIADOS_AR` en `panel/src/feriado.js`.
+
+## Sección App del Panel (links y novedades)
+
+Los coaches crean y mandan los links, y publican novedades, desde la sección **App** del
+Panel FORCE. El código es `Panel.gs`; el Worker le habla con `{ action:'panel' }` y el mismo
+secreto de los feriados. El Panel nunca lee la pestaña `clientes`: recibe la lista sin
+tokens, y un link por vez.
+
+Puesta en marcha, una sola vez:
+
+1. Que exista el secreto de «Turnos de feriado» (pasos 1 a 3 de arriba): `APP_SECRET` en el
+   Worker y `PANEL_APP_SECRET` en las Script Properties, iguales y de 16 letras o más.
+2. En el editor: archivo nuevo **`Panel`** con el contenido de `Panel.gs`, y pegá los
+   `Code.gs` y `Tokens.gs` nuevos. Los tres van juntos.
+3. Ejecutá `probarPanelApp`. El registro tiene que decir «Todo listo».
+4. **Redeploy** (Manage deployments → editar → nueva versión), y después el deploy del Panel.
+
+«La abrió» se guarda en Script Properties (`visto:<carpeta>`), y cuenta desde ese deploy.

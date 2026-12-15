@@ -94,6 +94,7 @@ function doPost(e) {
     if (body.action === 'annotateCells') return json(annotateCells_(body.token, body.notes))
     if (body.action === 'inscribirFeriado') return json(inscribirFeriado_(body.token, body))
     if (body.action === 'bajaFeriado') return json(bajaFeriado_(body.token, body))
+    if (body.action === 'panel') return json(panel_(body)) // the coaches' Panel: see Panel.gs
     return json({ error: 'unknown action' }, 400)
   } catch (err) {
     return json({ error: errMsg_(err) }, 500)
@@ -163,6 +164,7 @@ function getRoutine_(token) {
   var hit = cache.get(key)
   if (hit) return JSON.parse(hit)
   var c = clientFor_(token)
+  anotarVisto_(c.folderId) // "did they ever open it?" in the Panel (Panel.gs)
   var folder = DriveApp.getFolderById(c.folderId)
   var file = currentRoutineFile_(folder)
   // include the client's canonical name so the app can greet them and attribute
