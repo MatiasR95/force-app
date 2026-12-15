@@ -19,6 +19,10 @@ var APP_URL = 'https://matiasr95.github.io/force-app/' // the deployed PWA
  * the personal link + install tip already written.
  */
 function rebuildClientConfig() {
+  conCandado_(rebuildClientConfig_) // never interleaves with a link created from the Panel
+}
+
+function rebuildClientConfig_() {
   var clientes = DriveApp.getFolderById(CLIENTES_FOLDER_ID)
   var config = SpreadsheetApp.openById(CONFIG_SHEET_ID)
   var sheet = config.getSheetByName('clientes') || config.insertSheet('clientes')
@@ -123,12 +127,16 @@ function qrUrl_(link) {
 /** A WhatsApp "click to share" link with a friendly, on-brand message pre-written.
  *  wa.me with no number lets the employee pick the client's chat, message ready to send. */
 function waShareUrl_(nombre, link) {
-  var msg =
-    '¡Hola ' + nombre + '! 💪 Este es tu acceso personal a FORCE — Mi Rutina:\n' +
+  return 'https://wa.me/?text=' + encodeURIComponent(mensajeAcceso_(nombre, link))
+}
+
+/** The message a new member gets with their link. Shared by `compartir` and the Panel. */
+function mensajeAcceso_(nombre, link) {
+  return '¡Hola ' + nombre + '! 💪 Este es tu acceso personal a FORCE — Mi Rutina:\n' +
     link + '\n\n' +
     '📲 En iPhone: abrí el link en Safari, tocá Compartir y elegí "Agregar a inicio" para tenerlo como app.\n' +
+    '🤖 En Android: abrilo en Chrome, tocá los tres puntitos y elegí "Instalar app".\n' +
     '¡A entrenar con fuerza!'
-  return 'https://wa.me/?text=' + encodeURIComponent(msg)
 }
 
 function newToken_() {
