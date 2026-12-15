@@ -114,7 +114,8 @@ export interface RoutineDay {
 
 export interface RoutineMeta {
   sessionsPerWeek: string    // "4 x semana"
-  startDate: string          // raw "12 de enero de 2026"
+  startDate: string          // raw "12 de enero de 2026" (the latest of the tabs, see planStart.ts)
+  firstTabStart?: string     // the first tab's date, when it disagrees with startDate
   weeks: string              // "8 semanas"
   goal: string               // "Fuerza+hipertrofia"
 }

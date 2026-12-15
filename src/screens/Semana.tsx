@@ -6,6 +6,7 @@ import { ExerciseSheet } from './ExerciseSheet'
 import { Words } from './home/parts'
 import { fetchHistory } from '../lib/api'
 import { planWeek, parseStartDate, liftOfWeek } from '../lib/week'
+import { planStartRaw } from '../lib/planStart'
 import { getToken, getSessions, getCycleBaseline, getStartWeek, localDate } from '../lib/store'
 import { weekFocus, weekRange, fmtRange, fmtDay, fiestasIn, headlineRow } from '../lib/cycle'
 import { liftName } from '../components/TechniqueChips'
@@ -61,8 +62,8 @@ export function Semana({ routine, currentWk, setWeek, initialDay = 0 }: {
       if (start && start > ad && start.getTime() - ad.getTime() <= 14 * 86_400_000) return start
       return ad
     }
-    return start
-  }, [routine.meta.startDate])
+    return parseStartDate(planStartRaw(routine))
+  }, [routine])
   const today = localDate()
   const rangeObj = (w: number) => weekRange(w, cur, today, phase)
   const rangeOf = (w: number) => fmtRange(rangeObj(w))

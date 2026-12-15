@@ -79,3 +79,42 @@ describe('pagoDe_ — family groups are paid one row per person', () => {
     expect(pagoDe(padron({ 'anita rugera': fila(55000) }), null, '19', null).estado).not.toBe('al_dia')
   })
 })
+
+// Both real, December 2026: the cuota was paid, the row was typed wrong, and the app was
+// telling the member they owed it.
+const filasDePago = new Function(`
+  ${src.match(/var MESES_ES = \[[\s\S]*?\]/)![0]}
+  ${grab('normPago_')}
+  ${grab('monthIndex_')}
+  ${grab('editDistance_')}
+  ${grab('mesDePago_')}
+  ${grab('casarHuerfanas_')}
+  ${grab('esTipeo_')}
+  return { mesDePago_, casarHuerfanas_ }
+`)() as { mesDePago_: (v: unknown, i: number) => string; casarHuerfanas_: (t: Record<string, unknown>, s: unknown) => void }
+
+describe('payment rows typed by hand', () => {
+  const casar = (filas: string[], padron: string[]) => {
+    const t: Record<string, unknown> = Object.fromEntries(filas.map((f) => [f, { f }]))
+    filasDePago.casarHuerfanas_(t, Object.fromEntries(padron.map((nombre, i) => [i, { nombre }])))
+    return (n: string) => !!t[n]
+  }
+  it('the month survives a typo and an empty cell', () => {
+    expect(filasDePago.mesDePago_('Dciembre', 11)).toBe('diciembre')
+    expect(filasDePago.mesDePago_('', 10)).toBe('noviembre')
+    expect(filasDePago.mesDePago_('Setiembre', 8)).toBe('septiembre')
+    expect(filasDePago.mesDePago_('Enero', 11)).toBe('enero') // paid ahead: its own month
+    expect(filasDePago.mesDePago_('a cuenta', 11)).toBe('a cuenta')
+  })
+  it('a one-letter typo is credited to the only member it can be', () => {
+    expect(casar(['marta quintero'], ['Marta Quinteros', 'Marta Salas'])('marta quinteros')).toBe(true)
+    expect(casar(['emilce prado'], ['Emilse Prado'])('emilse prado')).toBe(true)
+  })
+  it('never guesses between people', () => {
+    expect(casar(['juan perez'], ['Juana Perez'])('juana perez')).toBe(false)
+    expect(casar(['marcelo lopez'], ['Marcela Lopez'])('marcela lopez')).toBe(false)
+    expect(casar(['laura gonzales'], ['Laura Gonzalez', 'Laura Gonzalet'])('laura gonzalez')).toBe(false)
+    // the row belongs to someone in the padrón: a near-namesake gets nothing
+    expect(casar(['emilce prado'], ['Emilce Prado', 'Emilse Prado'])('emilse prado')).toBe(false)
+  })
+})

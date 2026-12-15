@@ -256,7 +256,7 @@ export const setStartWeek = (week: number): void => write(KEYS.startWeek, { week
 // birthday, gender, the outbox — that's the member's history, it must survive.
 interface FingerprintRoutine {
   title: string
-  meta: { startDate: string }
+  meta: { startDate: string; firstTabStart?: string }
 }
 /**
  * Stable id for "which plan is this": the sheet's title + its declared start date.
@@ -268,6 +268,20 @@ interface FingerprintRoutine {
 export function routineFingerprint(r: FingerprintRoutine): string {
   const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim()
   return `${norm(r.title)}#${norm(r.meta.startDate)}`
+}
+/** The id builds before Dec 2026 stored for this same plan: they read the first tab's date. */
+export const legacyFingerprint = (r: FingerprintRoutine): string =>
+  routineFingerprint({ title: r.title, meta: { startDate: r.meta.firstTabStart ?? r.meta.startDate } })
+/**
+ * Same plan, new way of writing its id: nothing is reset. The unpaid-cuota memory holds
+ * the id too, and a mismatch there reads as "a new routine arrived" and seals it.
+ */
+export function renameRoutineId(from: string, to: string): void {
+  setRoutineId(to)
+  const mem = getFriccionMem()
+  const deudas = Object.fromEntries(Object.entries(mem.deudas)
+    .map(([p, d]) => [p, d.rutina === from ? { ...d, rutina: to } : d]))
+  setFriccionMem({ ...mem, deudas })
 }
 export const getRoutineId = (): string | null => read<string | null>(KEYS.routineId, null)
 export const setRoutineId = (id: string): void => write(KEYS.routineId, id)

@@ -1,6 +1,7 @@
 import type { ExerciseRow, Block, Load, Routine, WeekCell } from './types'
 import { getStartWeek, localDate, getSessions, getCycleBaseline, getStartDay, getStartDayAfter } from './store'
 import { isHangingLoad } from './plates'
+import { parseStartDate, planStartRaw } from './planStart'
 import { slugify, classifyPattern } from './normalize'
 
 // Resolve an exercise's effective prescription for a given week. Week 1 = base
@@ -223,28 +224,7 @@ export function circuitRounds(block: Block, week: number): number | null {
 
 // ---- start date + current week -------------------------------------------
 
-const MONTHS: Record<string, number> = {
-  enero: 0, febrero: 1, marzo: 2, abril: 3, mayo: 4, junio: 5,
-  julio: 6, agosto: 7, septiembre: 8, setiembre: 8, octubre: 9, noviembre: 10, diciembre: 11,
-}
-
-/** Parse "12 de enero de 2026" (rioplatense) or an ISO date/datetime → Date, or null. */
-export function parseStartDate(raw: string): Date | null {
-  const t = raw.trim()
-  // ISO date or datetime (Sheets often stores "Fecha de Inicio" as a real date →
-  // "2026-05-30T03:00:00.000Z"). Use only the calendar day at LOCAL midnight so a
-  // UTC offset can't shift the week boundary by a day.
-  const iso = t.match(/^(\d{4})-(\d{2})-(\d{2})/)
-  if (iso) {
-    const d = new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]))
-    if (!Number.isNaN(d.getTime())) return d
-  }
-  const m = t.toLowerCase().match(/(\d{1,2})\s*de\s*([a-záéíóú]+)\s*de\s*(\d{4})/)
-  if (!m) return null
-  const month = MONTHS[m[2].normalize('NFD').replace(/[̀-ͯ]/g, '')]
-  if (month == null) return null
-  return new Date(parseInt(m[3], 10), month, parseInt(m[1], 10))
-}
+export { parseStartDate }
 
 /** Which week of the plan is "today" (1-based, clamped to the plan length). */
 export function currentWeek(startRaw: string, totalWeeks: number, now = new Date()): number {
@@ -262,13 +242,17 @@ export function currentWeek(startRaw: string, totalWeeks: number, now = new Date
 export function memberCurrentWeek(routine: Routine): number {
   const anchor = getStartWeek()
   const today = localDate()
+  // The title-based estimate is only a guess: it never competes with what the member said.
+  const startRaw = anchor ? routine.meta.startDate : planStartRaw(routine)
+  const start = parseStartDate(startRaw)
   const next = routine.days[suggestedDayIndex(routine)]
   return rotationWeek({
     sessions: getSessions().slice(getCycleBaseline()),
     dayIds: routine.days.map((d) => d.id),
     nextDayId: next?.id ?? null,
-    calendarWeekAt: (date) => anchoredWeek(anchor, routine.meta.startDate, routine.totalWeeks, date),
-    since: anchor?.date ?? null,
+    calendarWeekAt: (date) => anchoredWeek(anchor, startRaw, routine.totalWeeks, date),
+    // no anchor (a new phone): last cycle's sessions must not count as rotations of this one
+    since: anchor?.date ?? (start ? localDate(start) : null),
     today,
     totalWeeks: routine.totalWeeks,
   })
@@ -315,7 +299,9 @@ export function suggestedDayIndex(routine: Pick<Routine, 'days'>): number {
  *
  * The calendar still counts: the week never lags it by more than one (a member who
  * stopped for weeks comes back to where the plan is, not where they left), and a wrap
- * jumps straight to the calendar week when the member skipped one entirely.
+ * jumps straight to the calendar week when the member skipped one entirely. Nor does it
+ * run ahead by more than one: someone who trains a 3-day plan four times a week gained a
+ * week every three and reached the last one long before the cycle ended.
  */
 export function rotationWeek(o: {
   sessions: { date: string; dayId: string }[] // this cycle's sessions, any order
@@ -329,8 +315,11 @@ export function rotationWeek(o: {
   const total = Math.max(1, o.totalWeeks || 1)
   const clamp = (w: number) => Math.min(total, Math.max(1, w))
   const cal = (d: string) => o.calendarWeekAt(d)
+  const turn = (w: number, d: string) => Math.min(Math.max(w + 1, cal(d)), cal(d) + 1)
+  const logged = new Set<string>() // a session saved twice the same day is one session
   const list = o.sessions
     .filter((s) => o.dayIds.includes(s.dayId) && s.date <= o.today && (!o.since || s.date >= o.since))
+    .filter((s) => { const k = `${s.date}|${s.dayId}`; return logged.has(k) ? false : !!logged.add(k) })
     .map((s, i) => ({ s, i }))
     .sort((a, b) => (a.s.date < b.s.date ? -1 : a.s.date > b.s.date ? 1 : a.i - b.i))
     .map((x) => x.s)
@@ -338,13 +327,13 @@ export function rotationWeek(o: {
   let week = cal(list[0].date)
   let seen = new Set<string>([list[0].dayId])
   for (const s of list.slice(1)) {
-    if (seen.has(s.dayId)) { week = Math.max(week + 1, cal(s.date)); seen = new Set() }
+    if (seen.has(s.dayId)) { week = turn(week, s.date); seen = new Set() }
     else week = Math.max(week, cal(s.date) - 1)
     seen.add(s.dayId)
   }
   // trained today: today's day is "hoy" and belongs to the week it was trained in
   if (list[list.length - 1].date === o.today) return clamp(week)
-  if (o.nextDayId && seen.has(o.nextDayId)) return clamp(Math.max(week + 1, cal(o.today)))
+  if (o.nextDayId && seen.has(o.nextDayId)) return clamp(turn(week, o.today))
   return clamp(Math.max(week, cal(o.today) - 1))
 }
 

@@ -1529,7 +1529,7 @@ function padronPagos_() {
   var tabAnt = ssAnt ? pestanaDelMes_(ssAnt, MESES_ES[antIdx], antAnio) : null
 
   var pagaron = {}, pagaronAnterior = {}, actualizadoAl = ''
-  ;[tab, tabAnt].forEach(function (sh) {
+  ;[tab, tabAnt].forEach(function (sh, deAntes) {
     if (!sh) return
     var mv = sh.getDataRange().getValues()
     // por NOMBRE de encabezado: febrero no tiene columna `Medio` y el formato cambia
@@ -1539,7 +1539,7 @@ function padronPagos_() {
     for (var r = 1; r < mv.length; r++) {
       var nom = String(mv[r][mNom] || '').trim()
       if (!nom) continue
-      var mes = normPago_(mv[r][mMes])
+      var mes = mesDePago_(mv[r][mMes], deAntes ? antIdx : mesIdx)
       var fecha = mFecha >= 0 ? fechaIso_(mv[r][mFecha]) : ''
       if (mes === mesNombre) {
         pagaron[normPago_(nom)] = {
@@ -1554,6 +1554,9 @@ function padronPagos_() {
     }
   })
 
+  casarHuerfanas_(pagaron, socios)
+  casarHuerfanas_(pagaronAnterior, socios)
+
   var out = {
     periodo: periodo, socios: socios, grupos: grupos,
     precios: precios, listaPrecios: listaPrecios,
@@ -1565,6 +1568,52 @@ function padronPagos_() {
   }
   try { cache.put('padron3', JSON.stringify(out), 600) } catch (e) { /* >100 KB: sin caché */ }
   return out
+}
+
+/**
+ * La celda `Mes de Pago` → nombre del mes. Se escribe a mano: «Dciembre» (diciembre 2026)
+ * o vacía (noviembre 2026) dejaba la fila afuera y al socio debiendo lo que ya pagó. Un
+ * typo se corrige si es claro; una celda vacía vale por el mes de su pestaña. Cualquier
+ * otra cosa queda como está y no cuenta.
+ */
+function mesDePago_(v, mesDeLaPestana) {
+  var s = normPago_(v)
+  if (!s) return MESES_ES[mesDeLaPestana]
+  var i = monthIndex_(s)
+  return i >= 0 ? MESES_ES[i] : s
+}
+
+/**
+ * Filas de pago cuyo nombre no es de nadie del padrón (una letra de más o de menos;
+ * en diciembre 2026 a dos que ya habían pagado la app les reclamaba la cuota). La fila se le acredita a un socio SÓLO si la diferencia es un error de tipeo, hay
+ * un único candidato y ese socio no tiene fila propia. Como parte de filas huérfanas, nunca
+ * le saca un pago a nadie: lo único que puede hacer es dejar de reclamarle a alguien.
+ */
+function casarHuerfanas_(tabla, socios) {
+  var delPadron = {}
+  for (var id in socios) delPadron[normPago_(socios[id].nombre)] = true
+  Object.keys(tabla).forEach(function (fila) {
+    if (delPadron[fila]) return
+    var candidatos = Object.keys(delPadron).filter(function (n) { return esTipeo_(fila, n) })
+    if (candidatos.length === 1 && !tabla[candidatos[0]]) tabla[candidatos[0]] = tabla[fila]
+  })
+}
+
+/**
+ * ¿Es el mismo nombre con un error de tipeo? Mismas palabras, como mucho UNA distinta, en
+ * una sola letra y sólo si es larga: Juan/Juana no. La última letra del nombre de pila
+ * tiene que coincidir: Marcelo/Marcela no son un error.
+ */
+function esTipeo_(a, b) {
+  var x = a.split(' '), y = b.split(' ')
+  if (x.length < 2 || x.length !== y.length) return false
+  var distintas = 0
+  for (var i = 0; i < x.length; i++) {
+    if (x[i] === y[i]) continue
+    if (++distintas > 1 || Math.max(x[i].length, y[i].length) < 6 || editDistance_(x[i], y[i]) > 1) return false
+    if (i === 0 && x[0].slice(-1) !== y[0].slice(-1)) return false
+  }
+  return distintas === 1
 }
 
 function abrirSinFallar_(id) {

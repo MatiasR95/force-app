@@ -3,6 +3,7 @@ import type {
   Routine, RoutineDay, RoutineMeta, ExerciseRow, Load, Technique, SectionTag, WeekCell, Block,
 } from './types'
 import { slugify, classifyPattern, deburr } from './normalize'
+import { latestStart } from './planStart'
 
 // ---- cell helpers -------------------------------------------------------
 
@@ -693,6 +694,7 @@ export function parseRoutine(rows: string[][], title = 'Rutina', notes?: Array<[
   // the app's own "lo que hizo" notes (name cell, or any cell of the row), by row
   const doneByRow = notes?.length ? doneNotesByRow(notes) : null
   const meta: RoutineMeta = { sessionsPerWeek: '', startDate: '', weeks: '', goal: '' }
+  const starts: string[] = [] // every tab repeats the header, with its own start date
   const days: RoutineDay[] = []
   const warnings: string[] = []
 
@@ -833,7 +835,7 @@ export function parseRoutine(rows: string[][], title = 'Rutina', notes?: Array<[
       const key = deburr(shifted ? dCol : c)
       const val = shifted ? norm(cells[4]) : dCol
       if (key.includes('sesiones')) meta.sessionsPerWeek ||= val
-      else if (key.includes('inicio')) meta.startDate ||= val
+      else if (key.includes('inicio')) { if (val) starts.push(val) }
       else if (key.includes('semanas')) meta.weeks ||= val
       else if (key.includes('objetivo')) meta.goal ||= val
     }
@@ -1064,6 +1066,9 @@ export function parseRoutine(rows: string[][], title = 'Rutina', notes?: Array<[
   const totalWeeks = Math.max(toNum(meta.weeks) ?? 0, lastCol) || 1
   // weekly (powerlifting: same lifts, per-week columns) vs daily (changes day by day)
   const style: 'weekly' | 'daily' = weeksAvailable.length > 1 ? 'weekly' : 'daily'
+
+  meta.startDate = latestStart(starts)
+  if (starts[0] && starts[0] !== meta.startDate) meta.firstTabStart = starts[0]
 
   if (!dedup.length) warnings.push('No se detectaron días (DÍA N) en la planilla.')
   markVariationWeeks(dedup)

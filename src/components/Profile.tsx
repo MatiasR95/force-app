@@ -10,6 +10,7 @@ import {
 import type { Gender } from '../lib/records'
 import { weightClass } from '../lib/records'
 import { memberCurrentWeek, parseStartDate } from '../lib/week'
+import { planStartRaw } from '../lib/planStart'
 import { restoreFromServer } from '../lib/restore'
 import { isDemo } from '../lib/api'
 import { localDate } from '../lib/store'
@@ -137,7 +138,7 @@ export function Profile({ open, onClose, routine, pago, pagoConfig, onVerCuenta 
           {saved ? <><Check size={18} /> Guardado</> : 'Guardar'}
         </button>
 
-        <RestoreHistory planStart={routine ? parseStartDate(routine.meta.startDate) : null} />
+        <RestoreHistory planStart={routine ? parseStartDate(planStartRaw(routine)) : null} />
         <ResetRecords />
       </div>
       <AppearanceSheet open={appearance} onClose={() => setAppearance(false)} />

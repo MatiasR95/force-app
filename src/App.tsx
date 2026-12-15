@@ -3,9 +3,10 @@ import type { Routine } from './lib/types'
 import { fetchRoutine, fetchRecords, isDemo, syncOutbox } from './lib/api'
 import { runRivalWatch } from './lib/rivalWatch'
 import { shouldAutoRestore, restoreFromServer } from './lib/restore'
-import { getToken, setToken, getClientName, setClientName, getSessions, localDate, getGender, setGender, getStartDay, setStartDay, setStartWeek, getSessionProgress, sessionIdleMin, getIntroSeen, setIntroSeen, extractToken, routineFingerprint, getRoutineId, setRoutineId, resetForNewRoutine, dropStaleWeekAnchor, closeAbandonedSession, clearSessionProgress, relDay } from './lib/store'
+import { getToken, setToken, getClientName, setClientName, getSessions, localDate, getGender, setGender, getStartDay, setStartDay, setStartWeek, getSessionProgress, sessionIdleMin, getIntroSeen, setIntroSeen, extractToken, routineFingerprint, legacyFingerprint, renameRoutineId, getRoutineId, setRoutineId, resetForNewRoutine, dropStaleWeekAnchor, closeAbandonedSession, clearSessionProgress, relDay } from './lib/store'
 import type { Gender } from './lib/records'
 import { memberCurrentWeek, suggestedDayIndex, parseStartDate } from './lib/week'
+import { planStartRaw } from './lib/planStart'
 import { currentEventTheme } from './lib/eventTheme'
 import { fiestas, snowing } from './lib/fiestas'
 import { NavSnow } from './components/fiestas/Adornos'
@@ -147,6 +148,7 @@ export default function App() {
     if (training != null || getSessionProgress()?.date === localDate()) return
     const fp = routineFingerprint(routine)
     const prev = getRoutineId()
+    if (prev !== fp && prev === legacyFingerprint(routine)) { renameRoutineId(prev, fp); return }
     setRoutineId(fp)
     if (prev == null) {
       // first run on this build: no fingerprint stored yet, so we can't compare — but
@@ -172,7 +174,7 @@ export default function App() {
   useEffect(() => {
     if (!routine || restoreTried.current || !shouldAutoRestore()) return
     restoreTried.current = true
-    const start = parseStartDate(routine.meta.startDate)
+    const start = parseStartDate(planStartRaw(routine))
     restoreFromServer(start ? localDate(start) : null)
       .then((n) => {
         if (!n.checkins && !n.sessions && !n.records) return
