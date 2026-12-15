@@ -14,7 +14,7 @@ import {
 const CACHE = 'force.cache.feriado'
 let datos: FeriadoDias | null = null
 let offset = 0 // server − phone, ms
-let leidoEl = 0
+let pedidoEl = 0 // last time we asked, whether or not it answered
 let inflight: Promise<void> | null = null
 const subs = new Set<() => void>()
 const emit = () => subs.forEach((f) => f())
@@ -49,11 +49,20 @@ export function refreshFeriado(): Promise<void> {
   if (!token) return Promise.resolve()
   if (inflight) return inflight
   const t0 = Date.now()
+  pedidoEl = t0
   inflight = fetchFeriado(token)
-    .then((s) => { if (s && Array.isArray(s.dias)) { leidoEl = Date.now(); set(s, t0) } })
+    .then((s) => { if (s && Array.isArray(s.dias)) set(s, t0) })
     .catch(() => {})
     .finally(() => { inflight = null })
   return inflight
+}
+
+/**
+ * Ask only if it's been a while: a minute with a holiday ahead, ten with none (most of the
+ * year). Counts failed asks too, so a server without the sign-up isn't asked on every visit.
+ */
+const refrescarSiHaceFalta = () => {
+  if (Date.now() - pedidoEl > (datos?.dias.length ? 60_000 : 600_000)) refreshFeriado()
 }
 
 const pedidoId = () => {
@@ -109,17 +118,20 @@ export function useFeriado({ tick = 1000, live = false, fecha = null }: { tick?:
     () => (todos ? { ahora: todos.ahora, evento: dia?.evento ?? null, mio: dia?.mio ?? null } : null), [todos, dia])
 
   useEffect(() => {
-    // once per app session, and again on return to the app if it's been a minute
-    if (!leidoEl) refreshFeriado()
-    const vis = () => { if (!document.hidden && Date.now() - leidoEl > 60_000) refreshFeriado() }
+    refrescarSiHaceFalta()
+    const vis = () => { if (!document.hidden) refrescarSiHaceFalta() }
     document.addEventListener('visibilitychange', vis)
     return () => document.removeEventListener('visibilitychange', vis)
   }, [])
 
+  // no holiday ahead = no clock: Inicio must not redraw all year for nothing
+  const hay = !!todos?.dias.length
   useEffect(() => {
+    if (!hay) return
+    setAhora(ahoraServidor())
     const id = window.setInterval(() => setAhora(ahoraServidor()), tick)
     return () => window.clearInterval(id)
-  }, [tick])
+  }, [tick, hay])
 
   // the opening moment: re-read right after it (jittered so 150 phones don't land on
   // the same millisecond) — the counts before it were all zero anyway
