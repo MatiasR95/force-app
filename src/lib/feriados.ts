@@ -33,8 +33,11 @@ export const FERIADOS: Feriado[] = [
   { date: '2027-05-01', name: 'Día del Trabajador', emoji: '🛠️' },
   { date: '2027-05-25', name: 'Revolución de Mayo', emoji: '🇦🇷' },
   { date: '2027-06-20', name: 'Día de la Bandera', emoji: '🇦🇷' },
+  { date: '2027-06-21', name: 'Paso a la Inmortalidad del Gral. Güemes', emoji: '🐎' },
   { date: '2027-07-09', name: 'Día de la Independencia', emoji: '🇦🇷' },
-  { date: '2027-08-17', name: 'Paso a la Inmortalidad del Gral. San Martín', emoji: '⚔️' },
+  { date: '2027-08-16', name: 'Paso a la Inmortalidad del Gral. San Martín', emoji: '⚔️' },
+  { date: '2027-10-11', name: 'Día del Respeto a la Diversidad Cultural', emoji: '🌎' },
+  { date: '2027-11-20', name: 'Día de la Soberanía Nacional', emoji: '🇦🇷' },
   { date: '2027-12-08', name: 'Inmaculada Concepción', emoji: '⛪' },
   { date: '2027-12-25', name: 'Navidad', emoji: '🎄' },
 ]

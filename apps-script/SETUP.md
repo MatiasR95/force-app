@@ -118,3 +118,44 @@ When you pull new backend code (`Code.gs`), the Web App must be re-published for
 **Deploy → Manage deployments → (edit ✏️ the existing Web App) → Version: New version → Deploy.**
 Editing the *existing* deployment keeps the **same `/exec` URL**, so `VITE_FORCE_API` doesn't change.
 (Creating a brand-new deployment instead would mint a new URL and you'd have to update the secret.)
+
+## Turnos de feriado (inscripción por orden de llegada)
+
+Cada feriado se decide un par de semanas antes en el Panel FORCE (pantalla **Hoy**,
+tarjeta **Feriados**): un toque en **Medio día** o **Cerramos**. El Panel ya trae los
+candidatos (feriados nacionales de lunes a viernes, más el 24 y el 31) y deja agregar
+cualquier otro día en «Otro día». Tocar de nuevo lo elegido lo vuelve a «sin decidir».
+
+- Medio día: cuatro turnos de 8 lugares. Arranca a las 7 (7:00, 8:15, 9:30, 10:45) o a
+  las 8 (8:00, 9:15, 10:30, 11:45); se elige con «Arranca 7:00 / 8:00» y se puede cambiar
+  hasta el último momento. Los anotados conservan su turno (el 1.º sigue siendo el 1.º) y
+  la app les muestra la hora nueva.
+- La inscripción abre sola tres días antes a las 10:00 (un feriado de lunes, el viernes
+  a las 10). Si se decide después, a las 10:00 siguientes; si eso ya cae el mismo día,
+  en el momento. «Inscripción: … cambiar» deja ponerle día y hora a mano a cualquier
+  feriado, y «Automática» la vuelve a la regla.
+- Cerramos: la app les dice a los socios que ese día no abrimos.
+- Sin decidir: la app no muestra nada.
+
+La lista de anotados se ve en la misma tarjeta. Todo queda en la pestaña
+`Feriado_Inscripciones` de la planilla del Panel (la crea el Panel solo).
+
+Puesta en marcha, una sola vez:
+
+1. Elegí un secreto largo al azar (por ejemplo, la salida de `[guid]::NewGuid()` dos veces).
+2. Panel (carpeta `malu-brand/6-clientes/force/panel`), con la cuenta forcebyaurus@:
+   `npx wrangler whoami`, después `npx wrangler secret put APP_SECRET` (pegá el secreto) y
+   `npx wrangler deploy`.
+3. Apps Script → Project Settings → Script Properties:
+   - `PANEL_URL` = la URL del Panel (sin barra final).
+   - `PANEL_APP_SECRET` = el mismo secreto.
+4. La cuenta del Apps Script necesita ver la planilla del Panel (lector alcanza).
+5. Pegá el `Code.gs` nuevo, guardá y, **antes de implementar**, ejecutá `probarFeriado` desde el
+   editor y aceptá el permiso para conectarse a un servicio externo. Sin ese permiso la app
+   entera puede dejar de responder. El registro tiene que decir «Todo listo».
+6. **Redeploy** (Deploy → Manage deployments → editar → nueva versión). Mismo /exec URL.
+
+Los horarios del medio día (turnos, cupo, apertura) están en dos lugares que cambian
+juntos: `FERIADO_*` en `Code.gs` y en `panel/src/feriado.js`. La lista de feriados
+nacionales del Panel solo sugiere candidatos: cuando salga el calendario del año nuevo,
+actualizá `FERIADOS_AR` en `panel/src/feriado.js`.

@@ -16,6 +16,7 @@ import { Hoy } from './screens/Hoy'
 import { Semana } from './screens/Semana'
 import { Dashboard, type PanelView } from './screens/Dashboard'
 import { Cuenta } from './screens/Cuenta'
+import { Feriado } from './screens/Feriado'
 import { Intro } from './screens/Intro'
 import { Entrenar } from './screens/Entrenar'
 import { useFriccion } from './lib/useFriccion'
@@ -80,6 +81,7 @@ export default function App() {
   const [navDir, setNavDir] = useState(0) // -1 back, +1 forward, 0 first paint
   const [panelView, setPanelView] = useState<PanelView>('progreso')
   const [pagarAlAbrir, setPagarAlAbrir] = useState(false) // Cuenta opens on the back of the pass
+  const [feriado, setFeriado] = useState(false) // holiday sign-up sheet
   const [lensMoving, setLensMoving] = useState(false)
   // all tab changes go through here: sets the glide direction + a tiny haptic tick
   const go = (t: Tab) => {
@@ -392,8 +394,8 @@ export default function App() {
 
         <ErrorBoundary key={`${tab}-${histRev}`}>
           <div className={navDir === 0 ? 'screen-in' : navDir > 0 ? 'screen-in-right' : 'screen-in-left'}>
-            {tab === 'inicio' && <Home routine={routine} week={currentWk} suggestedDay={suggestedDay} onTrain={startTraining} onGoRecords={() => { setPanelView('records'); go('panel') }} onGoCuenta={() => go('cuenta')} onPagar={() => { setPagarAlAbrir(true); go('cuenta') }} onRefresh={refreshNow}
-              covered={intro || askGender || (askStartDay && routine.days.length > 1)} />}
+            {tab === 'inicio' && <Home routine={routine} week={currentWk} suggestedDay={suggestedDay} onTrain={startTraining} onGoRecords={() => { setPanelView('records'); go('panel') }} onGoCuenta={() => go('cuenta')} onPagar={() => { setPagarAlAbrir(true); go('cuenta') }} onFeriado={() => setFeriado(true)} onRefresh={refreshNow}
+              covered={intro || feriado || askGender || (askStartDay && routine.days.length > 1)} />}
             {fr.sellada && (tab === 'semana' || (tab === 'hoy' && !paseDeHoy())) ? (
               <Sellada f={fr} titulo={routine.title}
                 onAbrir={() => { setPaseRev((v) => v + 1); if (tab !== 'hoy') go('hoy') }} />
@@ -403,7 +405,7 @@ export default function App() {
               onTrain={startTraining} />}
             {tab === 'semana' && <Semana routine={routine} week={wk} currentWk={currentWk} setWeek={setWeek} initialDay={suggestedDay} />}
             </>}
-            {tab === 'cuenta' && <Cuenta abrirPago={pagarAlAbrir} onAbierto={() => setPagarAlAbrir(false)} />}
+            {tab === 'cuenta' && <Cuenta abrirPago={pagarAlAbrir} onAbierto={() => setPagarAlAbrir(false)} onFeriado={() => setFeriado(true)} />}
             {tab === 'panel' && <Dashboard routine={routine} view={panelView} onView={setPanelView} />}
           </div>
         </ErrorBoundary>
@@ -498,6 +500,12 @@ export default function App() {
           onEntrenar={() => { setTraining(puerta); setPuerta(null) }} />
       )}
       {oro && training == null && <VuelveOro mes={fr.mesPagado} reserva={oro} onClose={() => setOro(null)} />}
+
+      {feriado && training == null && (
+        <ErrorBoundary onReset={() => setFeriado(false)}>
+          <Feriado onClose={() => setFeriado(false)} />
+        </ErrorBoundary>
+      )}
 
       {showInstall && <InstallSheet onClose={() => setShowInstall(false)} />}
 

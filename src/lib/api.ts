@@ -5,6 +5,7 @@ import type { Cuenta, Turnos } from './cuenta'
 import { parseRoutine } from './parser'
 import { ENERO_2026 } from '../data/fixtureEnero2026'
 import { getOutbox, clearOutbox, getMyRecords, reconcileMyRecords, getClientName, setClientName } from './store'
+import type { FeriadoDias, Resultado } from './feriadoTurnos'
 
 // The Apps Script Web App URL (gym account). Empty in demo → use local fixture.
 // Set via Vite env: VITE_FORCE_API=https://script.google.com/macros/s/XXXX/exec
@@ -59,7 +60,7 @@ export async function fetchNews(token: string | null): Promise<NewsItem[]> {
     // demo: a friendly sample so the section isn't blank in previews
     // (undated on purpose: a dated sample — "Feriado 9 de Julio" — read as a live
     // announcement in October)
-    return [{ titulo: 'Horario especial en feriados', mensaje: 'Abrimos de 8 a 13. El resto de la semana, horario de siempre.', tipo: 'horario' }]
+    return [{ titulo: 'Horario especial en feriados', mensaje: 'Abrimos de 7 a 12. El resto de la semana, horario de siempre.', tipo: 'horario' }]
   }
   try {
     const items = await call<NewsItem[]>('getNews', { token })
@@ -339,4 +340,35 @@ async function flushOutbox(token: string | null): Promise<number> {
   clearOutbox(sent)
   if (failure) throw failure // callers retry later; what landed is already cleared
   return sent.length
+}
+
+// ---- turnos de feriado ----------------------------------------------------------
+// Reads are cheap (cached gym-wide on the server). Writes decide a seat under the
+// server lock; at the opening dozens land at once, so a busy/failed answer is retried
+// with the SAME `pedido` id — the server answers a repeat with what it already gave.
+
+export async function fetchFeriado(token: string): Promise<FeriadoDias> {
+  return call<FeriadoDias>('getFeriado', { token }, 15_000)
+}
+
+export async function postFeriado(
+  action: 'inscribirFeriado' | 'bajaFeriado', token: string, body: Record<string, unknown>,
+): Promise<Resultado | { ok: true; estado: FeriadoDias }> {
+  let last: unknown = null
+  for (let i = 0; i < 6; i++) {
+    if (i) await new Promise((r) => setTimeout(r, Math.min(6000, 700 * 2 ** (i - 1)) + Math.random() * 600))
+    try {
+      const ctrl = new AbortController()
+      const timer = setTimeout(() => ctrl.abort(), 35_000)
+      const res = await fetch(new URL(API_BASE).toString(), {
+        method: 'POST', signal: ctrl.signal,
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action, token, ...body }),
+      }).finally(() => clearTimeout(timer))
+      const j = await res.json() as { error?: string } & Record<string, unknown>
+      if (j.error) { last = new Error(j.error); continue }
+      return j as unknown as Resultado
+    } catch (e) { last = e }
+  }
+  throw last ?? new Error('sin respuesta')
 }

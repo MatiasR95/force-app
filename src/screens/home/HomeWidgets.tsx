@@ -12,7 +12,9 @@ import { saludo, type HomeData } from './useHome'
 import type { HomeNav } from './nav'
 import { fiestas, seasonNow } from '../../lib/fiestas'
 import { GiftBow } from '../../components/fiestas/Adornos'
+import { useFeriado } from '../../lib/useFeriado'
 import { Telon } from '../../components/telon/Telon'
+import { horaCorta, libresTotal, regresiva, regresivaTexto, tituloDe } from '../../lib/feriadoTurnos'
 
 // Inicio — "Widget stack". A greeting that reads the sky (time of day, rain), the
 // member's name as the hero, one useful line about the week, and the watch-face
@@ -90,6 +92,7 @@ export function HomeWidgets({ h, nav }: { h: HomeData; nav: HomeNav }) {
   const tour = useTapTour()
   useTapFx()
   const rs = rings(h, nav)
+  const inscripcion = !!useFeriado({ tick: 5000 }).estado?.evento
   const linea = lineaDelDia(h, nav.week)
   const nm = h.first ?? 'FORCE'
   const title = h.bigOne ?? h.day?.label.replace('DÍA', 'Día') ?? ''
@@ -160,11 +163,13 @@ export function HomeWidgets({ h, nav }: { h: HomeData; nav: HomeNav }) {
         </button>
       )}
 
+      {inscripcion && <InscripcionWidget onOpen={nav.onFeriado} />}
+
       <div className="home-grid mb-3">
         {h.cuota && <CuotaWidget c={h.cuota} quiet={h.birthday} nav={nav} />}
         {hasWeather && <WeatherWidget w={h.weather!} />}
         <RachaWidget h={h} nav={nav} />
-        {h.fer && <FeriadoWidget f={h.fer} />}
+        {!inscripcion && h.fer && <FeriadoWidget f={h.fer} />}
       </div>
 
       <div className="widget p-4 mb-3">
@@ -317,5 +322,42 @@ function FeriadoWidget({ f }: { f: NextFeriado }) {
         </div>
       </div>
     </div>
+  )
+}
+
+/** The holiday sign-up as a live tile: countdown → seats left → your ticket. Full width. */
+function InscripcionWidget({ onOpen }: { onOpen: () => void }) {
+  const { estado, ahora, fase } = useFeriado({ tick: 1000 })
+  const ev = estado?.evento
+  if (!ev || !fase) return null
+  const mio = estado?.mio
+  const hot = fase === 'abierta' && !mio
+  const r = ev.apertura != null ? regresiva(ev.apertura - ahora) : null
+  let big: React.ReactNode, sub: string
+  if (mio) { big = <>Vas a las {horaCorta(mio.hora)}</>; sub = mio.antes ? `Cambió el horario: antes era a las ${horaCorta(mio.antes)}` : `Lugar ${mio.lugar} de ${ev.cupo} · tocá para ver tu turno` }
+  else if (fase === 'antes' && r) { big = <span className="tabular-nums">{r.total < 86400 ? regresivaTexto(r) : `${r.d} días`}</span>; sub = 'para que abra la inscripción. Mirá cómo funciona.' }
+  else if (fase === 'abierta') { const l = libresTotal(ev, ahora); big = <>{l} {l === 1 ? 'lugar libre' : 'lugares libres'}</>; sub = 'Inscripción abierta, por orden de llegada.' }
+  else if (fase === 'completo') { big = 'Cupos completos'; sub = 'Si alguien libera un lugar, aparece acá.' }
+  else if (fase === 'cerramos') { big = 'Ese día no abrimos'; sub = 'Disfrutá el feriado.' }
+  else if (fase === 'pronto') { big = 'Inscripción pronto'; sub = `${ev.turnos.length} turnos de ${ev.cupo} lugares.` }
+  else return null
+  return (
+    <button onClick={onOpen} className={`widget ${hot || fase === 'antes' ? 'widget-hero' : ''} tap hw text-left w-full mb-3 fw-tile`}
+      aria-label={`Turnos de feriado, ${tituloDe(ev)}`}>
+      <div className="hw-head">
+        <span className="wk flex items-center gap-2">
+          {hot && <span className="fer-live" aria-hidden />}
+          Turnos de feriado · {tituloDe(ev)}
+        </span>
+        <GoChip to="abrir" />
+      </div>
+      <div className="mt-2 text-white text-[1.45rem] font-black leading-tight">{big}</div>
+      <div className="text-white/55 text-[0.78rem] font-semibold mt-0.5">{sub}</div>
+      {(hot || fase === 'completo') && (
+        <div className="fw-seats" aria-hidden>
+          {ev.turnos.map((t) => <span key={t.hora} style={{ ['--f' as string]: Math.min(1, t.ocupados / ev.cupo) } as React.CSSProperties} />)}
+        </div>
+      )}
+    </button>
   )
 }

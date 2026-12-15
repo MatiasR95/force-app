@@ -13,6 +13,7 @@
  *   getRoutine&token=...   → { title, values }     (current sheet as 2D array)
  *   getHistory&token=...   → [ { id, title } ]      (past cycles in Historial/)
  *   getMyLog&token=...     → { genero, rows }       (own check-ins/sessions, new-phone restore)
+ *   getFeriado&token=...   → { ahora, dias: [{ evento, mio }] }  (holiday turno sign-up, see FERIADO below)
  *   getCuenta&token=...    → { pago, turnos, socio } (cuota + turnos from the Panel sheets)
  *   getPago&token=...      → pago only (older app builds)
  * POST (JSON body):
@@ -74,6 +75,7 @@ function doGet(e) {
     if (action === 'getPago') return json(getPago_(e.parameter.token))
     if (action === 'getCuenta') return json(getCuenta_(e.parameter.token))
     if (action === 'getMyLog') return json(getMyLog_(e.parameter.token))
+    if (action === 'getFeriado') return json(getFeriado_(e.parameter.token))
     if (action === 'ping') return json({ ok: true })
     return json({ error: 'unknown action: ' + action }, 400)
   } catch (err) {
@@ -90,6 +92,8 @@ function doPost(e) {
     if (body.action === 'postBirthday') return json(postBirthday_(body.token, body.mmdd))
     if (body.action === 'updateCells') return json(updateCells_(body.token, body.cells))
     if (body.action === 'annotateCells') return json(annotateCells_(body.token, body.notes))
+    if (body.action === 'inscribirFeriado') return json(inscribirFeriado_(body.token, body))
+    if (body.action === 'bajaFeriado') return json(bajaFeriado_(body.token, body))
     return json({ error: 'unknown action' }, 400)
   } catch (err) {
     return json({ error: errMsg_(err) }, 500)
@@ -1842,4 +1846,376 @@ function probarCuenta() {
 function limpiarCacheCuenta() {
   CacheService.getScriptCache().removeAll(['padron3', 'panel', 'pagos_kv', 'pagos_config', 'news'])
   Logger.log('Listo. Los cachés por socio (cuenta:<token>) vencen solos en 10 minutos.')
+}
+
+// ---- TURNOS DE FERIADO (inscripción por orden de llegada) --------------------
+// Some holidays FORCE opens a short morning, FERIADO_CUPO people per turno. It used to
+// be a WhatsApp race plus a `Turnos Feriados` tab rebuilt by hand each time.
+//
+//   - WHICH days: FORCE decides each one a couple of weeks before (half day or closed;
+//     Christmas 2026: open the 24th and 31st, closed the 25th and the 1st). The decision
+//     is one tap in the Panel's Hoy screen, which writes a row with no ClientID and
+//     estado `medio` / `cerrado` / `sin decidir` (title in `nombre`). Undecided = the
+//     app shows nothing. A `cerrado` day is shown so members know we don't open.
+//   - WHEN it opens: FERIADO_ABRE_DIAS days before, at FERIADO_ABRE_HORA (Argentina) —
+//     a Monday holiday opens the Friday before at 10. Decided later than that: the next
+//     FERIADO_ABRE_HORA after the decision; if that already falls on the day, right away.
+//     A coach can also set the opening by hand (column `abre`), which wins. Same rule
+//     as the Panel's aperturaDe().
+//   - WHAT turnos: FERIADO_INICIOS. The start (7 or 8) is decided close to the day and
+//     can change with people signed up: everyone keeps their turno POSITION (1st stays
+//     1st) and the app shows them the new time.
+//   - WHERE it lands: the Panel. Every sign-up is a row in `Feriado_Inscripciones` of
+//     "FORCE Panel — Datos", written BY THE PANEL (Worker, /api/app/feriado): this script
+//     only reads that file, the Panel stays the one writer of its own sheet.
+//
+// Rows are append-only (the Panel's rule: a row is never deleted): the LAST row of a
+// member for a fecha says where they are (`anotado` at an hora, or `baja`); the last
+// decision row of a fecha is that day's decision.
+//
+// Fairness: the seat is decided under a script lock, in the order requests reach this
+// script — never by a phone's clock — and nobody gets in before the opening.
+//
+// Needs two Script Properties (Project Settings → Script properties):
+//   PANEL_URL         https://<the Panel's domain>
+//   PANEL_APP_SECRET  same value as the Worker's APP_SECRET (`wrangler secret put APP_SECRET`)
+
+var FERIADO_INICIOS = {
+  '07:00': { turnos: ['07:00', '08:15', '09:30', '10:45'], horario: '7 a 12' },
+  '08:00': { turnos: ['08:00', '09:15', '10:30', '11:45'], horario: '8 a 13' },
+}
+var FERIADO_INICIO = '07:00'
+var FERIADO_CUPO = 8
+var FERIADO_ABRE_DIAS = 3
+var FERIADO_ABRE_HORA = 10
+var FERIADO_MAX_DIAS = 6
+var FERIADO_PESTANA = 'Feriado_Inscripciones'
+var AR_OFFSET_H = 3 // Argentina = UTC-3 all year (no DST since 2009)
+
+/** Wall-clock time in Argentina → epoch ms. */
+function msAr_(y, mo, d, h, mi) { return Date.UTC(y, mo - 1, d, (h || 0) + AR_OFFSET_H, mi || 0) }
+
+/** Pure: a turno's position (0..3) in either start, or -1. */
+function feriadoPos_(hora) {
+  for (var k in FERIADO_INICIOS) {
+    var i = FERIADO_INICIOS[k].turnos.indexOf(hora)
+    if (i >= 0) return i
+  }
+  return -1
+}
+
+/** 'YYYY-MM-DD HH:MM' (Argentina) → epoch ms, or NaN. */
+function momentoMs_(s) {
+  var m = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})/.exec(String(s || ''))
+  return m ? msAr_(+m[1], +m[2], +m[3], +m[4], +m[5]) : NaN
+}
+
+/**
+ * Pure: when sign-up opens for a half-day `fecha`. `abre` (set by hand) wins; else
+ * FERIADO_ABRE_DIAS days before at FERIADO_ABRE_HORA; if `desde` (when the day turned
+ * half-day) is later, the next FERIADO_ABRE_HORA after it, or right away if that is the day.
+ */
+function feriadoApertura_(fecha, desde, abre) {
+  var manual = momentoMs_(abre)
+  if (!isNaN(manual)) return manual
+  var p = fecha.split('-').map(Number)
+  var base = msAr_(p[0], p[1], p[2] - FERIADO_ABRE_DIAS, FERIADO_ABRE_HORA, 0)
+  var dec = momentoMs_(desde)
+  if (isNaN(dec) || !(dec > base)) return base
+  var m = String(desde).split(/[- :]/).map(Number)
+  var cand = msAr_(m[0], m[1], m[2], FERIADO_ABRE_HORA, 0)
+  if (cand < dec) cand += 86400000
+  return cand >= msAr_(p[0], p[1], p[2], 0, 0) ? dec : cand
+}
+
+/**
+ * Pure: the Panel rows → { fecha: { estado, titulo, momento, desde, inicio, abre } }.
+ * Last row wins. `desde` = when the day last turned half-day: changing the start or the
+ * title later does not move the opening.
+ */
+function feriadoDecisiones_(filas) {
+  var out = {}
+  for (var i = 0; i < filas.length; i++) {
+    var f = filas[i]
+    if (f.id || !f.fecha) continue
+    if (f.estado === 'medio' || f.estado === 'cerrado') {
+      var prev = out[f.fecha]
+      out[f.fecha] = { estado: f.estado, titulo: f.nombre, momento: f.momento || '',
+        desde: f.estado === 'medio' && prev && prev.estado === 'medio' ? prev.desde : (f.momento || ''),
+        inicio: FERIADO_INICIOS[f.hora] ? f.hora : FERIADO_INICIO,
+        abre: /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(f.abre || '') ? String(f.abre).slice(0, 16) : '' }
+    } else if (f.estado === 'sin decidir') delete out[f.fecha]
+  }
+  return out
+}
+
+/**
+ * Pure: every decided day whose day is not over yet, in date order (at most FERIADO_MAX_DIAS).
+ * All of them, not just the next one: Carnaval is two days in a row, and the second opens
+ * while the first is still ahead. A closed day is returned (cerrado: true) so the app can
+ * say so; undecided days never are.
+ */
+function feriadoProximos_(decisiones, ahora) {
+  var fechas = Object.keys(decisiones).sort(), out = []
+  for (var i = 0; i < fechas.length; i++) {
+    var fecha = fechas[i], d = decisiones[fecha]
+    var p = fecha.split('-').map(Number)
+    if (ahora >= msAr_(p[0], p[1], p[2] + 1, 0, 0)) continue  // day already over
+    var ini = FERIADO_INICIOS[d.inicio] || FERIADO_INICIOS[FERIADO_INICIO]
+    out.push({
+      fecha: fecha, titulo: d.titulo || 'Feriado', cupo: FERIADO_CUPO, horario: ini.horario, nota: '',
+      cerrado: d.estado === 'cerrado',
+      apertura: feriadoApertura_(fecha, d.desde, d.abre),
+      turnos: ini.turnos.map(function (h) {
+        var hm = h.split(':').map(Number)
+        return { hora: h, cierra: msAr_(p[0], p[1], p[2], hm[0], hm[1]) }
+      }),
+    })
+    if (out.length >= FERIADO_MAX_DIAS) break
+  }
+  return out
+}
+
+/**
+ * Pure: the Panel rows (sheet order) → who holds a spot for `fecha`, in arrival order.
+ * Each member's LAST row wins.
+ *   filas: [{ fecha, hora, id, nombre, estado, como, pedido }]
+ */
+function leerInscripciones_(filas, fecha, turnos) {
+  var ultima = {}, orden = []
+  for (var i = 0; i < filas.length; i++) {
+    var f = filas[i]
+    if (f.fecha !== fecha || !f.id) continue
+    if (!(f.id in ultima)) orden.push(f.id)
+    ultima[f.id] = { i: i, f: f }
+  }
+  var activos = orden.map(function (id) { return ultima[id] })
+    .filter(function (x) { return x.f.estado === 'anotado' && feriadoPos_(x.f.hora) >= 0 })
+    .sort(function (a, b) { return a.i - b.i })
+    .map(function (x) {
+      // the row keeps the time they signed up for; if the start changed since, their
+      // turno is the one in the same position
+      var hora = turnos ? turnos[feriadoPos_(x.f.hora)] : x.f.hora
+      return { hora: hora, anotada: x.f.hora, id: x.f.id, socio: x.f.nombre, como: x.f.como || 'elegido', pedido: x.f.pedido || '' }
+    })
+  return { activos: activos }
+}
+
+/** A `momento` cell → 'YYYY-MM-DD HH:MM' (Argentina). The Panel writes it RAW, as text. */
+function momentoCelda_(v) {
+  if (v instanceof Date) return Utilities.formatDate(v, 'America/Argentina/Buenos_Aires', 'yyyy-MM-dd HH:mm')
+  return String(v == null ? '' : v).trim()
+}
+
+/** Every row of the Panel's tab, normalised (fresh = skip the 20 s cache). */
+function feriadoFilas_(fresh) {
+  var cache = CacheService.getScriptCache()
+  if (!fresh) { var hit = cache.get('feriado:filas'); if (hit) return JSON.parse(hit) }
+  var ss = SpreadsheetApp.openById(configKv_().planilla_panel || PANEL_SHEET_ID)
+  var out = filasDe_(ss, FERIADO_PESTANA).map(function (f) {
+    return { fecha: fmtDateCell_(f.fecha), hora: horaCelda_(f.hora), id: String(f.clientid || '').trim(),
+      nombre: String(f.nombre || '').trim(), estado: normPago_(f.estado), como: String(f.como || '').trim(),
+      pedido: String(f.op_id || '').trim(), momento: momentoCelda_(f.momento), abre: momentoCelda_(f.abre) }
+  })
+  try { cache.put('feriado:filas', JSON.stringify(out), 20) } catch (e) { /* >100 KB: uncached */ }
+  return out
+}
+
+/** Every decided day ahead with who is in it: [{ ev, activos }]. */
+function feriadoEstado_(fresh, ahora) {
+  var filas = feriadoFilas_(fresh)
+  return feriadoProximos_(feriadoDecisiones_(filas), ahora).map(function (ev) {
+    var turnos = ev.turnos.map(function (t) { return t.hora })
+    return { ev: ev, activos: ev.cerrado ? [] : leerInscripciones_(filas, ev.fecha, turnos).activos }
+  })
+}
+
+/** Pure: the day a request is about, or null. */
+function feriadoDia_(dias, fecha) {
+  for (var i = 0; i < dias.length; i++) if (dias[i].ev.fecha === String(fecha || '')) return dias[i]
+  return null
+}
+
+/** Stable, non-reversible id for a member the Panel can't match to a ClientID. */
+function socioId_(token) {
+  var d = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, 'force-feriado:' + token)
+  var s = ''
+  for (var i = 0; i < 8; i++) s += ((d[i] + 256) % 256).toString(16).replace(/^(.)$/, '0$1')
+  return s
+}
+
+/** Who this token is for the Panel: its ClientID (or an app id), name, and whether active. */
+function socioFeriado_(c) {
+  var padron = null, panel = null, dudoso = false
+  try { padron = padronPagos_() } catch (e) { dudoso = true }
+  try { panel = panelDatos_() } catch (e2) { dudoso = true }
+  var s = resolverSocio_(c, padron, panel)
+  // dudoso: a sheet didn't answer, so this id may not be their real one. Good enough to
+  // look, never to take a seat (they would get a second one under their ClientID later).
+  return { id: s ? s.id : 'app-' + socioId_(c.token), nombre: c.nombre, estado: s ? s.estado : 'activo', dudoso: dudoso }
+}
+
+/**
+ * Pure: where does this request land?  → { ok:true, hora, como, ya? } | { ok:false, motivo }
+ *   motivo: 'cerramos' (gym closed that day) | 'todavia' (not open yet) | 'turno' (unknown)
+ *           | 'cerrado' (already started) | 'lleno' (full, no Plan B) | 'completo' (all full)
+ * A member who already has a spot and asks for another one MOVES only if the new turno
+ * has room (Plan B never applies to a change: it would bounce them off their own spot).
+ */
+function asignarFeriado_(ev, activos, id, hora, planB, ahora, pedido) {
+  if (ev.cerrado) return { ok: false, motivo: 'cerramos' }
+  if (ev.apertura == null || ahora < ev.apertura) return { ok: false, motivo: 'todavia' }
+  var mio = null
+  for (var i = 0; i < activos.length; i++) if (activos[i].id === id) { mio = activos[i]; break }
+  // a retried request (lost response) answers with what it already got
+  if (mio && pedido && mio.pedido === pedido) return { ok: true, hora: mio.hora, como: mio.como, ya: true }
+  var idx = -1
+  for (var j = 0; j < ev.turnos.length; j++) if (ev.turnos[j].hora === hora) idx = j
+  if (idx < 0) return { ok: false, motivo: 'turno' }
+  if (mio && mio.hora === hora) return { ok: true, hora: hora, como: mio.como, ya: true }
+  var usados = {}
+  for (var k = 0; k < activos.length; k++) usados[activos[k].hora] = (usados[activos[k].hora] || 0) + 1
+  var abierto = function (t) { return ahora < t.cierra }
+  var libre = function (t) { return abierto(t) && (usados[t.hora] || 0) < ev.cupo }
+  var t = ev.turnos[idx]
+  if (!abierto(t)) return { ok: false, motivo: 'cerrado' }
+  if (libre(t)) return { ok: true, hora: t.hora, como: 'elegido' }
+  if (!planB || mio) return { ok: false, motivo: 'lleno' }
+  // Plan B: the next free turno AFTER the one asked for, then the closest before it
+  var orden = ev.turnos.slice(idx + 1).concat(ev.turnos.slice(0, idx).reverse())
+  for (var n = 0; n < orden.length; n++) if (libre(orden[n])) return { ok: true, hora: orden[n].hora, como: 'siguiente' }
+  return { ok: false, motivo: 'completo' }
+}
+
+/** Pure: what a phone sees, every day ahead. */
+function vistaFeriados_(dias, id, ahora) {
+  return { ahora: ahora, dias: dias.map(function (d) { return vistaFeriado_(d.ev, d.activos, id) }) }
+}
+
+/** Pure: one day as a phone sees it. Other members appear by first name only. */
+function vistaFeriado_(ev, activos, id) {
+  var mio = null
+  var turnos = ev.turnos.map(function (t) {
+    var aca = activos.filter(function (a) { return a.hora === t.hora })
+    for (var i = 0; i < aca.length; i++) {
+      if (aca[i].id === id) {
+        mio = { hora: t.hora, lugar: i + 1, como: aca[i].como }
+        if (aca[i].anotada && aca[i].anotada !== t.hora) mio.antes = aca[i].anotada  // the start changed
+      }
+    }
+    return { hora: t.hora, cierra: t.cierra, ocupados: Math.min(aca.length, ev.cupo),
+      nombres: aca.map(function (a) { return primerNombre_(a.socio) }) }
+  })
+  return { mio: ev.cerrado ? null : mio, evento: { fecha: ev.fecha, titulo: ev.titulo, apertura: ev.apertura,
+    cupo: ev.cupo, horario: ev.horario, nota: ev.nota, cerrado: !!ev.cerrado, turnos: turnos } }
+}
+
+/** The Panel writes the row (this script is only a reader of the Panel's sheet). */
+function panelAnotar_(fila) {
+  var p = PropertiesService.getScriptProperties()
+  var url = p.getProperty('PANEL_URL'), secreto = p.getProperty('PANEL_APP_SECRET')
+  if (!url || !secreto) throw new Error('feriado: faltan PANEL_URL / PANEL_APP_SECRET en las Script Properties')
+  var r = UrlFetchApp.fetch(url.replace(/\/+$/, '') + '/api/app/feriado', {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { 'x-force-app': secreto }, payload: JSON.stringify(fila),
+  })
+  var body = {}
+  try { body = JSON.parse(r.getContentText()) } catch (e) { /* not JSON */ }
+  if (r.getResponseCode() !== 200 || !body.ok) throw new Error('feriado: el Panel no guardó (' + r.getResponseCode() + ') ' + (body.error || ''))
+}
+
+/**
+ * Run by hand from the editor, BEFORE deploying a version with the holiday sign-up: it asks
+ * for the "connect to an external service" permission (without it the whole web app can stop
+ * answering) and checks both Script Properties against the Panel. Writes nothing: the Panel
+ * rejects the empty request after checking the secret.
+ */
+function probarFeriado() {
+  var p = PropertiesService.getScriptProperties()
+  var url = p.getProperty('PANEL_URL'), secreto = p.getProperty('PANEL_APP_SECRET')
+  var r = UrlFetchApp.fetch((url || 'https://force-panel.forcepanel.workers.dev').replace(/\/+$/, '') + '/api/app/feriado', {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { 'x-force-app': secreto || '' }, payload: '{}',
+  })
+  var n = r.getResponseCode()
+  Logger.log(!url || !secreto ? 'Permiso OK. Faltan PANEL_URL / PANEL_APP_SECRET en las propiedades del script.'
+    : n === 400 ? 'Todo listo: el Panel reconoce el secreto.'
+    : n === 401 ? 'Permiso OK, pero el secreto no coincide con el del Panel.'
+    : 'El Panel contestó ' + n + '. Revisá PANEL_URL.')
+}
+
+function getFeriado_(token) {
+  var c = clientFor_(token)
+  var ahora = Date.now()
+  var dias = feriadoEstado_(false, ahora)
+  if (!dias.length) return { ahora: ahora, dias: [] }  // most of the year: no need to know who asks
+  return vistaFeriados_(dias, feriadoIdCache_(c).id, ahora)
+}
+
+/** The member's Panel id, cached 10 min per token (resolving reads the padrón). */
+function feriadoIdCache_(c) {
+  var cache = CacheService.getScriptCache()
+  var key = 'feriado:id:' + c.token
+  var hit = cache.get(key)
+  if (hit) return JSON.parse(hit)
+  var s = socioFeriado_(c)
+  if (!s.dudoso) try { cache.put(key, JSON.stringify(s), 600) } catch (e) { /* no-op */ }
+  return s
+}
+
+function inscribirFeriado_(token, body) {
+  var c = clientFor_(token)
+  var yo = feriadoIdCache_(c)
+  if (yo.dudoso) return { error: 'ocupado' }  // the app retries
+  var pedido = String((body && body.pedido) || '').slice(0, 40)
+  if (yo.estado !== 'activo') {
+    return { ok: false, motivo: 'socio', estado: vistaFeriados_(feriadoEstado_(false, Date.now()), yo.id, Date.now()) }
+  }
+  var lock = LockService.getScriptLock()
+  // generous wait: at opening time dozens arrive within seconds. Losing the wait means
+  // "try again" (the app retries with the same pedido), never a lost spot.
+  try { lock.waitLock(25000) } catch (e) { return { error: 'ocupado' } }
+  var res, dias, ahora
+  try {
+    ahora = Date.now()
+    dias = feriadoEstado_(true, ahora)
+    var st = feriadoDia_(dias, body.fecha)
+    if (!st) return { ok: false, motivo: 'turno', estado: vistaFeriados_(dias, yo.id, ahora) }
+    res = asignarFeriado_(st.ev, st.activos, yo.id, String(body.hora || ''), !!body.planB, ahora, pedido)
+    if (res.ok && !res.ya) {
+      panelAnotar_({ op_id: pedido || Utilities.getUuid(), fecha: st.ev.fecha, hora: res.hora, client_id: yo.id,
+        nombre: yo.nombre, estado: 'anotado', como: res.como })
+      st.activos = st.activos.filter(function (a) { return a.id !== yo.id })
+      st.activos.push({ hora: res.hora, id: yo.id, socio: yo.nombre, como: res.como, pedido: pedido })
+    }
+  } finally {
+    try { CacheService.getScriptCache().remove('feriado:filas') } catch (e) { /* no-op */ }
+    lock.releaseLock()
+  }
+  res.estado = vistaFeriados_(dias, yo.id, ahora)
+  return res
+}
+
+function bajaFeriado_(token, body) {
+  var c = clientFor_(token)
+  var yo = feriadoIdCache_(c)
+  if (yo.dudoso) return { error: 'ocupado' }
+  var lock = LockService.getScriptLock()
+  try { lock.waitLock(25000) } catch (e) { return { error: 'ocupado' } }
+  var dias, ahora
+  try {
+    ahora = Date.now()
+    dias = feriadoEstado_(true, ahora)
+    var st = feriadoDia_(dias, body.fecha)
+    var tenia = st && st.activos.some(function (a) { return a.id === yo.id })
+    if (tenia) {
+      panelAnotar_({ op_id: Utilities.getUuid(), fecha: st.ev.fecha, hora: '', client_id: yo.id,
+        nombre: yo.nombre, estado: 'baja', como: '' })
+      st.activos = st.activos.filter(function (a) { return a.id !== yo.id })
+    }
+  } finally {
+    try { CacheService.getScriptCache().remove('feriado:filas') } catch (e) { /* no-op */ }
+    lock.releaseLock()
+  }
+  return { ok: true, estado: vistaFeriados_(dias, yo.id, ahora) }
 }

@@ -10,6 +10,8 @@ import { BowSvg, NavSnow, SnowflakeMark, starPath } from '../components/fiestas/
 import { getClientName, getGender } from '../lib/store'
 import { isDemo } from '../lib/api'
 import { useCuenta, refreshCuenta, setDemoCuenta, getDemoCuenta } from '../lib/useCuenta'
+import { useFeriado } from '../lib/useFeriado'
+import { cuandoAbre, horaCorta, libresTotal, tituloDe } from '../lib/feriadoTurnos'
 import {
   cuotasQueFaltan, diasVencida, fechaCorta, formatARS, mesDe, recargoAcumulado, semanasDeAtraso,
   type DemoRol, type PagoConfig, type PagoEstado, type PagoInfo,
@@ -39,7 +41,7 @@ function useAhora(ms = 30_000) {
   return t
 }
 
-export function Cuenta({ abrirPago = false, onAbierto }: { abrirPago?: boolean; onAbierto?: () => void } = {}) {
+export function Cuenta({ abrirPago = false, onAbierto, onFeriado }: { abrirPago?: boolean; onAbierto?: () => void; onFeriado?: () => void } = {}) {
   const { pago, turnos, config, leidoEl, cargando } = useCuenta()
   const [flipped, setFlipped] = useState(false)
   // arriving from "Cómo pagar" (Inicio / Perfil): turn the pass once it has landed
@@ -109,6 +111,9 @@ export function Cuenta({ abrirPago = false, onAbierto }: { abrirPago?: boolean; 
           <ChevronRight size={17} className="text-white/45" />
         </a>
       )}
+
+      {/* turnos de feriado (inscripción por orden de llegada) */}
+      {onFeriado && <FeriadoFila onOpen={onFeriado} />}
 
       {/* turnos */}
       {turnos && (turnos.fijos.length > 0 || turnos.recuperos.length > 0) && (
@@ -664,5 +669,28 @@ function DemoSwitch() {
         {roles.map(([v, l]) => <button key={v} onClick={() => set({ rol: v })} className={pill(s.rol === v)}>{l}</button>)}
       </div>
     </div>
+  )
+}
+
+/** Entry to the holiday sign-up, only while there is one. */
+function FeriadoFila({ onOpen }: { onOpen: () => void }) {
+  const { estado, ahora, fase } = useFeriado({ tick: 30_000 })
+  const ev = estado?.evento
+  if (!ev || !fase || fase === 'cerrada') return null
+  const mio = estado?.mio
+  const sub = mio ? `Vas a las ${horaCorta(mio.hora)} · ${mio.antes ? 'cambió el horario' : `lugar ${mio.lugar} de ${ev.cupo}`}`
+    : fase === 'antes' ? `La inscripción abre ${cuandoAbre(ev.apertura!, ahora)}`
+      : fase === 'abierta' ? `Abierta · ${libresTotal(ev, ahora)} lugares libres`
+        : fase === 'completo' ? 'Cupos completos'
+          : fase === 'cerramos' ? 'Ese día no abrimos' : 'Inscripción pronto'
+  return (
+    <button onClick={onOpen} className="press tap mt-5 w-full card flex items-center gap-3 px-4 py-3.5 text-left border-gold/30">
+      <span className="grid place-items-center h-10 w-10 shrink-0 rounded-[0.8rem] bg-gold/10 text-gold"><CalendarClock size={18} /></span>
+      <span className="flex-1 min-w-0">
+        <span className="block text-white font-bold text-[0.92rem] truncate">Turnos de feriado · {tituloDe(ev)}</span>
+        <span className="block text-white/55 text-[0.75rem] mt-0.5 truncate">{sub}</span>
+      </span>
+      <ChevronRight size={17} className="text-gold/70 shrink-0" />
+    </button>
   )
 }
