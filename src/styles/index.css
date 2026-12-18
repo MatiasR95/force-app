@@ -9,6 +9,7 @@
 @import './year.css';
 @import './telon.css';
 @import './friccion.css';
+@import './adjust.css';
 @tailwind base;
 @tailwind components;
 @tailwind utilities;

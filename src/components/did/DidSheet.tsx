@@ -17,7 +17,7 @@ const LOAD_STEPS = [0.5, 1, 2, 2.5, 5]
 const WHY = ['Me sentí fuerte', 'Me costó', 'Molestia', 'Faltaba disco o máquina', 'Por tiempo']
 
 export function DidSheet({ open, onClose, title, kicker, plan, initial, perSide, showSets = true, showKg = true,
-  series, onSave, initialComment = '' }: {
+  series, onSave, initialComment = '', hideWhy = false }: {
   open: boolean; onClose: () => void
   title: string; kicker: string
   /** the coach's prescription for this week (what the chalk shows) */
@@ -28,6 +28,8 @@ export function DidSheet({ open, onClose, title, kicker, plan, initial, perSide,
   /** per-series mode: "Serie 2 de 4" + the "apply to the following series" toggle */
   series?: { index: number; count: number }
   initialComment?: string
+  /** no "why" chips (the caller already asked, e.g. a swap's reason) */
+  hideWhy?: boolean
   onSave: (v: DidValues, extra: { comment: string; applyRest: boolean }) => void
 }) {
   const [kg, setKg] = useState(initial.kg ?? plan.kg ?? 0)
@@ -138,7 +140,7 @@ export function DidSheet({ open, onClose, title, kicker, plan, initial, perSide,
         )}
 
         {/* a quick "why" for the coach — optional */}
-        <div className="mt-4">
+        {!hideWhy && <div className="mt-4">
           <div className="text-[0.55rem] uppercase tracking-micro font-black text-white/40 mb-1.5">¿Querés contarle por qué? (opcional)</div>
           <div className="flex flex-wrap gap-1.5">
             {WHY.map((w) => (
@@ -152,7 +154,7 @@ export function DidSheet({ open, onClose, title, kicker, plan, initial, perSide,
           <input value={comment} onChange={(e) => setComment(e.target.value)} maxLength={140}
             placeholder="O escribilo con tus palabras"
             className="mt-2 w-full min-h-[44px] rounded-card bg-white/5 border border-white/10 px-3 text-sm text-white placeholder:text-white/30 focus:border-gold/40 outline-none" />
-        </div>
+        </div>}
 
         <div className="mt-5 flex gap-2">
           {changed && (

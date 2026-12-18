@@ -30,7 +30,15 @@ import { ShareCard, type ShareData } from '../components/ShareCard'
 import { useFriccion } from '../lib/useFriccion'
 import { SessionSignature } from '../components/SessionSignature'
 import { TempoPacer } from '../components/TempoPacer'
-import { X, ChevronLeft, ChevronRight, Check, Repeat, MessageSquarePlus, Trophy, Megaphone, SlidersHorizontal, Flame, ListChecks, Circle, CheckCircle2, Award, Timer, HeartPulse, SkipForward } from 'lucide-react'
+import { SeriesStrip } from '../components/adjust/SeriesStrip'
+import { SwapSheet } from '../components/adjust/SwapSheet'
+import { ReasonSheet } from '../components/adjust/ReasonSheet'
+import {
+  adjustedTarget, withExtra, withCut, withSkip, withSwap, hasAdjustments,
+  noteSkip, noteUnskip, noteSeries, noteSwap, noteUnswap, REASONS, REASON_LABEL,
+  type SessionAdjust, type AdjustReason, type Swap,
+} from '../lib/adjust'
+import { X, ChevronLeft, ChevronRight, Check, Repeat, MessageSquarePlus, Trophy, Megaphone, SlidersHorizontal, Flame, ListChecks, Circle, CheckCircle2, Award, Timer, HeartPulse, SkipForward, ArrowLeftRight, Flag, CircleSlash, CornerDownRight, Plus, Minus, Scissors } from 'lucide-react'
 
 const ORDER: SectionTag[] = ['ramp', 'big', 'accessory', 'hiit', 'finisher', 'core', 'other']
 const rid = () => `r-${Date.now().toString(36)}-${Math.floor(performance.now()).toString(36)}`
@@ -68,8 +76,15 @@ export function buildItems(day: RoutineDay, week = 1): Item[] {
 
 // ---- live session volume: prescription kg already lifted (mirrors sessionStats,
 // but only counts the sets the member has actually marked) ----
-function setKg(ex: ExerciseRow, week: number, setIdx: number): number {
+function setKg(ex: ExerciseRow, week: number, setIdx: number, swap?: Swap): number {
   const r = resolveWeek(ex, week)
+  // a swapped lift moves what the member typed for the substitute — never the
+  // coach's prescription for the lift they didn't do
+  if (swap) {
+    if (swap.kg == null) return 0
+    const reps = swap.reps ?? r.plan?.[setIdx] ?? r.reps ?? 0
+    return reps > 0 ? recordKg(swap.kg, false, detectImpl(swap.name) === 'barbell') * reps : 0
+  }
   // what the member logged for THIS series outranks the prescription — a big lift
   // whose series were edited one by one must move the ticker by the real numbers
   const a = actualForSet(getActual(ex.id), setIdx)
@@ -79,11 +94,11 @@ function setKg(ex: ExerciseRow, week: number, setIdx: number): number {
   if (reps <= 0) return 0
   return recordKg(kgRaw, r.load.perSide, detectImpl(ex.name) === 'barbell') * reps
 }
-function itemKgDone(it: Item, week: number, n: number): number {
+function itemKgDone(it: Item, week: number, n: number, swaps?: SessionAdjust['swaps']): number {
   if (n <= 0 || it.type === 'warmup') return 0
   let kg = 0
   if (it.type === 'single') {
-    for (let s = 0; s < n; s++) kg += setKg(it.ex, week, s)
+    for (let s = 0; s < n; s++) kg += setKg(it.ex, week, s, swaps?.[it.ex.id])
   } else {
     for (const ex of it.block.exercises) for (let s = 0; s < n; s++) kg += setKg(ex, week, s)
   }
@@ -137,13 +152,17 @@ export function Entrenar({ day, week, lastWeek, onClose }: {
   // Autorregulación: how they turned up today. Asked once, on the first step.
   const [readiness, setReadiness] = useState<Readiness | null>(restored?.readiness ?? null)
   const [readyAsked, setReadyAsked] = useState(!!restored?.readiness)
+  // Ajustar sobre la marcha: series added/cut, swaps, skips, early finish. Restored
+  // with the rest, so a cold start never forgets that the squat rack was taken.
+  const [adj, setAdj] = useState<SessionAdjust>(restored?.adjust ?? {})
+  const [sheet, setSheet] = useState<null | 'skip' | 'cut' | 'end' | 'swap'>(null)
 
   // persist progress on every change so backgrounding / leaving keeps it. `week`
   // and the PR state ride along so the app can reopen this exact session after the
   // OS kills the page (see the resume path in App.tsx).
   useEffect(() => {
-    if (!finishing) saveSessionProgress({ dayId: day.id, date: localDate(), i, done, week, prHits: [...prHits], prCards, startedAt, pulses, ...(readiness ? { readiness } : {}) })
-  }, [i, done, finishing, day.id, week, prHits, prCards, startedAt, readiness, pulses])
+    if (!finishing) saveSessionProgress({ dayId: day.id, date: localDate(), i, done, week, prHits: [...prHits], prCards, startedAt, pulses, ...(readiness ? { readiness } : {}), ...(hasAdjustments(adj) ? { adjust: adj } : {}) })
+  }, [i, done, finishing, day.id, week, prHits, prCards, startedAt, readiness, pulses, adj])
 
   // Keep the screen awake WHILE THE MEMBER IS USING IT, then let the phone sleep.
   // Holding the lock for the whole session left the display on in their pocket.
@@ -182,25 +201,40 @@ export function Entrenar({ day, week, lastWeek, onClose }: {
     markMedalsSeen(earnedMedalIds(getMyRecords(), gender, cat, currentStreakWeeks(getCheckins()), getSessions().length))
   }, [])
 
-  if (finishing) return <Finish day={day} week={week} lastWeek={lastWeek} prHits={prHits} prCards={prCards} simple={simple} startedAt={startedAt} readiness={readiness} pulses={pulses} onClose={onClose} onBack={() => setFinishing(false)} />
+  // the series count the member is ACTUALLY doing: the plan, plus/minus their
+  // adjustments. Timed blocks and the warm-up are a single "done" — not adjustable.
+  const fixedUnits = (it: Item) => it.type === 'warmup' || (it.type === 'circuit' && it.block.timed)
+  const tgt = (it: Item) => fixedUnits(it) ? unitsOf(it, week) : adjustedTarget(unitsOf(it, week), adj, keyOf(it))
+
+  if (finishing) return <Finish day={day} week={week} lastWeek={lastWeek} prHits={prHits} prCards={prCards} simple={simple} startedAt={startedAt} readiness={readiness} pulses={pulses}
+    recap={sessionRecap(items, week, done, adj, tgt)} onClose={onClose} onBack={() => setFinishing(false)} />
   const item = items[i]
   // a day with no exercises (e.g. a tab with only a warm-up) — don't strand the
   // member on a blank overlay; give them a way back.
   if (!item) return <EmptyDay day={day} onClose={onClose} />
   const isTimed = item.type === 'circuit' && item.block.timed
   const key = keyOf(item)
-  const target = unitsOf(item, week)
+  const target = tgt(item)
+  const base = unitsOf(item, week)
   const doneCount = done[key] ?? 0
+  const swap = item.type === 'single' ? adj.swaps?.[item.ex.id] : undefined
+  const skippedWhy = adj.skipped?.[key]
   const isLast = i === items.length - 1
   // running total of prescription kg already moved this session (footer ticker)
-  const totalKg = Math.round(items.reduce((a, it) => a + itemKgDone(it, week, done[keyOf(it)] ?? 0), 0))
+  const totalKg = Math.round(items.reduce((a, it) => a + itemKgDone(it, week, done[keyOf(it)] ?? 0, adj.swaps), 0))
 
   // Auto-capture a record when a record-eligible lift is completed (a PR vs the
   // member's own best). No manual entry — it just happens when they finish it.
   const captureRecord = (ex: ExerciseRow, marked: number, silent = false): boolean => {
-    const lift = matchRecordLift(ex.name)
+    // A swapped lift is its own lift: the coach's squat is not attempted at all,
+    // and the substitute counts only if IT is record-eligible (and they logged a kg).
+    const sw = adj.swaps?.[ex.id]
+    const lift = matchRecordLift(sw?.name ?? ex.name)
     const gender = getGender()
     if (!lift || !gender || marked <= 0) return false
+    if (sw) return sw.kg != null && landRecord(lift, gender,
+      recordTotal(lift, sw.kg, false, detectImpl(sw.name) === 'barbell'),
+      sw.reps ?? resolveWeek(ex, week).reps ?? ex.reps ?? 0, ex.id, silent)
     const r = resolveWeek(ex, week)
     // a band in the LOAD cell ("Dominadas Pronas · Banda Azul", "50kg x lado Violeta")
     // is assistance on a pull-up and accommodating resistance on a bar — never a mark
@@ -243,6 +277,12 @@ export function Entrenar({ day, week, lastWeek, onClose }: {
     if (kg <= 0 || kg > 500 || reps > 100) return false
     // Far above today's prescription = a typo or another lift, never a PR.
     if (r.load.value != null && kg > plausibleMax(recordTotal(lift, r.load.value, r.load.perSide, barbell), lift)) return false
+    return landRecord(lift, gender, kg, reps, ex.id, silent)
+  }
+
+  /** The mark is measured — is it a PR? If so: board, toast, burst, share card. */
+  const landRecord = (lift: string, gender: NonNullable<ReturnType<typeof getGender>>, kg: number, reps: number, exId: string, silent: boolean): boolean => {
+    if (kg <= 0 || kg > 500 || reps <= 0 || reps > 100) return false
     const client = getClientName() ?? 'Vos'
     const prev = bestOf(getMyRecords().filter((e) => e.lift === lift && e.gender === gender), client)
     if (prev && (kg < prev.kg || (kg === prev.kg && reps <= prev.reps))) return false // not a PR
@@ -250,7 +290,7 @@ export function Entrenar({ day, week, lastWeek, onClose }: {
     const entry = { id: rid(), client, gender, lift, kg, reps, ts: new Date().toISOString(), ...(wc ? { wc } : {}) }
     addMyRecord(entry, reserva)
     if (!reserva) submitRecord(getToken(), entry).catch(() => {})
-    setPrHits((s) => new Set(s).add(ex.id))
+    setPrHits((s) => new Set(s).add(exId))
     if (!silent) {
       setPr({ lift: liftLabel(lift), kg, reps })
       window.setTimeout(() => setPr(null), 3600)
@@ -296,6 +336,8 @@ export function Entrenar({ day, week, lastWeek, onClose }: {
 
   // snapshot what was done for this exercise, to show as "la vez pasada" next time
   const recordLastDone = (ex: ExerciseRow) => {
+    // "la vez pasada" belongs to the coach's lift — a swapped day says nothing about it
+    if (adj.swaps?.[ex.id]) return
     const r = resolveWeek(ex, week)
     const stored = getActual(ex.id)
     const act = topSet(stored)
@@ -334,7 +376,7 @@ export function Entrenar({ day, week, lastWeek, onClose }: {
     setDone((d) => ({ ...d, [key]: n }))
     setFlash(n - 1); window.setTimeout(() => setFlash(-1), 420)
     // float the kg this set just added over the footer volume ticker
-    const delta = itemKgDone(item, week, n) - itemKgDone(item, week, n - 1)
+    const delta = itemKgDone(item, week, n, adj.swaps) - itemKgDone(item, week, n - 1, adj.swaps)
     if (delta > 0) setGain({ kg: delta, id: Date.now() })
     // every marked set drops a bar on the firma — bodyweight/timed work included, at
     // a nominal height, so the session's shape has no silent gaps
@@ -347,10 +389,22 @@ export function Entrenar({ day, week, lastWeek, onClose }: {
     // then stopped short (3 series of a prescribed 4) lost the PR entirely — the mark
     // was hit, the app just never looked. captureRecord only fires when the weight
     // actually beats their own best, so the extra calls are silent no-ops.
+    // marking a series of a lift they'd set aside = they did it after all
+    if (skippedWhy) {
+      setAdj((a) => withSkip(a, key, null))
+      if (item.type === 'single') noteUnskip(item.ex, week)
+    }
     if (item.type === 'single') {
       logSet({ exerciseId: item.ex.id, dayId: day.id, done: n >= target })
       if (item.section !== 'ramp') record = captureRecord(item.ex, n)
-      if (n >= target) recordLastDone(item.ex)
+      if (n >= target) {
+        recordLastDone(item.ex)
+        // more (or fewer) series than planned reaches the coach's note — never the cell
+        if (target !== base) {
+          if (swap) noteSwap(item.ex, week, { ...swap, sets: target })
+          else noteSeries(item.ex, week, target)
+        }
+      }
     } else {
       item.block.exercises.forEach((ex) => {
         if (captureRecord(ex, n)) record = true
@@ -367,8 +421,85 @@ export function Entrenar({ day, week, lastWeek, onClose }: {
     }
   }
 
+  // ---- Ajustar sobre la marcha ----------------------------------------------------
+  const next = () => {
+    if (isLast) { sweepRecords(); setFinishing(true) } else skip()
+  }
+  const addSet = () => setAdj((a) => withExtra(a, key, 1, base))
+  const removeSet = () => setAdj((a) => withExtra(a, key, -1, base))
+  // close this lift at the series already done
+  const cutHere = (reason: AdjustReason) => {
+    setAdj((a) => withCut(a, key, doneCount, base, reason))
+    if (item.type === 'single') {
+      if (swap) noteSwap(item.ex, week, { ...swap, sets: doneCount })
+      else if (item.section !== 'ramp') noteSeries(item.ex, week, doneCount, reason)
+      logSet({ exerciseId: item.ex.id, dayId: day.id, done: true })
+      recordLastDone(item.ex)
+    }
+    setSheet(null)
+    window.setTimeout(next, 260)
+  }
+  // not today: struck on the map, a reason for the coach, on to the next step
+  const skipItem = (reason: AdjustReason) => {
+    setAdj((a) => withSkip(a, key, reason))
+    // ramp (approach) sets are the coach's warm-up for the lift — not worth a note
+    if (item.type === 'single' && item.section !== 'ramp') noteSkip(item.ex, week, reason)
+    setSheet(null)
+    window.setTimeout(next, 200)
+  }
+  const unskip = () => {
+    setAdj((a) => withSkip(a, key, null))
+    if (item.type === 'single') noteUnskip(item.ex, week)
+  }
+  const pickSwap = (sw: Swap) => {
+    if (item.type !== 'single') return
+    setAdj((a) => withSwap(withSkip(a, key, null), item.ex.id, sw))
+    noteSwap(item.ex, week, sw)
+    setSheet(null)
+  }
+  const undoSwap = () => {
+    if (item.type !== 'single') return
+    setAdj((a) => withSwap(a, item.ex.id, null))
+    // back to the coach's lift: if it's already closed at a different count, say so
+    if (doneCount >= target && target !== base) noteSeries(item.ex, week, target, adj.cut?.[key])
+    else noteUnswap(item.ex, week)
+    setSheet(null)
+  }
+  const swapNumbers = (kg: number | null, reps: number | null) => {
+    if (item.type !== 'single' || !swap) return
+    const sw: Swap = { ...swap, ...(kg != null ? { kg } : {}), ...(reps != null ? { reps } : {}) }
+    setAdj((a) => withSwap(a, item.ex.id, sw))
+    noteSwap(item.ex, week, sw)
+  }
+  // "Terminar acá": everything still open is closed honestly — a lift with series
+  // done ends at that count, one never started is marked undone — then the finish.
+  const endHere = (reason: AdjustReason) => {
+    let a: SessionAdjust = { ...adj, endedEarly: reason }
+    for (const it of items) {
+      if (it.type === 'warmup') continue
+      const k = keyOf(it)
+      const d = done[k] ?? 0
+      if (d >= tgt(it) || a.skipped?.[k]) continue
+      const sw = it.type === 'single' ? a.swaps?.[it.ex.id] : undefined
+      const noted = it.type === 'single' && it.section !== 'ramp'
+      if (d === 0) {
+        a = withSkip(a, k, reason)
+        if (noted) noteSkip(it.ex, week, reason)
+      } else if (!fixedUnits(it)) {
+        a = withCut(a, k, d, unitsOf(it, week), reason)
+        if (it.type === 'single' && sw) noteSwap(it.ex, week, { ...sw, sets: d })
+        else if (noted) noteSeries(it.ex, week, d, reason)
+      }
+    }
+    setAdj(a)
+    setSheet(null)
+    sweepRecords()
+    setFinishing(true)
+  }
+  const left = items.filter((it) => it.type !== 'warmup' && (done[keyOf(it)] ?? 0) < tgt(it) && !adj.skipped?.[keyOf(it)]).length
+
   // the record charge on the primary button (single, non-ramp lifts only)
-  const charge = !simple && item.type === 'single' && item.section !== 'ramp'
+  const charge = !simple && !swap && item.type === 'single' && item.section !== 'ramp'
     ? prCharge(item.ex, week, doneCount, target)
     : null
 
@@ -392,7 +523,8 @@ export function Entrenar({ day, week, lastWeek, onClose }: {
           {/* session map: one notch per item so the whole session's shape is visible */}
           <div className="flex-1 min-w-0">
             <SegmentRail current={i}
-              segments={items.map((it) => (done[keyOf(it)] ?? 0) / Math.max(1, unitsOf(it, week)))} />
+              segments={items.map((it) => (done[keyOf(it)] ?? 0) / Math.max(1, tgt(it)))}
+              struck={items.map((it) => !!adj.skipped?.[keyOf(it)])} />
           </div>
           <button onClick={() => setOverview(true)} aria-label="Ver toda la sesión"
             className="h-11 w-11 -mr-2.5 grid place-items-center text-white/60 active:scale-90"><ListChecks size={20} /></button>
@@ -404,8 +536,9 @@ export function Entrenar({ day, week, lastWeek, onClose }: {
       </div>
 
       {overview && (
-        <OverviewSheet items={items} week={week} done={done} current={i}
-          onPick={(idx) => { goTo(idx); setOverview(false) }} onClose={() => setOverview(false)} />
+        <OverviewSheet items={items} week={week} done={done} current={i} tgt={tgt} adj={adj} left={left}
+          onPick={(idx) => { goTo(idx); setOverview(false) }} onClose={() => setOverview(false)}
+          onEnd={() => { setOverview(false); setSheet('end') }} />
       )}
 
       {/* PR toast — the kg count up so a record feels like it lands */}
@@ -440,11 +573,22 @@ export function Entrenar({ day, week, lastWeek, onClose }: {
         {/* the cut: a gold light crosses in the direction of travel, once per step */}
         <div key={`wipe-${i}`} className={`step-wipe ${dir < 0 ? 'step-wipe--back' : ''}`} aria-hidden />
         <div key={i} className={dir < 0 ? 'step-in-back' : 'step-in-fwd'}>
+        {skippedWhy && (
+          <div className="adj-banner mb-3 rounded-card border border-white/12 bg-white/[0.05] px-3 py-2 flex items-center gap-2.5">
+            <CircleSlash size={16} className="text-white/50 shrink-0" />
+            <span className="flex-1 min-w-0 text-xs font-bold text-white/70">Marcado como no hecho · {REASON_LABEL[skippedWhy].toLowerCase()}</span>
+            <button onClick={unskip} className="press shrink-0 min-h-[36px] px-3 rounded-full bg-gold/15 border border-gold/40 text-gold text-xs font-black">Hacerlo igual</button>
+          </div>
+        )}
         {item.type === 'single'
-          ? <SingleView ex={item.ex} dayId={day.id} dayLabel={day.label} section={item.section} week={week} done={doneCount} target={target} flash={flash} simple={simple} onEdit={() => setActualRev((n) => n + 1)} />
+          ? <SingleView ex={item.ex} dayId={day.id} dayLabel={day.label} section={item.section} week={week} done={doneCount} target={target} base={base} flash={flash} simple={simple} onEdit={() => setActualRev((n) => n + 1)}
+              swap={swap} onSwap={() => setSheet('swap')} onSwapNumbers={swapNumbers}
+              onAdd={addSet} onRemove={removeSet} onCut={() => setSheet('cut')}
+              onSets={(n) => setAdj((a) => withExtra(a, key, n - adjustedTarget(base, a, key), base))} />
           : item.type === 'warmup'
             ? <WarmupView text={item.text} />
-            : <CircuitView block={item.block} dayId={day.id} dayLabel={day.label} noteId={`${day.id}-${item.block.tag}${item.dup > 1 ? `-${item.dup}` : ''}`} week={week} round={doneCount} rounds={target} flash={flash} timed={isTimed} simple={simple} />}
+            : <CircuitView block={item.block} dayId={day.id} dayLabel={day.label} noteId={`${day.id}-${item.block.tag}${item.dup > 1 ? `-${item.dup}` : ''}`} week={week} round={doneCount} rounds={target} base={base} flash={flash} timed={isTimed} simple={simple}
+                onAdd={addSet} onRemove={removeSet} onCut={() => setSheet('cut')} />}
         </div>
 
         {/* La carga de récord: on a lift whose closing series would beat the member's
@@ -468,7 +612,7 @@ export function Entrenar({ day, week, lastWeek, onClose }: {
 
         {item.type !== 'warmup' && !isTimed && <div className="mt-4"><RestTimer startSignal={restSignal} /></div>}
 
-        {!simple && item.type === 'single' && singleLoad(item.ex, week) && (() => {
+        {!simple && !swap && item.type === 'single' && singleLoad(item.ex, week) && (() => {
           // this lift's per-side loads across today's items: earlier sets feed the
           // "only add plates" plan; the day max decides if 20s are allowed (DL >50).
           const prior: number[] = []
@@ -523,8 +667,13 @@ export function Entrenar({ day, week, lastWeek, onClose }: {
           )}
           {gain && <span key={gain.id} className="vol-pop">+{Math.round(gain.kg).toLocaleString('es-AR')} kg</span>}
         </div>
-        {!isLast ? (
-          <button onClick={skip} aria-label="Saltar este ejercicio"
+        {item.type !== 'warmup' ? (
+          <button onClick={() => setSheet('skip')} aria-label="Saltar este ejercicio"
+            className="min-h-[44px] px-3 rounded-full flex items-center gap-1.5 text-white/45 text-sm font-bold active:scale-95">
+            Saltar <SkipForward size={15} />
+          </button>
+        ) : !isLast ? (
+          <button onClick={skip} aria-label="Saltar la entrada en calor"
             className="min-h-[44px] px-3 rounded-full flex items-center gap-1.5 text-white/45 text-sm font-bold active:scale-95">
             Saltar <SkipForward size={15} />
           </button>
@@ -532,6 +681,27 @@ export function Entrenar({ day, week, lastWeek, onClose }: {
           <div className="w-[86px]" />
         )}
       </div>
+
+      {/* the adjust sheets — one place, so only one is ever open */}
+      <ReasonSheet open={sheet === 'skip'} onClose={() => setSheet(null)}
+        kicker={`Paso ${i + 1} de ${items.length}`} title={itemLabel(item)}
+        body={doneCount > 0 ? `Ya hiciste ${doneCount} de ${target}. Si cortás acá, usá “Cortar acá” en las series.` : undefined}
+        secondary={!isLast ? { label: 'Volver más tarde', hint: 'Pasás al siguiente y lo retomás desde la lista de la sesión.', icon: <CornerDownRight size={16} />,
+          onClick: () => { setSheet(null); skip() } } : undefined}
+        reasons={REASONS.skip} confirm="No lo hago hoy" onConfirm={skipItem} />
+      <ReasonSheet open={sheet === 'cut'} onClose={() => setSheet(null)}
+        kicker={itemLabel(item)} title={`Cerrar en ${doneCount} de ${target} series`}
+        body="Lo que hiciste queda registrado. Las series que faltan, no."
+        reasons={REASONS.cut} confirm={`Cortar en ${doneCount}`} onConfirm={cutHere} />
+      <ReasonSheet open={sheet === 'end'} onClose={() => setSheet(null)}
+        kicker="Terminar acá" title={left === 1 ? 'Te queda 1 ejercicio' : `Te quedan ${left} ejercicios`}
+        body="Se anotan como no hechos, así tu coach sabe cómo fue de verdad. Lo que ya hiciste cuenta igual."
+        reasons={REASONS.end} confirm="Terminar la sesión" onConfirm={endHere} />
+      {item.type === 'single' && (
+        <SwapSheet open={sheet === 'swap'} onClose={() => setSheet(null)}
+          original={liftName(item.ex) || item.ex.name} pattern={item.ex.pattern} current={swap}
+          onPick={pickSwap} onUndo={undoSwap} />
+      )}
     </div>
   )
 }
@@ -612,20 +782,6 @@ function ReadinessCue({ r }: { r: Readiness }) {
   )
 }
 
-function Dots({ n, done, flash, label }: { n: number; done: number; flash: number; label?: (i: number) => string }) {
-  return (
-    <div className="flex items-center gap-2 mt-6 flex-wrap">
-      {Array.from({ length: n }).map((_, s) => (
-        <div key={s}
-          className={`${label ? 'h-9 px-3 text-xs' : 'h-11 w-11'} rounded-full border-2 flex items-center justify-center font-black transition
-            ${s < done ? 'bg-gold border-gold text-ink' : 'border-white/20 text-white/40'} ${s === flash ? 'dot-pop' : ''}`}>
-          {s < done ? <Check size={label ? 14 : 18} /> : (label ? label(s) : s + 1)}
-        </div>
-      ))}
-    </div>
-  )
-}
-
 /**
  * The series ledger — one editable row per SERIES.
  *
@@ -643,9 +799,10 @@ function Dots({ n, done, flash, label }: { n: number; done: number; flash: numbe
  * full breakdown in the note) but are NOT written back to the routine sheet —
  * there is no single cell that means "the third series only".
  */
-function SetLedger({ ex, dayId, dayLabel, week, count, done, flash, readOnly = false, onEdit }: {
+function SetLedger({ ex, dayId, dayLabel, week, count, planCount, done, flash, readOnly = false, onEdit, onAdd, onRemove, onCut }: {
   ex: ExerciseRow; dayId: string; dayLabel: string; week: number
-  count: number; done: number; flash: number; readOnly?: boolean; onEdit?: () => void
+  count: number; planCount: number; done: number; flash: number; readOnly?: boolean; onEdit?: () => void
+  onAdd: () => void; onRemove: () => void; onCut: () => void
 }) {
   const [open, setOpen] = useState<number | null>(null)
   const [, setRev] = useState(0) // storage is the source of truth; this forces the re-read
@@ -662,7 +819,8 @@ function SetLedger({ ex, dayId, dayLabel, week, count, done, flash, readOnly = f
   const rows = Array.from({ length: count }, (_, i) => {
     const logged = stored?.perSet?.[String(i)]
     const kg = logged?.kg ?? stored?.kg ?? r.load.value
-    const reps = logged?.reps ?? r.plan?.[i] ?? r.reps
+    // a series past the plan repeats the plan's last one
+    const reps = logged?.reps ?? r.plan?.[i] ?? r.plan?.[r.plan.length - 1] ?? r.reps
     const prev = ghostOn ? (last!.perSet?.[String(i)] ?? { kg: last!.kg ?? undefined, reps: last!.reps ?? undefined }) : null
     return { i, kg, reps, prev, edited: !!logged && (logged.kg != null || logged.reps != null) }
   })
@@ -688,7 +846,9 @@ function SetLedger({ ex, dayId, dayLabel, week, count, done, flash, readOnly = f
     const a = getActual(ex.id)
     const top = topSet(a)
     const p = planNumbers(ex, week)
-    commitDid({ ex, week, did: { kg: top?.kg ?? p.kg, reps: p.reps, sets: count },
+    // series count stays the plan's here: an added/cut series is a one-off and goes
+    // to the note when the lift closes (adjust.ts), never into the cell
+    commitDid({ ex, week, did: { kg: top?.kg ?? p.kg, reps: p.reps, sets: p.sets },
       series: setsDetail(a, count), comment: extra.comment || undefined })
     setRev((n) => n + 1)
     onEdit?.()
@@ -712,7 +872,7 @@ function SetLedger({ ex, dayId, dayLabel, week, count, done, flash, readOnly = f
           const delta = prev?.kg != null && kg != null ? Math.round((kg - prev.kg) * 100) / 100 : null
           return (
             <div key={i}
-              className={`rounded-card border transition ${complete ? 'border-gold/30 bg-gold/[0.07]' : current ? 'border-gold/50 bg-gold/[0.10]' : 'border-white/10 bg-white/[0.03]'} ${i === flash ? 'dot-pop' : ''}`}>
+              className={`rounded-card border transition ${complete ? 'border-gold/30 bg-gold/[0.07]' : current ? 'border-gold/50 bg-gold/[0.10]' : i >= planCount ? 'ledger-add border-gold/35 bg-white/[0.02]' : 'border-white/10 bg-white/[0.03]'} ${i === flash ? 'dot-pop' : ''} ${i >= planCount ? 'ledger-row--extra' : ''}`}>
               <button onClick={() => !readOnly && setOpen((o) => (o === i ? null : i))}
                 disabled={readOnly}
                 aria-label={`Serie ${i + 1}`} aria-expanded={open === i}
@@ -746,13 +906,35 @@ function SetLedger({ ex, dayId, dayLabel, week, count, done, flash, readOnly = f
                 {!readOnly && (
                   edited
                     ? <span className="shrink-0 text-[0.55rem] uppercase tracking-micro font-black text-gold/90">Tuyo</span>
-                    : <SlidersHorizontal size={15} className="shrink-0 text-white/30" />
+                    : i >= planCount
+                      ? <span className="shrink-0 text-gold" aria-label="Serie extra"><Plus size={15} strokeWidth={3} /></span>
+                      : <SlidersHorizontal size={15} className="shrink-0 text-white/30" />
                 )}
               </button>
             </div>
           )
         })}
       </div>
+      {!readOnly && (
+        <div className="mt-1.5 flex items-center gap-1.5">
+          <button onClick={() => { onAdd(); try { navigator.vibrate?.(10) } catch { /* no-op */ } }}
+            className="ledger-add press flex-1 min-h-[44px] rounded-card border-2 border-white/15 text-white/55 text-xs font-bold flex items-center justify-center gap-1.5">
+            <Plus size={14} /> Sumar serie
+          </button>
+          {count > planCount && done < count && (
+            <button onClick={onRemove} aria-label="Quitar la última serie extra"
+              className="press min-h-[44px] px-3 rounded-card border border-white/12 text-white/55 text-xs font-bold flex items-center gap-1.5">
+              <Minus size={14} />
+            </button>
+          )}
+          {done > 0 && done < count && (
+            <button onClick={onCut}
+              className="press min-h-[44px] px-3 rounded-card border border-white/12 text-white/60 text-xs font-bold flex items-center gap-1.5">
+              <Scissors size={13} /> Cortar acá
+            </button>
+          )}
+        </div>
+      )}
       {!readOnly && (
         <p className="text-[0.62rem] text-white/40 mt-2">
           Cada serie va con su peso y sus reps. Lo que cambies queda en tu planilla y lo ve el coach.
@@ -908,10 +1090,16 @@ function PrProximity({ ex, week }: { ex: ExerciseRow; week: number }) {
   )
 }
 
-function SingleView({ ex, dayId, dayLabel, section, week, done, target, flash, simple, onEdit }: {
+function SingleView({ ex, dayId, dayLabel, section, week, done, target, base, flash, simple, onEdit, swap, onSwap, onSwapNumbers, onAdd, onRemove, onCut, onSets }: {
   ex: ExerciseRow; dayId: string; dayLabel: string; section: SectionTag; week: number; done: number; target: number; flash: number; simple?: boolean
+  /** the planned series count (target = base ± the member's adjustments) */
+  base: number
   /** fired when a series is logged, so the screen's plate diagram reloads at once */
   onEdit?: () => void
+  swap?: Swap; onSwap: () => void; onSwapNumbers: (kg: number | null, reps: number | null) => void
+  onAdd: () => void; onRemove: () => void; onCut: () => void
+  /** the drum sheet changed the series count — the rail follows */
+  onSets: (n: number) => void
 }) {
   // non-linear weeks (e.g. "4X1+3X3") carry a per-series rep plan — show the reps
   // for each series and mark the current one so it's trainable, not just raw text.
@@ -919,23 +1107,42 @@ function SingleView({ ex, dayId, dayLabel, section, week, done, target, flash, s
   const plan = r.plan
   // series that are NOT interchangeable: a per-series rep plan ("4X1+3X3"), or the
   // day's main lift over several series — those are the ones members work up on.
-  const ledger = section !== 'ramp' && target > 1 && ((plan != null && plan.length > 1) || section === 'big')
+  const ledger = !swap && section !== 'ramp' && target > 1 && ((plan != null && plan.length > 1) || section === 'big')
+  const canAdjust = !simple && section !== 'ramp'
+  const fmtN = (n: number) => n.toLocaleString('es-AR')
   return (
     <>
-      <div className="kicker">
-        {SECTION_LABEL[section]}{r.substitution ? (ex.swappedFrom ? ` · en lugar de ${ex.swappedFrom}` : ' · variante de esta semana') : ''}
+      <div className="flex items-start gap-2">
+        <div className="kicker flex-1 min-w-0 pt-1">
+          {swap
+            ? <>Cambio · en lugar de <span className="text-white/60">{liftName(ex) || ex.name}</span></>
+            : <>{SECTION_LABEL[section]}{r.substitution ? (ex.swappedFrom ? ` · en lugar de ${ex.swappedFrom}` : ' · variante de esta semana') : ''}</>}
+        </div>
+        {canAdjust && (
+          <button onClick={onSwap} aria-label={swap ? 'Cambiar o volver al ejercicio del plan' : 'Cambiar ejercicio'}
+            className={`swap-chip press shrink-0 -mt-1 min-h-[36px] px-3 rounded-full border text-xs font-bold flex items-center gap-1.5
+              ${swap ? 'border-gold/50 bg-gold/12 text-gold' : 'border-white/12 text-white/55'}`}>
+            <ArrowLeftRight size={13} /> {swap ? 'Cambiado' : 'Cambiar'}
+          </button>
+        )}
       </div>
-      <h1 className="heading text-3xl text-white mt-1 mb-1">{liftName(ex) || '—'}</h1>
-      <div className="text-gold text-lg font-black">{setsReps(ex, week)} · {loadText(ex, week)}</div>
-      {plan && plan.length > 1 && (
+      {swap
+        ? <h1 key={swap.name} className="swap-title heading text-3xl text-white mt-1 mb-1">{swap.name}</h1>
+        : <h1 className="heading text-3xl text-white mt-1 mb-1">{liftName(ex) || '—'}</h1>}
+      <div className="text-gold text-lg font-black">
+        {swap
+          ? <>{setsReps(ex, week)} · {swap.kg != null ? `${fmtN(swap.kg)} kg` : <span className="text-white/45">tu peso</span>}</>
+          : <>{setsReps(ex, week)} · {loadText(ex, week)}</>}
+      </div>
+      {!swap && plan && plan.length > 1 && (
         <div className="text-white/60 text-sm font-bold mt-1">
           {plan.length} series · reps {plan.join(' · ')}
         </div>
       )}
-      {!simple && section !== 'ramp' && <div><LastTime exId={ex.id} /></div>}
-      {!simple && section !== 'ramp' && <PrProximity ex={ex} week={week} />}
-      {!simple && <TechniqueChips ex={ex} hideTempo={!simple && !!tempoOf(ex)} />}
-      <div className="mt-4 h-36"><AnimatedExercise name={ex.name} pattern={ex.pattern} /></div>
+      {!simple && !swap && section !== 'ramp' && <div><LastTime exId={ex.id} /></div>}
+      {!simple && !swap && section !== 'ramp' && <PrProximity ex={ex} week={week} />}
+      {!simple && !swap && <TechniqueChips ex={ex} hideTempo={!simple && !!tempoOf(ex)} />}
+      <div className="mt-4 h-36"><AnimatedExercise key={swap?.name ?? ex.name} name={swap?.name ?? ex.name} pattern={ex.pattern} /></div>
       {/* the coach prescribed a tempo — make it followable instead of a dead chip */}
       {!simple && tempoOf(ex) && <div className="mt-4"><TempoPacer value={tempoOf(ex)!} /></div>}
       {/* A lift whose series differ from each other (a per-series rep plan, or any
@@ -944,20 +1151,57 @@ function SingleView({ ex, dayId, dayLabel, section, week, done, target, flash, s
           exercise-level adjust field — four identical rows of 10 reps would be
           noise, and that field can still write back to the coach's cell. */}
       {ledger
-        ? <SetLedger ex={ex} dayId={dayId} dayLabel={dayLabel} week={week} count={target} done={done} flash={flash} readOnly={simple} onEdit={onEdit} />
-        : plan && plan.length > 1
-          ? <Dots n={target} done={done} flash={flash} label={(s) => `${plan[s] ?? ''}`} />
-          : <Dots n={target} done={done} flash={flash} />}
+        ? <SetLedger ex={ex} dayId={dayId} dayLabel={dayLabel} week={week} count={target} planCount={base} done={done} flash={flash} readOnly={simple} onEdit={onEdit}
+            onAdd={onAdd} onRemove={onRemove} onCut={onCut} />
+        : <SeriesStrip n={target} planN={base} done={done} flash={flash} readOnly={!canAdjust}
+            label={!swap && plan && plan.length > 1 ? (s) => `${plan[s] ?? plan[plan.length - 1] ?? ''}` : undefined}
+            onAdd={onAdd} onRemove={onRemove} onCut={onCut} />}
       {!simple && <NoteField id={ex.id} dayId={dayId} name={ex.name} dayLabel={dayLabel} ex={ex} week={week} />}
       {/* let members log their real weight/reps — including accessories with no
           prescribed load (dumbbell curls, machine work, bodyweight + lastre) */}
-      {!simple && section !== 'ramp' && !ledger && <DidField ex={ex} dayId={dayId} dayLabel={dayLabel} week={week} />}
+      {!simple && section !== 'ramp' && !ledger && (swap
+        ? <SwapDidField swap={swap} plan={{ kg: null, reps: r.reps, sets: null }} week={week} original={liftName(ex) || ex.name} onSave={onSwapNumbers} />
+        : <DidField ex={ex} dayId={dayId} dayLabel={dayLabel} week={week} onSets={onSets} />)}
     </>
   )
 }
 
-function CircuitView({ block, dayId, dayLabel, noteId, week, round, rounds, flash, timed, simple }: {
-  block: Block; dayId: string; dayLabel: string; noteId: string; week: number; round: number; rounds: number; flash: number; timed: boolean; simple?: boolean
+/** What the member moved on the substitute lift — the same drum sheet, no plan kg
+ *  (the coach never prescribed this lift), saved into the swap's note line. */
+function SwapDidField({ swap, plan, week, original, onSave }: {
+  swap: Swap; plan: { kg: null; reps: number | null; sets: null }; week: number; original: string
+  onSave: (kg: number | null, reps: number | null) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const fmtN = (n: number) => n.toLocaleString('es-AR')
+  const logged = swap.kg != null || swap.reps != null
+  return (
+    <>
+      <button onClick={() => setOpen(true)}
+        className={`press w-full text-left rounded-card border px-3 py-2.5 flex items-center gap-3 mt-3
+          ${logged ? 'border-gold/25 bg-gold/[0.06]' : 'border-white/10 bg-white/[0.03]'}`}>
+        <div className="flex-1 min-w-0">
+          <span className="did-seal">En lugar de {original}</span>
+          <div className="mt-1 font-black text-white tabular-nums">
+            {logged
+              ? <>{swap.kg != null ? <span className="text-gold">{fmtN(swap.kg)} kg</span> : '—'}{swap.reps != null && <span className="text-white/70"> × {fmtN(swap.reps)}</span>}</>
+              : <span className="text-white/55 text-sm font-bold">Anotá el peso que usaste</span>}
+          </div>
+        </div>
+        <SlidersHorizontal size={15} className="shrink-0 text-white/40" />
+      </button>
+      <DidSheet open={open} onClose={() => setOpen(false)} kicker={`Cambio · Semana ${week}`} title={swap.name}
+        // kg starts at 0 (not null) so the weight drum shows even though the coach
+        // never prescribed a load for this lift; a 0 left untouched means "no weight"
+        plan={plan} initial={{ kg: swap.kg ?? 0, reps: swap.reps ?? plan.reps, sets: null }}
+        perSide={false} showSets={false} hideWhy initialComment="" onSave={(v) => onSave(v.kg ? v.kg : null, v.reps)} />
+    </>
+  )
+}
+
+function CircuitView({ block, dayId, dayLabel, noteId, week, round, rounds, base, flash, timed, simple, onAdd, onRemove, onCut }: {
+  block: Block; dayId: string; dayLabel: string; noteId: string; week: number; round: number; rounds: number; base: number; flash: number; timed: boolean; simple?: boolean
+  onAdd: () => void; onRemove: () => void; onCut: () => void
 }) {
   const g = groupInfo(block)
   const word = g.roundWord === 'series' ? 'Serie' : 'Vuelta'
@@ -996,7 +1240,8 @@ function CircuitView({ block, dayId, dayLabel, noteId, week, round, rounds, flas
           </div>
         ))}
       </div>
-      {!timed && <Dots n={rounds} done={round} flash={flash} label={(s) => `V${s + 1}`} />}
+      {!timed && <SeriesStrip n={rounds} planN={base} done={round} flash={flash} label={(s) => `V${s + 1}`} readOnly={simple}
+        onAdd={onAdd} onRemove={onRemove} onCut={onCut} />}
       {!simple && <NoteField id={noteId} dayId={dayId} name={block.title} dayLabel={dayLabel} />}
     </>
   )
@@ -1044,9 +1289,10 @@ function itemSub(it: Item, week: number): string {
 
 // See the whole session at a glance (to prep equipment for what's next) and jump
 // to any step — WITHOUT leaving Entrenar or losing progress.
-function OverviewSheet({ items, week, done, current, onPick, onClose }: {
+function OverviewSheet({ items, week, done, current, tgt, adj, left, onPick, onClose, onEnd }: {
   items: Item[]; week: number; done: Record<string, number>; current: number
-  onPick: (idx: number) => void; onClose: () => void
+  tgt: (it: Item) => number; adj: SessionAdjust; left: number
+  onPick: (idx: number) => void; onClose: () => void; onEnd: () => void
 }) {
   return (
     <BottomSheet open onClose={onClose} label="Tu sesión de hoy">
@@ -1055,22 +1301,39 @@ function OverviewSheet({ items, week, done, current, onPick, onClose }: {
         <p className="text-white/45 text-xs mb-3">Mirá lo que viene y preparate. Tocá para saltar a un ejercicio.</p>
         <div className="space-y-1.5">
           {items.map((it, idx) => {
-            const complete = (done[keyOf(it)] ?? 0) >= unitsOf(it, week)
+            const k = keyOf(it)
+            const complete = (done[k] ?? 0) >= tgt(it)
             const isCur = idx === current
-            const sub = itemSub(it, week)
+            const skipped = adj.skipped?.[k]
+            const sw = it.type === 'single' ? adj.swaps?.[it.ex.id] : undefined
+            const delta = it.type === 'warmup' ? 0 : tgt(it) - unitsOf(it, week)
+            const sub = skipped ? `No hecho · ${REASON_LABEL[skipped].toLowerCase()}`
+              : sw ? `Cambiado por ${sw.name}`
+                : `${itemSub(it, week)}${delta > 0 ? ` · +${delta} ${delta === 1 ? 'serie' : 'series'}` : delta < 0 ? ` · ${tgt(it)} de ${unitsOf(it, week)} series` : ''}`
             return (
               <button key={idx} onClick={() => onPick(idx)}
                 className={`w-full flex items-center gap-3 rounded-card border p-3 text-left active:scale-[0.99] ${isCur ? 'border-gold/50 bg-gold/[0.10]' : 'border-white/8 bg-white/[0.03]'}`}>
-                {complete ? <CheckCircle2 size={18} className="text-gold shrink-0" /> : <Circle size={18} className={`shrink-0 ${isCur ? 'text-gold' : 'text-white/25'}`} />}
+                {skipped ? <CircleSlash size={18} className="text-white/35 shrink-0" />
+                  : complete ? <CheckCircle2 size={18} className="text-gold shrink-0" />
+                    : sw ? <ArrowLeftRight size={18} className="text-gold/80 shrink-0" />
+                      : <Circle size={18} className={`shrink-0 ${isCur ? 'text-gold' : 'text-white/25'}`} />}
                 <div className="flex-1 min-w-0">
-                  <div className={`font-bold text-sm truncate ${complete ? 'text-white/45 line-through' : 'text-white'}`}>{idx + 1}. {itemLabel(it)}</div>
-                  <div className="text-xs text-white/45 truncate">{sub}</div>
+                  <div className={`font-bold text-sm truncate ${complete || skipped ? 'text-white/45 line-through' : 'text-white'}`}>{idx + 1}. {itemLabel(it)}</div>
+                  <div className={`text-xs truncate ${sw || delta ? 'text-gold/75' : 'text-white/45'}`}>{sub}</div>
                 </div>
                 {isCur && <span className="text-[0.55rem] uppercase tracking-micro font-black text-gold shrink-0">Acá vas</span>}
               </button>
             )
           })}
         </div>
+        {/* closing the day with work left: honest, not hidden — and only offered
+            while there IS work left */}
+        {left > 0 && (
+          <button onClick={onEnd}
+            className="press mt-4 w-full min-h-[52px] rounded-full border border-white/15 text-white/75 font-black text-sm flex items-center justify-center gap-2">
+            <Flag size={16} /> Terminar acá · {left === 1 ? 'queda 1' : `quedan ${left}`}
+          </button>
+        )}
       </div>
     </BottomSheet>
   )
@@ -1190,14 +1453,69 @@ function MedalIntro({ cards, onContinue }: { cards: ShareData[]; onContinue: () 
 const RPE_WORD = (v: number) =>
   v <= 2 ? 'Muy suave' : v <= 4 ? 'Cómodo' : v <= 6 ? 'Exigente' : v <= 8 ? 'Muy duro' : v === 9 ? 'Al límite' : 'Máximo'
 
+// ---- the day as it really went (Ajustar sobre la marcha) ----
+interface RecapLine { label: string; kind: 'skip' | 'swap' | 'series' | 'extra' | 'pending'; text: string }
+interface Recap {
+  done: number; total: number; lines: RecapLine[]; endedEarly?: AdjustReason
+  /** what was actually moved / marked — the plan's numbers would overstate a short day */
+  kg: number; series: number
+}
+function sessionRecap(items: Item[], week: number, done: Record<string, number>, adj: SessionAdjust, tgt: (it: Item) => number): Recap {
+  const lines: RecapLine[] = []
+  let doneN = 0, total = 0, kg = 0, series = 0
+  const fmtN = (n: number) => n.toLocaleString('es-AR')
+  for (const it of items) {
+    if (it.type === 'warmup') continue
+    total++
+    const k = keyOf(it)
+    const d = done[k] ?? 0
+    const label = it.type === 'single' && it.section === 'ramp' ? `${itemLabel(it)} (aprox.)` : itemLabel(it)
+    kg += itemKgDone(it, week, d, adj.swaps)
+    series += d
+    const skipped = adj.skipped?.[k]
+    if (skipped) { lines.push({ label, kind: 'skip', text: `no lo hizo (${REASON_LABEL[skipped].toLowerCase()})` }); continue }
+    if (d > 0) doneN++
+    const sw = it.type === 'single' ? adj.swaps?.[it.ex.id] : undefined
+    if (sw) {
+      const nums = [sw.kg != null ? `${fmtN(sw.kg)} kg` : '', sw.reps != null ? `× ${fmtN(sw.reps)}` : ''].filter(Boolean).join(' ')
+      lines.push({ label, kind: 'swap', text: `cambió por ${sw.name}${nums ? ` · ${nums}` : ''}` })
+    }
+    const base = unitsOf(it, week)
+    const t = tgt(it)
+    if (d === 0) lines.push({ label, kind: 'pending', text: 'sin marcar' })
+    else if (t !== base) {
+      const why = adj.cut?.[k]
+      lines.push(t > base
+        ? { label, kind: 'extra', text: `${t} series (${t - base === 1 ? 'una' : t - base} de más)` }
+        : { label, kind: 'series', text: `${t} de ${base} series${why ? ` (${REASON_LABEL[why].toLowerCase()})` : ''}` })
+    }
+  }
+  // three approach sets of the same lift skipped together read as one line, "×3"
+  const merged: Array<RecapLine & { n: number }> = []
+  for (const l of lines) {
+    const prev = merged[merged.length - 1]
+    if (prev && prev.label === l.label && prev.text === l.text) prev.n++
+    else merged.push({ ...l, n: 1 })
+  }
+  const out = merged.map(({ n, ...l }) => (n > 1 ? { ...l, label: `${l.label} ×${n}` } : l))
+  return { done: doneN, total, lines: out, kg: Math.round(kg), series, ...(adj.endedEarly ? { endedEarly: adj.endedEarly } : {}) }
+}
+
 // ---- finish: session RPE + note, then celebrate + share + medal unlocks ----
-function Finish({ day, week, lastWeek, prHits, prCards, simple, startedAt, readiness, pulses, onClose, onBack }: {
+function Finish({ day, week, lastWeek, prHits, prCards, simple, startedAt, readiness, pulses, recap, onClose, onBack }: {
   day: RoutineDay; week: number; lastWeek?: boolean; prHits: Set<string>; prCards: ShareData[]; simple?: boolean
   startedAt: number; readiness: Readiness | null
   /** kilos moved by each marked set, in order — la firma de la sesión */
   pulses: number[]
+  recap: Recap
   onClose: () => void; onBack: () => void
 }) {
+  // a day that went its own way (cut short, swaps, skips) is told as it was: real
+  // kilos and series instead of the plan's, "6 de 8" instead of "completado"
+  const partial = recap.done < recap.total || recap.lines.length > 0
+  const stats = (): { kg: number; series: number } => (partial ? { kg: recap.kg, series: recap.series } : sessionStats(day, week))
+  const dayName = day.label.replace('DÍA', 'Día')
+  const doneTitle = recap.done < recap.total ? `${dayName} · ${recap.done} de ${recap.total}` : `${dayName} completado`
   // Real time in the room. Clamped: a session left open overnight (iOS keeps the
   // page around) must not report 14 hours to the coach.
   const durationMin = Math.min(240, Math.max(1, Math.round((Date.now() - startedAt) / 60_000)))
@@ -1227,17 +1545,22 @@ function Finish({ day, week, lastWeek, prHits, prCards, simple, startedAt, readi
   // set of columns, so a new field would be silently dropped on the way to the coach.
   const persist = (withRpe: boolean) => {
     const prefix = readiness ? `Llegó: ${READINESS_LABEL[readiness].toLowerCase()}.` : ''
+    // the adjustments ride in the note too (Seguimiento has no column for them)
+    const adjText = [
+      recap.endedEarly ? `Terminó antes (${REASON_LABEL[recap.endedEarly].toLowerCase()}).` : '',
+      recap.lines.length ? `Ajustes: ${recap.lines.map((l) => `${l.label}: ${l.text}`).join('; ')}.` : '',
+    ].filter(Boolean).join(' ')
     const body = withRpe ? note.trim() : ''
-    const full = [prefix, body].filter(Boolean).join(' ')
+    const full = [prefix, adjText, body].filter(Boolean).join(' ')
     return logSession({
       date: localDate(), dayId: day.id, week, dayLabel: day.label, bigOne, durationMin,
-      kg: sessionStats(day, week).kg, // feeds the lifetime odometer + monthly recap
+      kg: stats().kg, // feeds the lifetime odometer + monthly recap
       ...(withRpe ? { rpe } : {}),
       ...(full ? { note: full } : {}),
     })
   }
   const finishData = (): ShareData => {
-    const s = sessionStats(day, week)
+    const s = stats()
     return {
       kind: 'finish', name: getClientName() ?? 'Vos', dayLabel: day.label.replace('DÍA', 'Día'), week,
       totalKg: s.kg, series: s.series, streak: currentStreakWeeks(getCheckins()), durationMin,
@@ -1246,7 +1569,10 @@ function Finish({ day, week, lastWeek, prHits, prCards, simple, startedAt, readi
     }
   }
   // records first (the personal high), then any medal tiers they unlocked
-  const finish = (withRpe: boolean) => { persist(withRpe); clearSessionProgress(); setQueue(pausa ? [] : [...prCards, ...computeUnlockCards()]); setPhase('celebrate') }
+  // once only: Modo Simple calls this from an effect, and a double-run (React dev
+  // StrictMode, a fast double tap) must not log two Seguimiento rows
+  const finished = useRef(false)
+  const finish = (withRpe: boolean) => { if (finished.current) return; finished.current = true; persist(withRpe); clearSessionProgress(); setQueue(pausa ? [] : [...prCards, ...computeUnlockCards()]); setPhase('celebrate') }
   const save = () => finish(true)
   const skip = () => finish(false)
   // Modo Simple skips the "¿Cómo te fue?" step entirely — the session is still
@@ -1256,11 +1582,11 @@ function Finish({ day, week, lastWeek, prHits, prCards, simple, startedAt, readi
   useEffect(() => { if (simple && phase === 'rpe') finishRef.current(false) }, [simple, phase])
 
   if (phase === 'celebrate') {
-    const s = sessionStats(day, week)
+    const s = stats()
     return (
       <>
         <Celebration
-          title={`${day.label.replace('DÍA', 'Día')} completado`}
+          title={doneTitle}
           stats={{ totalKg: s.kg, series: s.series, streak: currentStreakWeeks(getCheckins()), durationMin }}
           intense={prHits.size > 0 || queue.length > 0}
           extra={lastWeek ? 'Cerraste la última semana del ciclo. ¡Avisale a tu coach para armar el próximo!'
@@ -1281,12 +1607,34 @@ function Finish({ day, week, lastWeek, prHits, prCards, simple, startedAt, readi
       onClose={() => { setQueue((q) => q.slice(1)); if (queue.length <= 1) onClose() }} />
   }
   return (
-    <div className="stagger fixed inset-0 z-40 bg-dark-stage flex flex-col px-5 pt-[calc(var(--safe-top)+1rem)] max-w-[448px] mx-auto">
+    <div className="stagger fixed inset-0 z-40 bg-dark-stage flex flex-col px-5 pt-[calc(var(--safe-top)+1rem)] max-w-[448px] mx-auto overflow-y-auto" data-sheet-lock>
       <button onClick={onBack} className="flex items-center gap-1 text-white/55 text-sm font-bold -ml-1 mb-3 self-start">
         <ChevronLeft size={18} /> Volver al entrenamiento
       </button>
-      <div className="kicker">{day.label.replace('DÍA', 'Día')} completado</div>
-      <h1 className="heading text-3xl text-white mt-1 mb-6">¿Cómo te fue?</h1>
+      <div className="kicker">{doneTitle}</div>
+      <h1 className={`heading text-3xl text-white mt-1 ${partial ? 'mb-4' : 'mb-6'}`}>¿Cómo te fue?</h1>
+
+      {/* lo que cambió: exactly what the coach will read, before it's sent */}
+      {partial && recap.lines.length > 0 && (
+        <div className="mb-4 rounded-card border border-white/10 bg-white/[0.03] p-3.5">
+          <div className="kicker mb-2">Lo que cambió hoy</div>
+          <ul className="adj-list space-y-1.5">
+            {recap.lines.map((l, k) => (
+              <li key={k} style={{ ['--i' as string]: k }} className="flex items-start gap-2.5 text-sm">
+                <span className="mt-[0.2rem] shrink-0">{l.kind === 'skip' ? <CircleSlash size={14} className="text-white/40 shrink-0" />
+                  : l.kind === 'swap' ? <ArrowLeftRight size={14} className="text-gold shrink-0" />
+                    : l.kind === 'series' ? <Scissors size={14} className="text-gold/80 shrink-0" />
+                      : l.kind === 'extra' ? <Plus size={14} className="text-gold shrink-0" />
+                      : <Circle size={14} className="text-white/30 shrink-0" />}</span>
+                <span className="flex-1 min-w-0 leading-tight">
+                  <span className={`block font-bold ${l.kind === 'skip' || l.kind === 'pending' ? 'text-white/45 line-through decoration-white/30' : 'text-white/85'}`}>{l.label}</span>
+                  <span className={`block text-xs font-bold ${l.kind === 'skip' || l.kind === 'pending' ? 'text-white/45' : 'text-gold'}`}>{l.text}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <div className="rounded-card glass p-5">
         <div className="flex justify-between items-baseline mb-2">

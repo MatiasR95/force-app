@@ -11,8 +11,10 @@ import { SlidersHorizontal, PenLine } from 'lucide-react'
 // one line: a quiet prompt, or — once logged — the correction itself (coach's
 // number struck in chalk, yours in gold). Tapping opens the drum sheet.
 // `showSets` is off inside circuits (the round count sets the series there).
-export function DidField({ ex, dayId, dayLabel, week, showSets = true, compact = false }: {
+export function DidField({ ex, dayId, dayLabel, week, showSets = true, compact = false, onSets }: {
   ex: ExerciseRow; dayId: string; dayLabel: string; week: number; showSets?: boolean; compact?: boolean
+  /** the series drum moved — Entrenar's series rail follows it */
+  onSets?: (n: number) => void
 }) {
   const [open, setOpen] = useState(false)
   const [played, setPlayed] = useState(0) // bumps after a save → the mark animates once
@@ -35,6 +37,7 @@ export function DidField({ ex, dayId, dayLabel, week, showSets = true, compact =
     // Seguimiento + records + "última vez" keep reading the actual
     saveActual(ex.id, dayId, { kg: v.kg ?? undefined, reps: v.reps ?? undefined, sets: v.sets ?? undefined }, { exName: ex.name, dayLabel })
     commitDid({ ex, week, did: v, comment: extra.comment || undefined })
+    if (showSets && v.sets != null) onSets?.(v.sets)
     setPlayed((n) => n + 1)
   }
 

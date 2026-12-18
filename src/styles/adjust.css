@@ -1,0 +1,54 @@
+/* "Ajustar sobre la marcha" — the editable series rail, swaps, skips, early finish.
+   Motion: an added series springs into the row (the ghost slides over to make room),
+   a removed one folds away; a swap writes the new lift in over the coach's, a skipped
+   step leaves a chalk-struck notch on the session map. */
+
+/* the series row ------------------------------------------------------------- */
+.series-dot--extra { animation: seriesJoin .42s var(--ease-spring) backwards; }
+@keyframes seriesJoin {
+  0%   { scale: .3; opacity: 0; translate: 10px 0; }
+  60%  { opacity: 1; }
+  100% { scale: 1; translate: 0 0; }
+}
+.series-plus {
+  position: absolute; top: -.32rem; right: -.18rem; height: .95rem; min-width: .95rem; padding: 0 .2rem;
+  display: grid; place-items: center; border-radius: 9999px; font-size: .62rem; line-height: 1; font-weight: 900;
+  color: rgb(var(--ink-rgb)); background: rgb(var(--gold-rgb));
+}
+.series-ghost { transition: translate .38s var(--ease-out), border-color .2s, color .2s; }
+.series-ghost:active { border-color: rgb(var(--gold-rgb) / .7); color: rgb(var(--gold-rgb)); }
+.series-delta { animation: swapIn .3s var(--ease-out) backwards; }
+
+/* ledger: the dashed "+ Sumar serie" row */
+.ledger-add { border-style: dashed; }
+.ledger-row--extra { animation: seriesRow .4s var(--ease-spring) backwards; }
+@keyframes seriesRow { from { opacity: 0; translate: 0 -8px; scale: .97; } }
+
+/* the swap: chip on the title, sheet options, title write-in ------------------- */
+.swap-chip { transition: background-color .2s, border-color .2s, color .2s; }
+.swap-opt { animation: swapIn .34s var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 40ms); }
+.swap-tick svg { transition: scale .22s var(--ease-spring); scale: .4; }
+.swap-opt[aria-checked='true'] .swap-tick svg { scale: 1; }
+.swap-title { animation: swapWrite .55s var(--ease-out) backwards; }
+@keyframes swapWrite {
+  from { clip-path: inset(0 100% 0 0); translate: -6px 0; opacity: .3; }
+  to   { clip-path: inset(0 0 0 0); translate: 0 0; opacity: 1; }
+}
+
+/* a skipped step on the session map: struck in chalk, not filled */
+.seg-skip {
+  background: repeating-linear-gradient(-55deg, rgb(var(--fg-rgb) / .34) 0 2px, transparent 2px 5px) !important;
+}
+/* skipped / swapped banner inside the step */
+.adj-banner { animation: swapIn .3s var(--ease-out) backwards; }
+
+/* a skipped lift read back in Plan / Panel: the fact in chalk, not in gold */
+.fix--muted .fix-did { color: rgb(var(--fg-rgb) / .55); }
+
+/* the finish screen's "lo que cambió" list */
+.adj-list > * { animation: swapIn .34s var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 55ms + 120ms); }
+
+@media (prefers-reduced-motion: reduce) {
+  .series-dot--extra, .series-delta, .ledger-row--extra, .swap-opt, .swap-title, .adj-banner, .adj-list > * { animation: none; }
+  .swap-tick svg { transition: none; }
+}

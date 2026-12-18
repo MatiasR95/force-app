@@ -5,6 +5,7 @@
 import type { RecordEntry, Gender } from './records'
 import type { FriccionMemoria } from './friccion'
 import type { ShareData } from './share/types' // type-only: erased at build
+import type { SessionAdjust } from './adjust' // type-only: no import cycle at runtime
 
 export interface SetLog {
   exerciseId: string
@@ -634,6 +635,7 @@ export interface SessionProgress {
   startedAt?: number     // epoch ms the session began — drives the on-screen clock
   readiness?: Readiness  // how the member said they arrived (autorregulación)
   pulses?: number[]      // kg moved by each marked set, in order — the session's firma
+  adjust?: SessionAdjust // series added/cut, swaps, skips, early finish (see adjust.ts)
 }
 
 /** How the member said they turned up today. Coaches read it with the session

@@ -1,5 +1,6 @@
 import type { DoneEntry, ExerciseRow, Routine } from '../../lib/types'
 import { allDone, doneFor, changedNumbers } from '../../lib/done'
+import { entryKind } from '../../lib/adjust'
 import { liftName } from '../TechniqueChips'
 import { relDay } from '../../lib/store'
 import { Correction } from './Correction'
@@ -15,6 +16,8 @@ const shortDate = (iso: string) => {
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('es-AR', { day: 'numeric', month: 'short' }).replace('.', '')
 }
 
+const SEAL = { skip: 'No hecho', swap: 'Cambio', own: 'Tuyo', done: 'Hecho' } as const
+
 /** One row of Plan's day list: the seal + the correction (or the comment alone). */
 export function DoneLine({ entry }: { entry: DoneEntry }) {
   return (
@@ -22,7 +25,7 @@ export function DoneLine({ entry }: { entry: DoneEntry }) {
       {entry.did
         ? <Correction plan={entry.plan} did={entry.did} className="min-w-0" />
         : <span className="text-white/55 truncate">“{entry.comment}”</span>}
-      <span className="did-seal shrink-0 ml-auto">{changedNumbers(entry) ? 'Tuyo' : 'Hecho'}</span>
+      <span className="did-seal shrink-0 ml-auto">{SEAL[entryKind(entry.did) ?? (changedNumbers(entry) ? 'own' : 'done')]}</span>
     </div>
   )
 }

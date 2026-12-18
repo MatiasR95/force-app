@@ -1,4 +1,5 @@
 import { readPrescription } from '../../lib/done'
+import { entryKind } from '../../lib/adjust'
 
 // The signature mark of "lo que hiciste": the coach's number in chalk under a
 // hand-drawn strike, yours written in over it in gold, and the difference.
@@ -49,7 +50,9 @@ export function Correction({ plan, did, play = false, className = '' }: {
   const perSide = /\/lado/.test(did)
   const parsed = b.kg != null || b.reps != null
   if (!plan || !parsed) {
-    return <Fix plan={plan} did={did} play={play} delta={false} className={className} />
+    // a skipped lift isn't "yours" in gold — the plan struck, the fact in chalk
+    const muted = entryKind(did) === 'skip' ? 'fix--muted ' : ''
+    return <Fix plan={plan} did={did} play={play} delta={false} className={`${muted}${className}`} />
   }
   const unit = perSide ? 'kg/lado' : 'kg'
   // a scheme like "4X1+3X3" isn't reps × series: keep its head as plain text
