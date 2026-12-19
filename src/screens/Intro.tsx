@@ -12,6 +12,7 @@ import { BowSvg, FairyLights, GiftBow, OrnamentCap } from '../components/fiestas
 import { Dust, type DustHandle } from '../components/intro/Dust'
 import { Words } from './home/parts'
 import '../styles/intro.css'
+import { expandPulled } from '../lib/pull'
 
 // THE OPENING · "Luz de plataforma".
 // The moment before a lift: the room is dark, a light switches on over the
@@ -155,7 +156,7 @@ export function Intro({ day, days = [], week, onStart }: { day?: RoutineDay; day
   const first = getClientName()?.split(' ')[0] ?? ''
   const streak = currentStreakWeeks(getCheckins())
   const done = useMemo(
-    () => (days.length ? daysTrainedInWeek(days, getSessions(), weekStartOf(localDate())) : 0),
+    () => (days.length ? daysTrainedInWeek(days, expandPulled(getSessions()), weekStartOf(localDate())) : 0),
     [days],
   )
   const big = day?.blocks.find((b) => b.tag === 'big')?.exercises[0] ?? day?.blocks[0]?.exercises[0]

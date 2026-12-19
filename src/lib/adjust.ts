@@ -22,7 +22,7 @@ import { noteTarget } from './sheetWrite'
 import { localDate, queueCellNote, getToken, getActual, topSet } from './store'
 import { syncOutbox } from './api'
 
-export type AdjustReason = 'tiempo' | 'maquina' | 'molestia' | 'costo' | 'decidi' | 'equipo' | 'prefiero' | 'fuerte'
+export type AdjustReason = 'tiempo' | 'maquina' | 'molestia' | 'costo' | 'decidi' | 'equipo' | 'prefiero' | 'fuerte' | 'repetido'
 
 export const REASON_LABEL: Record<AdjustReason, string> = {
   tiempo: 'Por tiempo',
@@ -33,6 +33,7 @@ export const REASON_LABEL: Record<AdjustReason, string> = {
   equipo: 'Faltaba equipo',
   prefiero: 'Preferí otro',
   fuerte: 'Me sentí fuerte',
+  repetido: 'Ya lo cubría otro ejercicio',
 }
 
 /** Reasons offered per decision, most likely first. */
@@ -170,6 +171,16 @@ export function noteSwap(ex: ExerciseRow, week: number, swap: Swap): void {
 /** Undo a swap: back to the coach's lift as planned. */
 export function noteUnswap(ex: ExerciseRow, week: number): void {
   send(ex, week, { did: planTextOf(ex, week), series: '', comment: '' })
+}
+
+/** A lift trained on another day's session (Sumar de otro día): the coach reads
+ *  where it went, next to anything the member already wrote for it. */
+export const PULLED_PREFIX = 'Junto con '
+export function notePulled(ex: ExerciseRow, week: number, withDay: string, superset: boolean): void {
+  const line = `${PULLED_PREFIX}${withDay}${superset ? ' (en superserie)' : ''}`
+  const prev = doneFor(ex, week)?.comment?.trim()
+  const comment = prev && !prev.includes(PULLED_PREFIX) ? `${prev} · ${line}` : line
+  send(ex, week, { comment })
 }
 
 /** How a "lo que hiciste" entry reads in one word (the seal). */

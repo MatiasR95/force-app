@@ -1,0 +1,53 @@
+/* "Sumar de otro día" — pulling lifts from a day not trained yet into today.
+   Motion: a pulled lift slides in from the right (it arrives from another day), the
+   Inicio nudge draws the gold link between today's lift and the other one, and the
+   superserie's braid draws itself between its two Big Ones. */
+
+/* "De Día 4": the tag a pulled lift carries everywhere */
+.pull-tag {
+  display: inline-flex; align-items: center; padding: .12rem .45rem; border-radius: 9999px;
+  font-size: .6rem; font-weight: 900; letter-spacing: .04em; text-transform: none; vertical-align: middle;
+  color: rgb(var(--gold-rgb)); background: rgb(var(--gold-rgb) / .12); border: 1px solid rgb(var(--gold-rgb) / .45);
+}
+
+/* the sheet ------------------------------------------------------------------ */
+.pull-day { animation: swapIn .34s var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 60ms); }
+.pull-row { transition: background-color .2s, border-color .2s; }
+.pull-tick svg { transition: scale .22s var(--ease-spring); scale: .4; }
+.pull-row[aria-checked='true'] .pull-tick svg { scale: 1; }
+.pull-hint { animation: swapIn .3s var(--ease-out) backwards; }
+
+/* Inicio: the nudge ------------------------------------------------------------ */
+.pull-nudge { border-color: rgb(var(--gold-rgb) / .32); }
+.pull-link { position: relative; width: 2.1rem; display: grid; place-items: center; flex: none; }
+.pull-link::before {
+  content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 2px; translate: 0 -50%;
+  background: rgb(var(--gold-rgb)); transform-origin: left; animation: pullLink .7s .35s var(--ease-out) backwards;
+}
+.pull-node {
+  position: relative; width: 1.4rem; height: 1.4rem; border-radius: 9999px; display: grid; place-items: center;
+  background: rgb(var(--gold-rgb)); color: rgb(var(--ink-rgb));
+  animation: pullPulse 2.4s 1.1s ease-in-out 3;
+}
+@keyframes pullLink { from { scale: 0 1; } }
+@keyframes pullPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(var(--gold-rgb) / .45); }
+  50% { box-shadow: 0 0 0 .45rem rgb(var(--gold-rgb) / 0); }
+}
+.pull-other { border-style: dashed; }
+
+/* Hoy: the pulled lift arriving, the superserie braid, the duplicate suggestion --- */
+.pull-slot { animation: pullSlot .7s .2s var(--ease-out) backwards; }
+@keyframes pullSlot { from { opacity: 0; translate: 1.6rem 0; } }
+.pull-braid path { stroke-dasharray: 120; animation: pullBraid 1s .5s var(--ease-out) backwards; }
+@keyframes pullBraid { from { stroke-dashoffset: 120; } to { stroke-dashoffset: 0; } }
+.pull-dup { animation: swapIn .3s var(--ease-out) backwards; }
+
+/* Plan: the arc joining a day to the one it was trained with */
+.pull-tie { stroke-dasharray: 60; animation: pullTie .8s .3s var(--ease-out) backwards; }
+@keyframes pullTie { from { stroke-dashoffset: 60; } to { stroke-dashoffset: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .pull-day, .pull-hint, .pull-slot, .pull-dup, .pull-link::before, .pull-node, .pull-braid path, .pull-tie { animation: none; }
+  .pull-tick svg { transition: none; }
+}

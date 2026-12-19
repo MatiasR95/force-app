@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Routine } from './lib/types'
 import { fetchRoutine, fetchRecords, isDemo, syncOutbox } from './lib/api'
 import { runRivalWatch } from './lib/rivalWatch'
@@ -19,6 +19,10 @@ import { Cuenta } from './screens/Cuenta'
 import { Feriado } from './screens/Feriado'
 import { Intro } from './screens/Intro'
 import { Entrenar } from './screens/Entrenar'
+import { SumarSheet } from './components/pull/SumarSheet'
+import { mergeDay } from './lib/pull'
+import { usePullRev } from './lib/usePull'
+import { getPullPlan } from './lib/store'
 import { useFriccion } from './lib/useFriccion'
 import { PuertaCuota } from './components/friccion/PuertaCuota'
 import { VuelveOro } from './components/friccion/VuelveOro'
@@ -95,6 +99,11 @@ export default function App() {
   }
   const [week, setWeek] = useState<number | null>(null)
   const [training, setTraining] = useState<{ dayIdx: number; week: number } | null>(null)
+  // Sumar de otro día: today's plan re-merges the training day whenever it changes;
+  // `sumarEnHoy` opens the sheet on Hoy (from Inicio's "Elegir otro")
+  const pullRev = usePullRev()
+  const [sumarEntrenar, setSumarEntrenar] = useState(false)
+  const [sumarEnHoy, setSumarEnHoy] = useState(false)
   const [resume, setResume] = useState<{ dayIdx: number; week: number; label: string } | null>(null)
   // An unfinished session from an EARLIER day — offered for closing, not for resuming.
   const [orphan, setOrphan] = useState<{ dayIdx: number; date: string; label: string } | null>(null)
@@ -309,6 +318,10 @@ export default function App() {
 
   // live build but no access token (e.g. the iOS home-screen app was opened without
   // the magic link): guide the member to open their link instead of showing the demo.
+  const trainingDay = useMemo(() => {
+    const d = training != null ? routine?.days[training.dayIdx] : undefined
+    return routine && d ? mergeDay(routine, d, getPullPlan(d.id)) : null
+  }, [routine, training, pullRev])
   if (!isDemo() && !getToken()) return <NeedLink />
   if (error) return <LoadError detail={error} onRetry={load} />
   if (!routine) return <Loading slow={slow} onRetry={load} />
@@ -394,13 +407,15 @@ export default function App() {
 
         <ErrorBoundary key={`${tab}-${histRev}`}>
           <div className={navDir === 0 ? 'screen-in' : navDir > 0 ? 'screen-in-right' : 'screen-in-left'}>
-            {tab === 'inicio' && <Home routine={routine} week={currentWk} suggestedDay={suggestedDay} onTrain={startTraining} onGoRecords={() => { setPanelView('records'); go('panel') }} onGoCuenta={() => go('cuenta')} onPagar={() => { setPagarAlAbrir(true); go('cuenta') }} onFeriado={() => setFeriado(true)} onRefresh={refreshNow}
+            {tab === 'inicio' && <Home routine={routine} week={currentWk} suggestedDay={suggestedDay} onTrain={startTraining}
+              onSumar={(sheet) => { if (sheet) setSumarEnHoy(true); go('hoy') }} onGoRecords={() => { setPanelView('records'); go('panel') }} onGoCuenta={() => go('cuenta')} onPagar={() => { setPagarAlAbrir(true); go('cuenta') }} onFeriado={() => setFeriado(true)} onRefresh={refreshNow}
               covered={intro || feriado || askGender || (askStartDay && routine.days.length > 1)} />}
             {fr.sellada && (tab === 'semana' || (tab === 'hoy' && !paseDeHoy())) ? (
               <Sellada f={fr} titulo={routine.title}
                 onAbrir={() => { setPaseRev((v) => v + 1); if (tab !== 'hoy') go('hoy') }} />
             ) : <>
             {tab === 'hoy' && <Hoy routine={routine} currentWk={currentWk} suggestedDay={suggestedDay}
+              openSumar={sumarEnHoy} onSumarOpened={() => setSumarEnHoy(false)}
               onPickWeek={(w) => { setStartWeek(w); setWeek(null) }}
               onTrain={startTraining} />}
             {tab === 'semana' && <Semana routine={routine} week={wk} currentWk={currentWk} setWeek={setWeek} initialDay={suggestedDay} />}
@@ -484,14 +499,17 @@ export default function App() {
         </>
       )}
 
-      {training != null && routine.days[training.dayIdx] && (
+      {training != null && trainingDay && (
         <ErrorBoundary onReset={() => setTraining(null)}>
           <Entrenar
-            day={routine.days[training.dayIdx]}
+            day={trainingDay}
             week={training.week}
             lastWeek={routine.totalWeeks > 1 && training.week >= routine.totalWeeks}
             onClose={endTraining}
+            onSumar={() => setSumarEntrenar(true)}
           />
+          <SumarSheet open={sumarEntrenar} onClose={() => setSumarEntrenar(false)}
+            routine={routine} today={routine.days[training.dayIdx]} week={training.week} />
         </ErrorBoundary>
       )}
 

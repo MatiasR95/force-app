@@ -80,6 +80,7 @@ export interface ExerciseRow {
   weekCols?: Record<number, number> // every "Semana N" column of this day, blank cells included (writeback target)
   done?: Record<number, DoneEntry>  // what the member really did per week, read back from the sheet note
   swappedFrom?: string       // set by liftOfWeek: the base lift a variation week replaced ("Z Press")
+  fromDay?: { id: string; label: string } // pulled into today's session from another day (see pull.ts)
 }
 
 /** One week of "what I really did" for one exercise. The strings are the app's own

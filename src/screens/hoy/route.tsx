@@ -225,8 +225,12 @@ export function RampLadder({ blocks, bigBlocks, week, onPick }: {
 const plateH = (kg: number) => (kg >= 20 ? 2.75 : kg >= 15 ? 2.4 : kg >= 10 ? 2 : kg >= 5 ? 1.5 : kg >= 2.5 ? 1.15 : 0.85)
 
 /** The Big One as a hero: the lift moving, its numbers counting up, the plates per side. */
-export function BigOneCard({ ex: row, week, on, tip, onPick }: {
+export function BigOneCard({ ex: row, week, on, tip, onPick, tag, kicker }: {
   ex: ExerciseRow; week: number; on: boolean; tip?: string; onPick: (ex: ExerciseRow) => void
+  /** "De Día 4": a lift pulled in from another day */
+  tag?: string
+  /** replaces "Serie principal" (the superserie's A1 / A2) */
+  kicker?: string
 }) {
   const ex = liftOfWeek(row, week)
   const r = resolveWeek(row, week)
@@ -241,7 +245,7 @@ export function BigOneCard({ ex: row, week, on, tip, onPick }: {
   const dec = (n: number) => (Number.isInteger(n) ? 0 : n * 2 === Math.round(n * 2) ? 1 : 2)
   return (
     <button onClick={() => onPick(ex)} className="widget widget-hero press w-full text-left p-4 block">
-      <div className="kicker">Serie principal</div>
+      <div className="kicker flex items-center gap-2">{kicker ?? 'Serie principal'}{tag && <span className="pull-tag">{tag}</span>}</div>
       <div className="heading text-[1.45rem] leading-tight text-white mt-1">{liftName(ex)}</div>
       <SwapNote ex={ex} />
       <div className="lift-stage relative h-[7.5rem] w-[8.5rem] mx-auto -mt-1">
