@@ -176,8 +176,8 @@ export function noteUnswap(ex: ExerciseRow, week: number): void {
 /** A lift trained on another day's session (Sumar de otro día): the coach reads
  *  where it went, next to anything the member already wrote for it. */
 export const PULLED_PREFIX = 'Junto con '
-export function notePulled(ex: ExerciseRow, week: number, withDay: string, superset: boolean): void {
-  const line = `${PULLED_PREFIX}${withDay}${superset ? ' (en superserie)' : ''}`
+export function notePulled(ex: ExerciseRow, week: number, withDay: string, superset: boolean, inPlaceOf?: string): void {
+  const line = `${PULLED_PREFIX}${withDay}${superset ? ' (en superserie)' : ''}${inPlaceOf ? `, en lugar de ${inPlaceOf}` : ''}`
   const prev = doneFor(ex, week)?.comment?.trim()
   const comment = prev && !prev.includes(PULLED_PREFIX) ? `${prev} · ${line}` : line
   send(ex, week, { comment })

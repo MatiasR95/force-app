@@ -153,18 +153,20 @@ export function JumpBar({ stops, active, onJump, barRef }: {
   )
 }
 
-export function WarmChips({ text }: { text: string }) {
-  const items = warmItems(text)
+export function WarmChips({ text, parts }: { text: string; parts?: Array<{ text: string; from?: string }> }) {
+  // a pulled Big One brought its own moves: each chip knows which day it comes from
+  const items = parts ? parts.flatMap((p) => warmItems(p.text).map((it) => ({ ...it, from: p.from }))) : warmItems(text).map((it) => ({ ...it, from: undefined as string | undefined }))
   const [done, setDone] = useState<boolean[]>(() => items.map(() => false))
   // one long free-text line (no "+" between moves) reads better as prose
   if (items.length === 1 && items[0].name.length > 48) return <p className="text-white/75 text-sm leading-relaxed">{text}</p>
   return (
     <div className="flex flex-wrap gap-2">
       {items.map((it, i) => (
-        <button key={i} className="hoy-wchip" aria-pressed={done[i]}
+        <button key={i} className={`hoy-wchip ${it.from ? 'pull-wchip' : ''}`} style={{ ['--i' as string]: i }} aria-pressed={done[i]}
           onClick={() => setDone((d) => d.map((x, j) => (j === i ? !x : x)))}>
           <span className="hoy-ck" aria-hidden><Check size={12} strokeWidth={3} /></span>
           <span>{it.name}{it.dose && <> <b>{it.dose}</b></>}</span>
+          {it.from && <span className="pull-tag ml-0.5">{it.from}</span>}
         </button>
       ))}
     </div>
@@ -283,8 +285,8 @@ export function BigOneCard({ ex: row, week, on, tip, onPick, tag, kicker }: {
   )
 }
 
-export function OtherBlock({ block, week, onPick }: { block: Block; week: number; onPick: (ex: ExerciseRow) => void }) {
+export function OtherBlock({ block, week, onPick, onSwap }: { block: Block; week: number; onPick: (ex: ExerciseRow) => void; onSwap?: (ex: ExerciseRow) => void }) {
   return block.circuit
-    ? <CircuitCard block={block} week={week} onPick={onPick} bare />
-    : <PlainBlock block={block} week={week} onPick={onPick} bare />
+    ? <CircuitCard block={block} week={week} onPick={onPick} bare onSwap={block.timed ? undefined : onSwap} />
+    : <PlainBlock block={block} week={week} onPick={onPick} bare onSwap={onSwap} />
 }

@@ -81,6 +81,7 @@ export interface ExerciseRow {
   done?: Record<number, DoneEntry>  // what the member really did per week, read back from the sheet note
   swappedFrom?: string       // set by liftOfWeek: the base lift a variation week replaced ("Z Press")
   fromDay?: { id: string; label: string } // pulled into today's session from another day (see pull.ts)
+  inPlaceOf?: { id: string; name: string } // ...and trained IN PLACE OF this lift of today's (it takes its slot)
 }
 
 /** One week of "what I really did" for one exercise. The strings are the app's own

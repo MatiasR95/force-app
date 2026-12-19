@@ -3,7 +3,7 @@ import { Spine } from './ui'
 import { setsReps, loadText, repsText, liftName } from './TechniqueChips'
 import { AnimatedExercise } from './AnimatedExercise'
 import { circuitRounds, liftOfWeek } from '../lib/week'
-import { Flame, ChevronRight, Repeat, Layers, Zap } from 'lucide-react'
+import { Flame, ChevronRight, Repeat, Layers, Zap, ArrowLeftRight, X } from 'lucide-react'
 import { doneFor } from '../lib/done'
 import { DoneLine } from './did/DoneBits'
 
@@ -48,8 +48,10 @@ export function DayView({ day, week, onPick }: {
   )
 }
 
-export function PlainBlock({ block, week, onPick, bare = false }: {
+export function PlainBlock({ block, week, onPick, bare = false, onSwap }: {
   block: Block; week: number; onPick: (ex: ExerciseRow) => void; bare?: boolean
+  /** Hoy: the ⇄ beside a lift — swap it for one of another day (or undo the swap) */
+  onSwap?: (ex: ExerciseRow) => void
 }) {
   return (
     <section>
@@ -58,17 +60,19 @@ export function PlainBlock({ block, week, onPick, bare = false }: {
         {block.exercises.map((row) => {
           // on a variation week the coach swapped the lift inside the "Semana N" cell
           const ex = liftOfWeek(row, week)
-          return (
+          const relay = !!row.inPlaceOf
+          const card = (
           <button
             key={ex.id}
             onClick={() => onPick(ex)}
             className={`w-full text-left flex items-stretch gap-3 rounded-card border p-3 transition active:scale-[0.99]
-              ${block.tag === 'big' ? 'bg-gold/10 border-gold/30' : 'bg-white/[0.035] border-white/8'}`}
+              ${block.tag === 'big' ? 'bg-gold/10 border-gold/30' : relay ? 'relay-card bg-gold/[0.06] border-gold/35' : 'bg-white/[0.035] border-white/8'}
+              ${onSwap ? 'pr-14' : ''}`}
           >
             {block.tag === 'big' && <Spine />}
             <AnimatedExercise name={ex.name} pattern={ex.pattern} size="thumb" />
             <div className="flex-1 min-w-0">
-              <div className="font-bold text-white truncate">{liftName(ex) || '—'}</div>
+              <RelayName row={row} name={liftName(ex) || '—'} className="font-bold text-white" />
               <SwapNote ex={ex} />
               {/* a week the member already trained reads as done: the coach's plan
                   in chalk, what they really did in gold */}
@@ -81,17 +85,50 @@ export function PlainBlock({ block, week, onPick, bare = false }: {
                 )
               })()}
             </div>
-            <ChevronRight size={18} className="self-center text-white/30 shrink-0" />
+            {!onSwap && <ChevronRight size={18} className="self-center text-white/30 shrink-0" />}
           </button>
           )
+          if (!onSwap) return card
+          return <div key={ex.id} className="relative">{card}<SwapKnob row={row} onSwap={onSwap} /></div>
         })}
       </div>
     </section>
   )
 }
 
-export function CircuitCard({ block, week, onPick, bare = false }: {
+/** A lift's name; when it took another lift's place, the replaced one steps down
+ *  above it in chalk (the relevo) and the day it came from rides along. */
+function RelayName({ row, name, className }: { row: ExerciseRow; name: string; className: string }) {
+  return (
+    <>
+      {row.inPlaceOf && (
+        <div className="relay-out text-[0.68rem] text-white/40 truncate">
+          <span className="line-through decoration-white/35">{row.inPlaceOf.name}</span>
+        </div>
+      )}
+      <div className={`${className} truncate ${row.inPlaceOf ? 'relay-in' : ''}`}>{name}</div>
+      {row.fromDay && <span className="pull-tag mt-0.5">De {row.fromDay.label}</span>}
+    </>
+  )
+}
+
+/** Hoy's ⇄: swap the lift for one of another day, or (on a swapped one) go back. */
+function SwapKnob({ row, onSwap }: { row: ExerciseRow; onSwap: (ex: ExerciseRow) => void }) {
+  const relay = !!row.inPlaceOf
+  const name = liftName(row) || row.name
+  return (
+    <button onClick={() => onSwap(row)}
+      aria-label={relay ? `Volver a ${row.inPlaceOf!.name} o cambiar` : row.fromDay ? `Quitar ${name}` : `Cambiar ${name} por otro de tu semana`}
+      className={`swap-knob press absolute right-2 top-1/2 -translate-y-1/2 h-11 w-11 grid place-items-center rounded-full border
+        ${relay ? 'border-gold/60 bg-gold/15 text-gold' : 'border-white/12 bg-black/20 text-white/55'}`}>
+      {row.fromDay && !relay ? <X size={16} /> : <ArrowLeftRight size={16} />}
+    </button>
+  )
+}
+
+export function CircuitCard({ block, week, onPick, bare = false, onSwap }: {
   block: Block; week: number; onPick: (ex: ExerciseRow) => void; bare?: boolean
+  onSwap?: (ex: ExerciseRow) => void
 }) {
   const rounds = circuitRounds(block, week)
   const g = groupInfo(block)
@@ -110,13 +147,13 @@ export function CircuitCard({ block, week, onPick, bare = false }: {
         <div className="divide-y divide-white/8">
           {block.exercises.map((row, i) => {
             const ex = liftOfWeek(row, week)
-            return (
+            const card = (
             <button key={ex.id} onClick={() => onPick(ex)}
-              className="w-full text-left flex items-center gap-3 px-3.5 py-2.5 active:bg-white/5">
+              className={`w-full text-left flex items-center gap-3 px-3.5 py-2.5 active:bg-white/5 ${onSwap ? 'pr-14' : ''} ${row.inPlaceOf ? 'relay-card bg-gold/[0.05]' : ''}`}>
               <span className="text-gold/60 font-black text-xs w-3 shrink-0">{i + 1}</span>
               <AnimatedExercise name={ex.name} pattern={ex.pattern} size="thumb" />
               <div className="flex-1 min-w-0">
-                <div className="font-bold text-white text-sm truncate">{liftName(ex) || '—'}</div>
+                <RelayName row={row} name={liftName(ex) || '—'} className="font-bold text-white text-sm" />
                 <SwapNote ex={ex} />
                 {(() => {
                   const d = doneFor(ex, week)
@@ -127,9 +164,10 @@ export function CircuitCard({ block, week, onPick, bare = false }: {
                   )
                 })()}
               </div>
-              <ChevronRight size={16} className="text-white/30 shrink-0" />
+              {!onSwap && <ChevronRight size={16} className="text-white/30 shrink-0" />}
             </button>
             )
+            return onSwap ? <div key={ex.id} className="relative">{card}<SwapKnob row={row} onSwap={onSwap} /></div> : card
           })}
         </div>
       </div>

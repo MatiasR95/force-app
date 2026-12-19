@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import type { Block, ExerciseRow, RoutineDay, SectionTag } from './types'
 import {
   pairing, familyOf, pendingDays, currentRotation, expandPulled, mergeDay, coveredDays,
-  suggestPull, slotsLeft, togglePick, type PullPlan,
+  suggestPull, slotsLeft, togglePick, setSwap, replaceWith, suggestSwap, swapScore, weekLifts, type PullPlan,
 } from './pull'
 import { rotationWeek } from './week'
 
@@ -191,5 +191,93 @@ describe('the Inicio nudge', () => {
     expect(slotsLeft({ today: '2026-12-19', trainedToday: false })).toBe(2)
     expect(slotsLeft({ today: '2026-12-19', trainedToday: true })).toBe(1)
     expect(slotsLeft({ today: '2026-12-16', turnoDays: ['2026-12-18'], trainedToday: false })).toBe(2)
+  })
+})
+
+// Matias, 19 Dec 2026: Día de Hombros (Z press) — he brought Dominadas Supinas from
+// Tracción IN PLACE OF the Remo en Polea Supinado, and changed single accessories.
+describe('en lugar de (swap model)', () => {
+  const hombros: RoutineDay = {
+    ...day(7, 'Z Press', ['Remo en Polea Supinado', 'Vuelos Laterales', 'Press Inclinado Mancuernas'], true),
+    warmup: 'Flexiones de brazo 8 x 2 + Tríceps Banda 12 x 2 + Movilidad Hombros 6 x 2',
+  }
+  const traccion: RoutineDay = {
+    ...day(8, 'Dominadas Supinas', ['Press Mancuernas', 'Remo Barra Erguido', 'Cyclist Squat'], true),
+    warmup: 'Remo Banda Verde 20 x 2 + Band Pull apart 8 x 2 + Flexiones de Brazo 10x2',
+  }
+  const r = { days: [hombros, traccion] }
+  const base: PullPlan = { date: '2026-12-19', dayId: 'd7', picks: [] }
+
+  it('suggests the lift a pulled one most likely replaces', () => {
+    expect(suggestSwap(traccion.blocks[1].exercises[0], hombros)?.name).toBe('Remo en Polea Supinado') // dominadas → a pull
+    expect(suggestSwap({ name: 'Remo Barra Erguido', pattern: 'other' }, hombros)?.name).toBe('Vuelos Laterales') // traps/delts
+    expect(suggestSwap({ name: 'Press Mancuernas', pattern: 'other' }, hombros)?.name).toBe('Press Inclinado Mancuernas')
+    expect(suggestSwap({ name: 'Cyclist Squat', pattern: 'other' }, hombros)).toBeNull() // nothing like it today: added
+    expect(suggestSwap(traccion.blocks[1].exercises[0], hombros, new Set(['d7-x2']))).toBeNull()
+  })
+  it('remo erguido is shoulders, not a row', () => {
+    expect(familyOf({ name: 'Remo Barra Erguido', pattern: 'pull' })).toBe('delts')
+    expect(familyOf({ name: 'Remo al mentón', pattern: 'pull' })).toBe('delts')
+    expect(familyOf({ name: 'Remo en Polea Supinado', pattern: 'pull' })).toBe('hpull')
+    expect(swapScore({ name: 'Bíceps curl', pattern: 'other' }, { name: 'Tríceps francés', pattern: 'other' })).toBe(0)
+  })
+  it('a pulled Big One replaces an accessory: Big One spot, the accessory goes, warm-ups combine', () => {
+    let p = togglePick(base, 'd8', ['d8-x1'], true)
+    p = setSwap(p, 'd8-x1', 'd7-x2')
+    const m = mergeDay(r, hombros, p)
+    const names = m.blocks.flatMap((b) => b.exercises).map((e) => e.name)
+    expect(names).not.toContain('Remo en Polea Supinado')
+    expect(m.blocks.find((b) => b.tag === 'big')!.exercises.map((e) => e.name)).toEqual(['Z Press'])
+    const dom = m.blocks.flatMap((b) => b.exercises).find((e) => e.name === 'Dominadas Supinas' && !e.isWarmupRamp)!
+    expect(dom.inPlaceOf?.name).toBe('Remo en Polea Supinado')
+    expect(m.replaced?.map((x) => [x.out.name, x.by.name])).toEqual([['Remo en Polea Supinado', 'Dominadas Supinas']])
+    expect(m.superset?.ids).toEqual(['d7-x1', 'd8-x1']) // push + pull still a superserie
+    // warm-up: today's 3 + Tracción's 2 new ones (Flexiones de brazo is not repeated)
+    expect(m.warmParts?.map((w) => w.from ?? 'hoy')).toEqual(['hoy', 'hoy', 'hoy', 'Día 8', 'Día 8'])
+    expect(m.warmup).toContain('Band Pull apart 8 x 2')
+    expect(m.warmup.match(/Flexiones/gi)?.length).toBe(1)
+  })
+  it('a single accessory takes the replaced one\'s slot, same block, same position', () => {
+    let p = togglePick(base, 'd8', ['d8-x2', 'd8-x3', 'd8-x4'], true)
+    p = setSwap(p, 'd8-x2', 'd7-x4') // Press Mancuernas for Press Inclinado Mancuernas
+    p = setSwap(p, 'd8-x3', 'd7-x3') // Remo Barra Erguido for Vuelos Laterales
+    const m = mergeDay(r, hombros, p)
+    const acc = m.blocks.filter((b) => b.tag === 'accessory')
+    expect(acc).toHaveLength(1) // no "Accesorios · de Día 8" block
+    expect(acc[0].exercises.map((e) => e.name)).toEqual(['Remo en Polea Supinado', 'Remo Barra Erguido', 'Press Mancuernas', 'Cyclist Squat'])
+    expect(acc[0].exercises[3].inPlaceOf).toBeUndefined() // added, replaced nothing
+    expect(m.warmParts).toBeUndefined() // no Big One pulled: today's warm-up as is
+  })
+  it('one of today\'s lifts is replaced by one pulled lift at most; unpicking clears it', () => {
+    let p = togglePick(base, 'd8', ['d8-x1', 'd8-x2'], true)
+    p = setSwap(p, 'd8-x1', 'd7-x2')
+    p = setSwap(p, 'd8-x2', 'd7-x2')
+    expect(p.swap).toEqual({ 'd8-x2': 'd7-x2' })
+    p = togglePick(p, 'd8', ['d8-x2'], false)
+    expect(p.swap).toBeUndefined()
+  })
+  it('replace mode: pick, change your mind, undo', () => {
+    let p = replaceWith(base, 'd7-x2', 'd8', 'd8-x1')
+    expect(p.picks).toEqual([{ dayId: 'd8', exIds: ['d8-x1'] }])
+    expect(p.swap).toEqual({ 'd8-x1': 'd7-x2' })
+    p = replaceWith(p, 'd7-x2', 'd8', 'd8-x3')
+    expect(p.picks).toEqual([{ dayId: 'd8', exIds: ['d8-x3'] }])
+    expect(p.swap).toEqual({ 'd8-x3': 'd7-x2' })
+    p = replaceWith(p, 'd7-x2', 'd8', null)
+    expect(p.picks).toEqual([])
+    expect(p.swap).toBeUndefined()
+  })
+})
+
+describe('weekLifts (swap in the middle of Entrenar)', () => {
+  const hombros: RoutineDay = { ...day(7, 'Z Press', ['Remo en Polea Supinado', 'Vuelos Laterales'], true) }
+  const traccion: RoutineDay = { ...day(8, 'Dominadas Supinas', ['Press Mancuernas', 'Remo Barra Erguido'], true) }
+  const piernas: RoutineDay = { ...day(9, 'Sentadilla', ['Cyclist Squat', 'Remo con mancuerna']) }
+  const r = { days: [hombros, traccion, piernas] }
+  it('ranks the same job first, pending days before trained ones, never ramps or today', () => {
+    const w = weekLifts(r, 'd7', { name: 'Remo en Polea Supinado', pattern: 'pull' }, new Set(['d8']))
+    expect(w.slice(0, 2).map((x) => [x.ex.name, x.pending])).toEqual([['Remo con mancuerna', false], ['Dominadas Supinas', true]])
+    expect(w.every((x) => x.dayId !== 'd7' && !x.ex.isWarmupRamp)).toBe(true)
+    expect(w.find((x) => x.ex.name === 'Dominadas Supinas')?.big).toBe(true)
   })
 })

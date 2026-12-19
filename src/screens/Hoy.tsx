@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { Routine, ExerciseRow } from '../lib/types'
 import { BottomSheet } from '../components/ui'
 import { ExerciseSheet } from './ExerciseSheet'
-import { Dumbbell, History, TriangleAlert, Repeat, CheckCircle2, Circle, ArrowRight, Flag, Quote, Plus, Undo2 } from 'lucide-react'
+import { Dumbbell, History, TriangleAlert, Repeat, CheckCircle2, Circle, ArrowRight, Flag, Quote, Plus, Undo2, ArrowLeftRight } from 'lucide-react'
 import { lastSession, localDate, getSessions, getSession, getPullPlan, setPullPlan, getCycleBaseline } from '../lib/store'
 import { weekStartOf } from '../lib/metrics'
 import { planWeek, resolveWeek } from '../lib/week'
@@ -11,7 +11,7 @@ import { coachTip } from '../lib/coachTips'
 import { liftName } from '../components/TechniqueChips'
 import { Words } from './home/parts'
 import { buildStops, useRouteScroll, Node, JumpBar, WarmChips, RampLadder, BigOneCard, OtherBlock } from './hoy/route'
-import { expandPulled, mergeDay, pendingDays } from '../lib/pull'
+import { expandPulled, mergeDay, pendingDays, togglePick, replaceWith } from '../lib/pull'
 import { usePullRev } from '../lib/usePull'
 import { SumarSheet } from '../components/pull/SumarSheet'
 
@@ -59,13 +59,24 @@ export function Hoy({ routine, currentWk, suggestedDay, onPickWeek, onTrain, ope
   // Sumar de otro día: today's route with the lifts pulled in from other days
   const pullRev = usePullRev()
   const [sumar, setSumar] = useState(false)
+  // ⇄ on one of today's lifts: swap it for a lift of another day
+  const [swapFor, setSwapFor] = useState<ExerciseRow | null>(null)
   useEffect(() => { if (openSumar) { setSumar(true); onSumarOpened?.() } }, [openSumar]) // eslint-disable-line react-hooks/exhaustive-deps
   const plan = dayIdx === suggestedDay ? getPullPlan(baseDay.id) : null
   const day = useMemo(() => mergeDay(routine, baseDay, plan), [routine, baseDay, pullRev]) // eslint-disable-line react-hooks/exhaustive-deps
   const canSumar = dayIdx === suggestedDay && (!!plan || pendingDays(routine, getSessions().slice(getCycleBaseline()), baseDay.id).length > 0)
   const setApart = (apart: boolean) => plan && setPullPlan({ ...plan, apart })
   const setDrop = (id: string, on: boolean) => plan && setPullPlan({ ...plan, drop: on ? [...(plan.drop ?? []), id] : (plan.drop ?? []).filter((x) => x !== id) })
-  const pulledLabels = (day.pulledFrom ?? []).map((p) => p.label)
+  const pulledLabels = (day.pulledFrom ?? []).filter((p) => p.big.length).map((p) => p.label) // a swapped accessory doesn't make it "Día 1 + Día 3"
+  const canSwap = dayIdx === suggestedDay
+  const onSwap = (row: ExerciseRow) => {
+    try { navigator.vibrate?.(8) } catch { /* no-op */ }
+    const own = (id: string) => baseDay.blocks.flatMap((b) => b.exercises).find((e) => e.id === id) ?? null
+    if (row.inPlaceOf) { setSwapFor(own(row.inPlaceOf.id)); return }
+    if (row.fromDay && plan) { setPullPlan(togglePick(plan, row.fromDay.id, [row.id], false)); return }
+    setSwapFor(row)
+  }
+  const undoRelay = (todayId: string) => plan && setPullPlan(replaceWith(plan, todayId, '', null))
   const weekly = routine.style === 'weekly'
   // the member's week as-is: a week this day doesn't list repeats the previous one
   // inside resolveWeek, it is NOT a different week (see planWeek)
@@ -182,7 +193,9 @@ export function Hoy({ routine, currentWk, suggestedDay, onPickWeek, onTrain, ope
         {stops.map((s, i) => {
           const on = i < st.on
           if (s.kind === 'warm') return (
-            <Node key={s.key} on={on} title={s.title}><WarmChips text={day.warmup} /></Node>
+            <Node key={s.key} on={on} title={s.title} aside={day.warmParts ? `+ ${[...new Set(day.warmParts.filter((w) => w.from).map((w) => w.from))].join(' · ')}` : undefined}>
+              <WarmChips text={day.warmup} parts={day.warmParts} />
+            </Node>
           )
           if (s.kind === 'ramp') {
             const kgs = rampKgs
@@ -201,7 +214,23 @@ export function Hoy({ routine, currentWk, suggestedDay, onPickWeek, onTrain, ope
               const pos = sup ? (sup.ids[0] === ex.id ? 'A1' : sup.ids[1] === ex.id ? 'A2' : undefined) : undefined
               const card = <BigOneCard key={ex.id} ex={ex} week={effWeek} on={on} tip={j === 0 ? tip : undefined} onPick={setPicked}
                 tag={ex.fromDay ? `De ${ex.fromDay.label}` : undefined} kicker={pos ? (ex.fromDay ? pos : `${pos} · ${baseDay.label.replace('DÍA', 'Día')}`) : undefined} />
-              return ex.fromDay ? <div key={ex.id} className="pull-slot">{card}</div> : card
+              const relay = day.replaced?.find((x) => x.by.id === ex.id)
+              return ex.fromDay ? (
+                <div key={ex.id} className="pull-slot">
+                  {card}
+                  {relay && (
+                    <div className="relay-strip mt-1.5 flex items-center gap-2 rounded-2xl border border-gold/30 bg-gold/[0.06] pl-3 pr-1 py-1">
+                      <ArrowLeftRight size={14} className="text-gold shrink-0" />
+                      <span className="flex-1 min-w-0 text-[0.75rem] text-white/70 truncate">
+                        En lugar de <s className="text-white/45 decoration-white/35">{liftName(relay.out) || relay.out.name}</s>
+                      </span>
+                      <button onClick={() => undoRelay(relay.out.id)} className="press shrink-0 min-h-[40px] px-3 rounded-full text-white/60 text-xs font-bold flex items-center gap-1">
+                        <Undo2 size={13} /> Volver
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ) : card
             })
             return (
               <Node key={s.key} on={on} big title={sup ? 'Superserie · 2 Big Ones' : s.title}
@@ -233,7 +262,7 @@ export function Hoy({ routine, currentWk, suggestedDay, onPickWeek, onTrain, ope
           return (
             <Node key={s.key} on={on} title={s.title} aside={`${b.exercises.length} ${b.exercises.length === 1 ? 'ejercicio' : 'ejercicios'}`}>
               <div className={b.exercises.some((e) => e.fromDay) ? 'pull-slot' : undefined}>
-                <OtherBlock block={b} week={effWeek} onPick={setPicked} />
+                <OtherBlock block={b} week={effWeek} onPick={setPicked} onSwap={canSwap ? onSwap : undefined} />
               </div>
               {dups.map((d) => {
                 const e = b.exercises.find((x) => x.id === d.exId)!
@@ -351,6 +380,7 @@ export function Hoy({ routine, currentWk, suggestedDay, onPickWeek, onTrain, ope
 
       <ExerciseSheet ex={picked} week={effWeek} onClose={() => setPicked(null)} />
       <SumarSheet open={sumar} onClose={() => setSumar(false)} routine={routine} today={baseDay} week={effWeek} />
+      <SumarSheet open={!!swapFor} onClose={() => setSwapFor(null)} routine={routine} today={baseDay} week={effWeek} target={swapFor} />
     </div>
   )
 }

@@ -48,7 +48,25 @@
 /* the finish screen's "lo que cambió" list */
 .adj-list > * { animation: swapIn .34s var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 55ms + 120ms); }
 
+/* la perilla: the series stepper ------------------------------------------------ */
+.stepper { animation: swapIn .3s var(--ease-out) backwards; }
+.stepper-btn { transition: scale .18s var(--ease-spring), background-color .2s, opacity .2s; }
+.stepper-btn:active:not(:disabled) { scale: .86; }
+.stepper-n--up { animation: rollUp .34s var(--ease-spring); }
+.stepper-n--down { animation: rollDown .34s var(--ease-spring); }
+@keyframes rollUp { from { translate: 0 70%; opacity: 0; } }
+@keyframes rollDown { from { translate: 0 -70%; opacity: 0; } }
+.stepper-note { display: inline-block; animation: swapIn .28s var(--ease-out) backwards; }
+.stepper--close { animation: closeIn .32s var(--ease-out) backwards; }
+@keyframes closeIn { from { opacity: 0; scale: .97; } }
+.stepper-why { animation: swapIn .3s var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 40ms + 80ms); }
+.stepper-why:active { background: rgb(var(--gold-rgb) / .2); border-color: rgb(var(--gold-rgb) / .55); color: rgb(var(--gold-rgb)); }
+/* a series dropped from the plan: an empty chalk notch, folded in */
+.series-dot--cut { animation: cutFold .3s var(--ease-out) backwards; }
+@keyframes cutFold { from { scale: 1.15; border-color: rgb(var(--fg-rgb) / .3); } }
+
 @media (prefers-reduced-motion: reduce) {
+  .stepper, .stepper-n--up, .stepper-n--down, .stepper-note, .stepper--close, .stepper-why, .series-dot--cut,
   .series-dot--extra, .series-delta, .ledger-row--extra, .swap-opt, .swap-title, .adj-banner, .adj-list > * { animation: none; }
   .swap-tick svg { transition: none; }
 }

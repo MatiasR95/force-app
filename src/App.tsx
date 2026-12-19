@@ -507,6 +507,7 @@ export default function App() {
             lastWeek={routine.totalWeeks > 1 && training.week >= routine.totalWeeks}
             onClose={endTraining}
             onSumar={() => setSumarEntrenar(true)}
+            routine={routine}
           />
           <SumarSheet open={sumarEntrenar} onClose={() => setSumarEntrenar(false)}
             routine={routine} today={routine.days[training.dayIdx]} week={training.week} />

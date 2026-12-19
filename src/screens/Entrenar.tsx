@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { RoutineDay, ExerciseRow, SectionTag, Block } from '../lib/types'
+import type { RoutineDay, ExerciseRow, SectionTag, Block, Routine } from '../lib/types'
 import { setsReps, loadText, repsText, TechniqueChips, liftName } from '../components/TechniqueChips'
 import { PlateCalc } from '../components/PlateCalc'
 import { isDeadliftName } from '../lib/plates'
@@ -10,7 +10,7 @@ import { groupInfo } from '../components/DayView'
 import { SegmentRail, BottomSheet } from '../components/ui'
 import { resolveWeek, circuitRounds, liftOfWeek } from '../lib/week'
 import { splitWarmup } from '../lib/parser'
-import { logSet, logSession, localDate, getNote, saveNote, saveNoteDraft, getActual, saveSetActual, actualForSet, topSet, setsDetail, getLastDone, getGender, getClientName, getMyRecords, addMyRecord, getToken, getBodyweight, addCheckin, hasCheckedInToday, setLastDone, getCheckins, getSessions, getSeenMedals, markMedalsSeen, getSessionProgress, saveSessionProgress, clearSessionProgress, getAwakeIdleSec, getFinishDraft, saveFinishDraft, READINESS_LABEL, type Readiness } from '../lib/store'
+import { logSet, logSession, localDate, getNote, saveNote, saveNoteDraft, getActual, saveSetActual, actualForSet, topSet, setsDetail, getLastDone, getGender, getClientName, getMyRecords, addMyRecord, getToken, getBodyweight, addCheckin, hasCheckedInToday, setLastDone, getCheckins, getSessions, getSeenMedals, markMedalsSeen, getSessionProgress, saveSessionProgress, clearSessionProgress, getAwakeIdleSec, getFinishDraft, saveFinishDraft, READINESS_LABEL, type Readiness, getPullPlan, setPullPlan, getCycleBaseline } from '../lib/store'
 import { keepAwake, stopAwake } from '../lib/screenAwake'
 import { useUiPrefs } from '../lib/UiPrefsContext'
 import { matchRecordLift, recordKg, recordTotal, noteLoad, plausibleMax, bestOf, liftLabel, weightClass, wcLabel } from '../lib/records'
@@ -31,6 +31,7 @@ import { useFriccion } from '../lib/useFriccion'
 import { SessionSignature } from '../components/SessionSignature'
 import { TempoPacer } from '../components/TempoPacer'
 import { SeriesStrip } from '../components/adjust/SeriesStrip'
+import { SeriesStepper } from '../components/adjust/SeriesStepper'
 import { SwapSheet } from '../components/adjust/SwapSheet'
 import { ReasonSheet } from '../components/adjust/ReasonSheet'
 import {
@@ -38,8 +39,8 @@ import {
   noteSkip, noteUnskip, noteSeries, noteSwap, noteUnswap, REASONS, REASON_LABEL,
   type SessionAdjust, type AdjustReason, type Swap, notePulled,
 } from '../lib/adjust'
-import { coveredDays, type MergedDay } from '../lib/pull'
-import { X, ChevronLeft, ChevronRight, Check, Repeat, MessageSquarePlus, Trophy, Megaphone, SlidersHorizontal, Flame, ListChecks, Circle, CheckCircle2, Award, Timer, HeartPulse, SkipForward, ArrowLeftRight, Flag, CircleSlash, CornerDownRight, Plus, Minus, Scissors } from 'lucide-react'
+import { coveredDays, pendingDays, weekLifts, replaceWith, type MergedDay, type WeekLift } from '../lib/pull'
+import { X, ChevronLeft, ChevronRight, Check, Repeat, MessageSquarePlus, Trophy, Megaphone, SlidersHorizontal, Flame, ListChecks, Circle, CheckCircle2, Award, Timer, HeartPulse, SkipForward, ArrowLeftRight, Flag, CircleSlash, CornerDownRight, Plus, Scissors } from 'lucide-react'
 
 const ORDER: SectionTag[] = ['ramp', 'big', 'accessory', 'hiit', 'finisher', 'core', 'other']
 const rid = () => `r-${Date.now().toString(36)}-${Math.floor(performance.now()).toString(36)}`
@@ -111,9 +112,11 @@ const SECTION_LABEL: Record<SectionTag, string> = {
   hiit: 'HIIT', finisher: 'Finisher', core: 'Zona media', warmup: 'Calentamiento', other: 'Trabajo',
 }
 
-export function Entrenar({ day, week, lastWeek, onClose, onSumar }: {
+export function Entrenar({ day, week, lastWeek, onClose, onSumar, routine }: {
   /** today's day — with any lifts pulled in from other days (Sumar de otro día) */
   day: MergedDay; week: number; lastWeek?: boolean; onClose: () => void
+  /** the whole plan: "Cambiar" offers the lifts of your other days, in the moment */
+  routine?: Routine
   /** open "Sumar de otro día" from the session list */
   onSumar?: () => void
 }) {
@@ -160,6 +163,9 @@ export function Entrenar({ day, week, lastWeek, onClose, onSumar }: {
   // with the rest, so a cold start never forgets that the squat rack was taken.
   const [adj, setAdj] = useState<SessionAdjust>(restored?.adjust ?? {})
   const [sheet, setSheet] = useState<null | 'skip' | 'cut' | 'end' | 'swap'>(null)
+  // the lift "Cambiar" was opened on (the step's own lift, or one row of a circuit)
+  const [swapEx, setSwapEx] = useState<ExerciseRow | null>(null)
+  const openSwap = (ex: ExerciseRow) => { setSwapEx(ex); setSheet('swap') }
 
   // Sumar de otro día mid-session: the list grows (a pulled Big One slots in before
   // the accessories), so follow the step the member is ON, not its old position.
@@ -239,8 +245,10 @@ export function Entrenar({ day, week, lastWeek, onClose, onSumar }: {
   if (finishing) return <Finish day={day} week={week} marked={(id) => {
       const it = items.find((x) => x.type === 'single' && x.ex.id === id)
       return it && !adj.skipped?.[keyOf(it)] && !adj.swaps?.[id] ? done[keyOf(it)] ?? 0 : 0
-    }} pulledDone={items.filter((x): x is Extract<Item, { type: 'single' }> => x.type === 'single' && !!x.ex.fromDay && x.section !== 'ramp' && (done[keyOf(x)] ?? 0) > 0).map((x) => x.ex)} lastWeek={lastWeek} prHits={prHits} prCards={prCards} simple={simple} startedAt={startedAt} readiness={readiness} pulses={pulses}
-    recap={sessionRecap(items, week, done, adj, tgt)} onClose={onClose} onBack={() => setFinishing(false)} />
+    }} pulledDone={items.filter((x) => x.type !== 'warmup' && (done[keyOf(x)] ?? 0) > 0 && !adj.skipped?.[keyOf(x)])
+      .flatMap((x) => x.type === 'single' ? (x.section !== 'ramp' ? [x.ex] : []) : x.type === 'circuit' ? x.block.exercises : [])
+      .filter((e) => !!e.fromDay)} lastWeek={lastWeek} prHits={prHits} prCards={prCards} simple={simple} startedAt={startedAt} readiness={readiness} pulses={pulses}
+    recap={sessionRecap(items, week, done, adj, tgt, (day as MergedDay).replaced)} onClose={onClose} onBack={() => setFinishing(false)} />
   const item = items[i]
   // a day with no exercises (e.g. a tab with only a warm-up) — don't strand the
   // member on a blank overlay; give them a way back.
@@ -441,7 +449,7 @@ export function Entrenar({ day, week, lastWeek, onClose, onSumar }: {
     } else {
       item.block.exercises.forEach((ex) => {
         if (captureRecord(ex, n)) record = true
-        if (n >= target) { logSet({ exerciseId: ex.id, dayId: day.id, done: true }); recordLastDone(ex) }
+        if (n >= target) { logSet({ exerciseId: ex.id, dayId: ex.fromDay?.id ?? day.id, done: true }); recordLastDone(ex) }
       })
     }
     // superserie: after a series of one, the partner's next series (until it's done)
@@ -468,15 +476,14 @@ export function Entrenar({ day, week, lastWeek, onClose, onSumar }: {
   const next = () => {
     if (isLast) { sweepRecords(); setFinishing(true) } else skip()
   }
-  const addSet = () => setAdj((a) => withExtra(a, key, 1, base))
-  const removeSet = () => setAdj((a) => withExtra(a, key, -1, base))
+  const changeSets = (delta: number) => setAdj((a) => withExtra(a, key, delta, base))
   // close this lift at the series already done
   const cutHere = (reason: AdjustReason) => {
     setAdj((a) => withCut(a, key, doneCount, base, reason))
     if (item.type === 'single') {
       if (swap) noteSwap(item.ex, week, { ...swap, sets: doneCount })
       else if (item.section !== 'ramp') noteSeries(item.ex, week, doneCount, reason)
-      logSet({ exerciseId: item.ex.id, dayId: day.id, done: true })
+      logSet({ exerciseId: item.ex.id, dayId: item.ex.fromDay?.id ?? day.id, done: true })
       recordLastDone(item.ex)
     }
     setSheet(null)
@@ -495,17 +502,43 @@ export function Entrenar({ day, week, lastWeek, onClose, onSumar }: {
     if (item.type === 'single') noteUnskip(item.ex, week)
   }
   const pickSwap = (sw: Swap) => {
-    if (item.type !== 'single') return
-    setAdj((a) => withSwap(withSkip(a, key, null), item.ex.id, sw))
-    noteSwap(item.ex, week, sw)
+    if (!swapEx) return
+    setAdj((a) => withSwap(item.type === 'single' ? withSkip(a, key, null) : a, swapEx.id, sw))
+    noteSwap(swapEx, week, sw)
     setSheet(null)
   }
   const undoSwap = () => {
-    if (item.type !== 'single') return
-    setAdj((a) => withSwap(a, item.ex.id, null))
+    if (!swapEx) return
+    setAdj((a) => withSwap(a, swapEx.id, null))
     // back to the coach's lift: if it's already closed at a different count, say so
-    if (doneCount >= target && target !== base) noteSeries(item.ex, week, target, adj.cut?.[key])
-    else noteUnswap(item.ex, week)
+    if (item.type === 'single' && doneCount >= target && target !== base) noteSeries(swapEx, week, target, adj.cut?.[key])
+    else noteUnswap(swapEx, week)
+    setSheet(null)
+  }
+  // "De tu semana": a lift of a day still to do takes this one's place for real — the
+  // same plan Hoy's ⇄ writes (Sumar de otro día), so it is noted on ITS own row and
+  // the list re-merges around the member, who lands on the lift they just picked.
+  const ownRow = (id: string) => routine?.days.find((d) => d.id === day.id)?.blocks.flatMap((b) => b.exercises).find((e) => e.id === id)
+  const swapTarget = swapEx ? (swapEx.inPlaceOf ? ownRow(swapEx.inPlaceOf.id) ?? null : swapEx) : null
+  const canWeek = !!routine && !!swapTarget && !swapTarget.fromDay && item.type !== 'warmup'
+    && !(item.type === 'single' && (item.section === 'big' || item.section === 'ramp'))
+  // (plain, not a hook: this runs after the early returns above; cheap, and only while the sheet is open)
+  const weekList: WeekLift[] = canWeek && sheet === 'swap' && routine && swapTarget
+    // an accessory trades for an accessory: another day's Big One is that day's whole session, not a stand-in
+    ? weekLifts(routine, day.id, swapTarget, new Set(pendingDays(routine, getSessions().slice(getCycleBaseline()), day.id).map((d) => d.id))).filter((w) => !w.big)
+    : []
+  const pullPlan = () => getPullPlan(day.id) ?? { date: localDate(), dayId: day.id, picks: [] }
+  const pickWeek = (w: WeekLift) => {
+    if (!swapEx || !swapTarget) return
+    if (adj.swaps?.[swapEx.id]) setAdj((a) => withSwap(a, swapEx.id, null))
+    if (item.type === 'single' && item.ex.id === swapEx.id) curKey.current = w.ex.id
+    setPullPlan(replaceWith(pullPlan(), swapTarget.id, w.dayId, w.ex.id))
+    setSheet(null)
+  }
+  const undoRelay = () => {
+    if (!swapEx?.inPlaceOf) return
+    if (item.type === 'single' && item.ex.id === swapEx.id) curKey.current = swapEx.inPlaceOf.id
+    setPullPlan(replaceWith(pullPlan(), swapEx.inPlaceOf.id, '', null))
     setSheet(null)
   }
   const swapNumbers = (kg: number | null, reps: number | null) => {
@@ -528,6 +561,8 @@ export function Entrenar({ day, week, lastWeek, onClose, onSumar }: {
       if (d === 0) {
         a = withSkip(a, k, reason)
         if (noted) noteSkip(it.ex, week, reason)
+        // a circuit row swapped earlier ("Cambió por …") never got trained: say so on its row
+        if (it.type === 'circuit') for (const ex of it.block.exercises) if (a.swaps?.[ex.id]) noteSkip(ex, week, reason)
       } else if (!fixedUnits(it)) {
         a = withCut(a, k, d, unitsOf(it, week), reason)
         if (it.type === 'single' && sw) noteSwap(it.ex, week, { ...sw, sets: d })
@@ -628,13 +663,13 @@ export function Entrenar({ day, week, lastWeek, onClose, onSumar }: {
           ? <SingleView ex={item.ex} dayId={item.ex.fromDay?.id ?? day.id} dayLabel={item.ex.fromDay?.label.replace('Día', 'DÍA') ?? day.label} section={item.section}
               pair={(() => { const pi = partnerIdx(item); const p = pi >= 0 ? items[pi] : undefined
                 return p?.type === 'single' ? { pos: pairIds![0] === item.ex.id ? 'A1' : 'A2', partner: liftName(p.ex) || p.ex.name } as const : undefined })()} week={week} done={doneCount} target={target} base={base} flash={flash} simple={simple} onEdit={() => setActualRev((n) => n + 1)}
-              swap={swap} onSwap={() => setSheet('swap')} onSwapNumbers={swapNumbers}
-              onAdd={addSet} onRemove={removeSet} onCut={() => setSheet('cut')}
+              swap={swap} onSwap={() => openSwap(item.ex)} onSwapNumbers={swapNumbers}
+              onChange={changeSets} onClose={cutHere}
               onSets={(n) => setAdj((a) => withExtra(a, key, n - adjustedTarget(base, a, key), base))} />
           : item.type === 'warmup'
-            ? <WarmupView text={item.text} />
-            : <CircuitView block={item.block} dayId={day.id} dayLabel={day.label} noteId={`${day.id}-${item.block.tag}${item.dup > 1 ? `-${item.dup}` : ''}`} week={week} round={doneCount} rounds={target} base={base} flash={flash} timed={isTimed} simple={simple}
-                onAdd={addSet} onRemove={removeSet} onCut={() => setSheet('cut')} />}
+            ? <WarmupView text={item.text} parts={(day as MergedDay).warmParts} />
+            : <CircuitView swaps={adj.swaps} onSwapEx={simple ? undefined : openSwap} block={item.block} dayId={day.id} dayLabel={day.label} noteId={`${day.id}-${item.block.tag}${item.dup > 1 ? `-${item.dup}` : ''}`} week={week} round={doneCount} rounds={target} base={base} flash={flash} timed={isTimed} simple={simple}
+                onChange={changeSets} onClose={cutHere} />}
         </div>
 
         {/* La carga de récord: on a lift whose closing series would beat the member's
@@ -731,22 +766,20 @@ export function Entrenar({ day, week, lastWeek, onClose, onSumar }: {
       {/* the adjust sheets — one place, so only one is ever open */}
       <ReasonSheet open={sheet === 'skip'} onClose={() => setSheet(null)}
         kicker={`Paso ${i + 1} de ${items.length}`} title={itemLabel(item)}
-        body={doneCount > 0 ? `Ya hiciste ${doneCount} de ${target}. Si cortás acá, usá “Cortar acá” en las series.` : undefined}
+        body={doneCount > 0 ? `Ya hiciste ${doneCount} de ${target}. Para cerrar acá, bajá las series con − hasta ${doneCount}.` : undefined}
         secondary={!isLast ? { label: 'Volver más tarde', hint: 'Pasás al siguiente y lo retomás desde la lista de la sesión.', icon: <CornerDownRight size={16} />,
           onClick: () => { setSheet(null); skip() } } : undefined}
         reasons={REASONS.skip} confirm="No lo hago hoy" onConfirm={skipItem} />
-      <ReasonSheet open={sheet === 'cut'} onClose={() => setSheet(null)}
-        kicker={itemLabel(item)} title={`Cerrar en ${doneCount} de ${target} series`}
-        body="Lo que hiciste queda registrado. Las series que faltan, no."
-        reasons={REASONS.cut} confirm={`Cortar en ${doneCount}`} onConfirm={cutHere} />
       <ReasonSheet open={sheet === 'end'} onClose={() => setSheet(null)}
         kicker="Terminar acá" title={left === 1 ? 'Te queda 1 ejercicio' : `Te quedan ${left} ejercicios`}
         body="Se anotan como no hechos, así tu coach sabe cómo fue de verdad. Lo que ya hiciste cuenta igual."
         reasons={REASONS.end} confirm="Terminar la sesión" onConfirm={endHere} />
-      {item.type === 'single' && (
+      {swapEx && (
         <SwapSheet open={sheet === 'swap'} onClose={() => setSheet(null)}
-          original={liftName(item.ex) || item.ex.name} pattern={item.ex.pattern} current={swap}
-          onPick={pickSwap} onUndo={undoSwap} />
+          original={liftName(swapEx) || swapEx.name} pattern={swapEx.pattern} current={adj.swaps?.[swapEx.id]}
+          onPick={pickSwap} onUndo={undoSwap}
+          week={weekList} week_n={week} onPickWeek={pickWeek}
+          relay={swapEx.inPlaceOf?.name} onUndoRelay={undoRelay} />
       )}
     </div>
   )
@@ -845,10 +878,10 @@ function ReadinessCue({ r }: { r: Readiness }) {
  * full breakdown in the note) but are NOT written back to the routine sheet —
  * there is no single cell that means "the third series only".
  */
-function SetLedger({ ex, dayId, dayLabel, week, count, planCount, done, flash, readOnly = false, onEdit, onAdd, onRemove, onCut }: {
+function SetLedger({ ex, dayId, dayLabel, week, count, planCount, done, flash, readOnly = false, onEdit, onChange, onClose }: {
   ex: ExerciseRow; dayId: string; dayLabel: string; week: number
   count: number; planCount: number; done: number; flash: number; readOnly?: boolean; onEdit?: () => void
-  onAdd: () => void; onRemove: () => void; onCut: () => void
+  onChange: (delta: number) => void; onClose: (reason: AdjustReason) => void
 }) {
   const [open, setOpen] = useState<number | null>(null)
   const [, setRev] = useState(0) // storage is the source of truth; this forces the re-read
@@ -910,6 +943,7 @@ function SetLedger({ ex, dayId, dayLabel, week, count, planCount, done, flash, r
         <span className="kicker">Tus series</span>
         {!readOnly && <span className="text-[0.58rem] text-white/35 font-bold">tocá una para editarla</span>}
       </div>
+      {!readOnly && <div className="-mt-1 mb-2.5"><SeriesStepper n={count} planN={planCount} done={done} onChange={onChange} onClose={onClose} /></div>}
       <div className="space-y-1.5">
         {rows.map(({ i, kg, reps, prev, edited }) => {
           const complete = i < done
@@ -961,26 +995,6 @@ function SetLedger({ ex, dayId, dayLabel, week, count, planCount, done, flash, r
           )
         })}
       </div>
-      {!readOnly && (
-        <div className="mt-1.5 flex items-center gap-1.5">
-          <button onClick={() => { onAdd(); try { navigator.vibrate?.(10) } catch { /* no-op */ } }}
-            className="ledger-add press flex-1 min-h-[44px] rounded-card border-2 border-white/15 text-white/55 text-xs font-bold flex items-center justify-center gap-1.5">
-            <Plus size={14} /> Sumar serie
-          </button>
-          {count > planCount && done < count && (
-            <button onClick={onRemove} aria-label="Quitar la última serie extra"
-              className="press min-h-[44px] px-3 rounded-card border border-white/12 text-white/55 text-xs font-bold flex items-center gap-1.5">
-              <Minus size={14} />
-            </button>
-          )}
-          {done > 0 && done < count && (
-            <button onClick={onCut}
-              className="press min-h-[44px] px-3 rounded-card border border-white/12 text-white/60 text-xs font-bold flex items-center gap-1.5">
-              <Scissors size={13} /> Cortar acá
-            </button>
-          )}
-        </div>
-      )}
       {!readOnly && (
         <p className="text-[0.62rem] text-white/40 mt-2">
           Cada serie va con su peso y sus reps. Lo que cambies queda en tu planilla y lo ve el coach.
@@ -1061,8 +1075,9 @@ function NoteField({ id, dayId, name, dayLabel, ex, week }: {
 
 // The day's entrada en calor as the opening step. Split the "A + B + C" line the
 // coach writes into a short checklist so it reads clearly before the first lift.
-function WarmupView({ text }: { text: string }) {
-  const parts = splitWarmup(text)
+function WarmupView({ text, parts: tagged }: { text: string; parts?: Array<{ text: string; from?: string }> }) {
+  const parts = tagged ? tagged.flatMap((t) => splitWarmup(t.text)) : splitWarmup(text)
+  const fromOf = (i: number) => tagged?.flatMap((t) => splitWarmup(t.text).map(() => t.from))[i]
   return (
     <>
       <div className="kicker flex items-center gap-1.5"><Flame size={13} className="text-gold" /> Entrada en calor</div>
@@ -1072,7 +1087,8 @@ function WarmupView({ text }: { text: string }) {
         {(parts.length ? parts : [text]).map((p, i) => (
           <div key={i} className="flex items-center gap-3 rounded-card bg-white/[0.04] border border-white/10 p-3">
             {parts.length > 1 && <span className="text-gold/70 font-black text-sm w-3 shrink-0">{i + 1}</span>}
-            <div className="text-white/85 text-sm leading-snug">{p}</div>
+            <div className="flex-1 text-white/85 text-sm leading-snug">{p}</div>
+            {fromOf(i) && <span className="pull-tag shrink-0">{fromOf(i)}</span>}
           </div>
         ))}
       </div>
@@ -1136,7 +1152,7 @@ function PrProximity({ ex, week }: { ex: ExerciseRow; week: number }) {
   )
 }
 
-function SingleView({ ex, dayId, dayLabel, section, week, done, target, base, flash, simple, onEdit, swap, onSwap, onSwapNumbers, onAdd, onRemove, onCut, onSets, pair }: {
+function SingleView({ ex, dayId, dayLabel, section, week, done, target, base, flash, simple, onEdit, swap, onSwap, onSwapNumbers, onChange, onClose, onSets, pair }: {
   ex: ExerciseRow; dayId: string; dayLabel: string; section: SectionTag; week: number; done: number; target: number; flash: number; simple?: boolean
   /** superserie with another Big One: which one this is, and who comes next */
   pair?: { pos: 'A1' | 'A2'; partner: string }
@@ -1145,7 +1161,7 @@ function SingleView({ ex, dayId, dayLabel, section, week, done, target, base, fl
   /** fired when a series is logged, so the screen's plate diagram reloads at once */
   onEdit?: () => void
   swap?: Swap; onSwap: () => void; onSwapNumbers: (kg: number | null, reps: number | null) => void
-  onAdd: () => void; onRemove: () => void; onCut: () => void
+  onChange: (delta: number) => void; onClose: (reason: AdjustReason) => void
   /** the drum sheet changed the series count — the rail follows */
   onSets: (n: number) => void
 }) {
@@ -1166,12 +1182,13 @@ function SingleView({ ex, dayId, dayLabel, section, week, done, target, base, fl
             ? <>Cambio · en lugar de <span className="text-white/60">{liftName(ex) || ex.name}</span></>
             : <>{pair ? `Superserie · ${pair.pos}` : SECTION_LABEL[section]}{r.substitution ? (ex.swappedFrom ? ` · en lugar de ${ex.swappedFrom}` : ' · variante de esta semana') : ''}</>}
           {ex.fromDay && <span className="pull-tag ml-2 align-middle">De {ex.fromDay.label}</span>}
+          {ex.inPlaceOf && !swap && <div className="relay-out mt-1 normal-case tracking-normal text-[0.7rem] font-bold text-white/45">en lugar de <s className="decoration-white/35">{ex.inPlaceOf.name}</s></div>}
         </div>
         {canAdjust && (
           <button onClick={onSwap} aria-label={swap ? 'Cambiar o volver al ejercicio del plan' : 'Cambiar ejercicio'}
             className={`swap-chip press shrink-0 -mt-1 min-h-[36px] px-3 rounded-full border text-xs font-bold flex items-center gap-1.5
               ${swap ? 'border-gold/50 bg-gold/12 text-gold' : 'border-white/12 text-white/55'}`}>
-            <ArrowLeftRight size={13} /> {swap ? 'Cambiado' : 'Cambiar'}
+            <ArrowLeftRight size={13} /> {swap || ex.inPlaceOf ? 'Cambiado' : 'Cambiar'}
           </button>
         )}
       </div>
@@ -1207,10 +1224,10 @@ function SingleView({ ex, dayId, dayLabel, section, week, done, target, base, fl
           noise, and that field can still write back to the coach's cell. */}
       {ledger
         ? <SetLedger ex={ex} dayId={dayId} dayLabel={dayLabel} week={week} count={target} planCount={base} done={done} flash={flash} readOnly={simple} onEdit={onEdit}
-            onAdd={onAdd} onRemove={onRemove} onCut={onCut} />
+            onChange={onChange} onClose={onClose} />
         : <SeriesStrip n={target} planN={base} done={done} flash={flash} readOnly={!canAdjust}
             label={!swap && plan && plan.length > 1 ? (s) => `${plan[s] ?? plan[plan.length - 1] ?? ''}` : undefined}
-            onAdd={onAdd} onRemove={onRemove} onCut={onCut} />}
+            onChange={onChange} onClose={onClose} />}
       {!simple && <NoteField id={ex.id} dayId={dayId} name={ex.name} dayLabel={dayLabel} ex={ex} week={week} />}
       {/* let members log their real weight/reps — including accessories with no
           prescribed load (dumbbell curls, machine work, bodyweight + lastre) */}
@@ -1254,9 +1271,12 @@ function SwapDidField({ swap, plan, week, original, onSave }: {
   )
 }
 
-function CircuitView({ block, dayId, dayLabel, noteId, week, round, rounds, base, flash, timed, simple, onAdd, onRemove, onCut }: {
+function CircuitView({ block, dayId, dayLabel, noteId, week, round, rounds, base, flash, timed, simple, onChange, onClose, swaps, onSwapEx }: {
+  swaps?: SessionAdjust['swaps']
+  /** ⇄ on one row: change just that exercise of the circuit */
+  onSwapEx?: (ex: ExerciseRow) => void
   block: Block; dayId: string; dayLabel: string; noteId: string; week: number; round: number; rounds: number; base: number; flash: number; timed: boolean; simple?: boolean
-  onAdd: () => void; onRemove: () => void; onCut: () => void
+  onChange: (delta: number) => void; onClose: (reason: AdjustReason) => void
 }) {
   const g = groupInfo(block)
   const word = g.roundWord === 'series' ? 'Serie' : 'Vuelta'
@@ -1280,23 +1300,38 @@ function CircuitView({ block, dayId, dayLabel, noteId, week, round, rounds, base
       )}
 
       <div className="space-y-2">
-        {block.exercises.map((ex, idx) => (
-          <div key={ex.id} className="rounded-card bg-white/[0.04] border border-white/10 p-2.5">
+        {block.exercises.map((ex, idx) => {
+          const sw = swaps?.[ex.id]
+          const was = sw ? (liftName(ex) || ex.name) : ex.inPlaceOf?.name
+          return (
+          <div key={ex.id} className={`rounded-card border p-2.5 ${was ? 'relay-card bg-gold/[0.05] border-gold/30' : 'bg-white/[0.04] border-white/10'}`}>
             <div className="flex items-center gap-3">
               <span className="text-gold/70 font-black text-sm w-3 shrink-0">{idx + 1}</span>
-              <AnimatedExercise name={ex.name} pattern={ex.pattern} size="thumb" />
+              <AnimatedExercise key={sw?.name ?? ex.name} name={sw?.name ?? ex.name} pattern={ex.pattern} size="thumb" />
               <div className="flex-1 min-w-0">
-                <div className="font-bold text-white text-sm truncate">{liftName(ex)}</div>
-                <div className="text-xs text-white/55">{repsCol(ex, week)}{loadText(ex, week) !== '—' ? ` · ${loadText(ex, week)}` : ''}</div>
+                {was && <div key={`w${sw?.name ?? ''}`} className="relay-out text-[0.62rem] text-white/40 truncate"><s className="decoration-white/35">{was}</s></div>}
+                <div key={sw?.name ?? ex.id} className={`flex items-start gap-1.5 min-w-0 ${was ? 'relay-in' : ''}`}>
+                  <span className="font-bold text-white text-sm leading-tight line-clamp-2 min-w-0">{sw?.name ?? liftName(ex)}</span>
+                  {ex.fromDay && <span className="pull-tag shrink-0">{ex.fromDay.label}</span>}
+                </div>
+                <div className="text-xs text-white/55">{sw ? <span className="text-white/40">tu peso</span> : <>{repsCol(ex, week)}{loadText(ex, week) !== '—' ? ` · ${loadText(ex, week)}` : ''}</>}</div>
               </div>
+              {onSwapEx && !timed && (
+                <button onClick={() => onSwapEx(ex)} aria-label={`Cambiar ${sw?.name ?? liftName(ex)}`}
+                  className={`swap-knob press shrink-0 h-11 w-11 grid place-items-center rounded-full border
+                    ${was ? 'border-gold/60 bg-gold/15 text-gold' : 'border-white/12 bg-black/20 text-white/55'}`}>
+                  <ArrowLeftRight size={16} />
+                </button>
+              )}
             </div>
             {/* accessories in a superset/circuit can now record the weight they used */}
             <DidField ex={ex} dayId={dayId} dayLabel={dayLabel} week={week} showSets={false} compact />
           </div>
-        ))}
+          )
+        })}
       </div>
-      {!timed && <SeriesStrip n={rounds} planN={base} done={round} flash={flash} label={(s) => `V${s + 1}`} readOnly={simple}
-        onAdd={onAdd} onRemove={onRemove} onCut={onCut} />}
+      {!timed && <SeriesStrip n={rounds} planN={base} done={round} flash={flash} label={(s) => `V${s + 1}`} readOnly={simple} unit="vuelta"
+        onChange={onChange} onClose={onClose} />}
       {!simple && <NoteField id={noteId} dayId={dayId} name={block.title} dayLabel={dayLabel} />}
     </>
   )
@@ -1374,8 +1409,10 @@ function OverviewSheet({ items, week, done, current, tgt, adj, left, onPick, onC
                     : sw ? <ArrowLeftRight size={18} className="text-gold/80 shrink-0" />
                       : <Circle size={18} className={`shrink-0 ${isCur ? 'text-gold' : 'text-white/25'}`} />}
                 <div className="flex-1 min-w-0">
-                  <div className={`font-bold text-sm truncate ${complete || skipped ? 'text-white/45 line-through' : 'text-white'}`}>{idx + 1}. {itemLabel(it)}
-                    {it.type === 'single' && it.ex.fromDay && <span className="pull-tag ml-1.5">{it.ex.fromDay.label}</span>}</div>
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className={`font-bold text-sm truncate min-w-0 ${complete || skipped ? 'text-white/45 line-through' : 'text-white'}`}>{idx + 1}. {itemLabel(it)}</span>
+                    {it.type === 'single' && it.ex.fromDay && <span className="pull-tag shrink-0">{it.ex.fromDay.label}</span>}
+                  </div>
                   <div className={`text-xs truncate ${sw || delta ? 'text-gold/75' : 'text-white/45'}`}>{sub}</div>
                 </div>
                 {isCur && <span className="text-[0.55rem] uppercase tracking-micro font-black text-gold shrink-0">Acá vas</span>}
@@ -1523,8 +1560,14 @@ interface Recap {
   /** what was actually moved / marked — the plan's numbers would overstate a short day */
   kg: number; series: number
 }
-function sessionRecap(items: Item[], week: number, done: Record<string, number>, adj: SessionAdjust, tgt: (it: Item) => number): Recap {
+function sessionRecap(items: Item[], week: number, done: Record<string, number>, adj: SessionAdjust, tgt: (it: Item) => number,
+  replaced?: MergedDay['replaced']): Recap {
   const lines: RecapLine[] = []
+  // Sumar de otro día: today's lifts done by another day's lift instead
+  for (const r of replaced ?? []) {
+    const it = items.find((x) => (x.type === 'single' && x.ex.id === r.by.id) || (x.type === 'circuit' && x.block.exercises.some((e) => e.id === r.by.id)))
+    if (it && (done[keyOf(it)] ?? 0) > 0) lines.push({ label: liftName(r.out) || r.out.name, kind: 'swap', text: `cambió por ${liftName(r.by) || r.by.name} (de ${r.by.fromDay?.label ?? 'otro día'})` })
+  }
   let doneN = 0, total = 0, kg = 0, series = 0
   const fmtN = (n: number) => n.toLocaleString('es-AR')
   for (const it of items) {
@@ -1538,6 +1581,10 @@ function sessionRecap(items: Item[], week: number, done: Record<string, number>,
     const skipped = adj.skipped?.[k]
     if (skipped) { lines.push({ label, kind: 'skip', text: `no lo hizo (${REASON_LABEL[skipped].toLowerCase()})` }); continue }
     if (d > 0) doneN++
+    if (it.type === 'circuit') for (const ex of it.block.exercises) {
+      const cs = adj.swaps?.[ex.id]
+      if (cs && d > 0) lines.push({ label: liftName(ex) || ex.name, kind: 'swap', text: `cambió por ${cs.name}` })
+    }
     const sw = it.type === 'single' ? adj.swaps?.[it.ex.id] : undefined
     if (sw) {
       const nums = [sw.kg != null ? `${fmtN(sw.kg)} kg` : '', sw.reps != null ? `× ${fmtN(sw.reps)}` : ''].filter(Boolean).join(' ')
@@ -1627,7 +1674,17 @@ function Finish({ day, week, lastWeek, prHits, prCards, simple, startedAt, readi
     const full = [prefix, pullText, adjText, body].filter(Boolean).join(' ')
     // each pulled lift tells the coach, on ITS row, which day it was trained with
     const withDay = day.label.replace('DÍA', 'Día')
-    for (const ex of pulledDone) notePulled(ex, week, withDay, !!day.superset?.ids.includes(ex.id))
+    for (const ex of pulledDone) notePulled(ex, week, withDay, !!day.superset?.ids.includes(ex.id), ex.inPlaceOf?.name)
+    // "en lugar de": the replaced lift of today's reads as a swap on ITS row — or, if
+    // its stand-in never got a series, as not done
+    for (const r of day.replaced ?? []) {
+      if (pulledDone.some((e) => e.id === r.by.id)) {
+        // the numbers on the line are the stand-in's, not the replaced lift's plan
+        const b = resolveWeek(r.by, week)
+        noteSwap(r.out, week, { name: `${liftName(r.by) || r.by.name} (${r.by.fromDay?.label ?? 'otro día'})`,
+          ...(b.reps != null ? { reps: b.reps } : {}), ...(b.sets != null ? { sets: b.sets } : {}), ...(b.load.value != null ? { kg: b.load.value } : {}) })
+      } else noteSkip(r.out, week, recap.endedEarly ?? 'decidi')
+    }
     // a duplicate they chose to skip reaches the coach as "no lo hizo"
     for (const ex of day.droppedRows ?? []) noteSkip(ex, week, 'repetido')
     return logSession({
