@@ -14,6 +14,8 @@ import { fiestas } from '../lib/fiestas'
 import { Capsule, WeekStrip, WeekCard, DayBar, type WeekChip } from './plan/Explore'
 import { ChevronLeft, ChevronRight, History, Target, CalendarRange, CornerUpLeft, Eye, Lock } from 'lucide-react'
 import { useFriccion } from '../lib/useFriccion'
+import { expandPulled } from '../lib/pull'
+import { PulledReadback } from '../components/pull/PulledReadback'
 
 // PLAN · "Pronóstico del ciclo". The whole routine, any week, any day:
 //   1. where you are: Semana 3 de 8 + a capsule of weeks (tap one to go there)
@@ -46,7 +48,8 @@ export function Semana({ routine, currentWk, setWeek, initialDay = 0 }: {
   const dayTopRef = useRef<HTMLDivElement>(null)
 
   // only THIS cycle's sessions count (sessions survive a new plan for streaks/history)
-  const sessions = getSessions().slice(getCycleBaseline())
+  const rawSessions = getSessions().slice(getCycleBaseline())
+  const sessions = expandPulled(rawSessions)
   const trained = (w: number, i: number) => {
     const d = routine.days[i]
     return !!d && sessions.some((s) => s.week === w && (s.dayId === d.id || (!!s.dayLabel && s.dayLabel === d.label)))
@@ -117,7 +120,9 @@ export function Semana({ routine, currentWk, setWeek, initialDay = 0 }: {
     const done = cycle ? trained(selW, selD) : false
     if (isToday) return { tone: 'now', text: 'Hoy te toca este día' }
     const n = selW - cur
-    if (!cycle || n === 0) return { tone: done ? 'done' : 'same', text: done ? 'Ya lo entrenaste esta semana' : 'Esta semana' }
+    const with_ = rawSessions.find((x) => x.week === selW && x.pulled?.includes(day.id))
+    const carrier = with_ ? routine.days.find((d) => d.id === with_.dayId)?.label.replace('DÍA', 'Día') : null
+    if (!cycle || n === 0) return { tone: done ? 'done' : 'same', text: carrier ? `Hecho con el ${carrier}` : done ? 'Ya lo entrenaste esta semana' : 'Esta semana' }
     if (n > 0) return { tone: 'next', text: n === 1 ? 'La semana que viene' : `Dentro de ${n} semanas` }
     return { tone: done ? 'done' : 'past', text: `${n === -1 ? 'La semana pasada' : `Hace ${-n} semanas`}${done ? ' · entrenado' : ''}` }
   })()
@@ -200,6 +205,7 @@ export function Semana({ routine, currentWk, setWeek, initialDay = 0 }: {
         <div className="pn-day-body" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
           {day && (
             <div key={`${selW}-${selD}`} className={dir > 0 ? 'screen-in-right' : dir < 0 ? 'screen-in-left' : 'swap-in'}>
+              {cycle && <PulledReadback routine={routine} day={day} week={selW} sessions={rawSessions} />}
               {soloEstaSemana && cycle && selW > cur
                 ? <Velo><DayView day={day} week={planWeek(routine, selW)} onPick={() => {}} /></Velo>
                 : <DayView day={day} week={planWeek(routine, selW)} onPick={setPicked} />}

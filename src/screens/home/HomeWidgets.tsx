@@ -15,6 +15,7 @@ import { GiftBow } from '../../components/fiestas/Adornos'
 import { useFeriado } from '../../lib/useFeriado'
 import { Telon } from '../../components/telon/Telon'
 import { horaCorta, libresTotal, regresiva, regresivaTexto, tituloDe } from '../../lib/feriadoTurnos'
+import { PullNudge } from '../../components/pull/PullNudge'
 
 // Inicio — "Widget stack". A greeting that reads the sky (time of day, rain), the
 // member's name as the hero, one useful line about the week, and the watch-face
@@ -131,6 +132,10 @@ export function HomeWidgets({ h, nav }: { h: HomeData; nav: HomeNav }) {
         <Telon cuota={h.cuota} periodo={h.cuenta.pago?.periodo} cumple={h.birthday} onPagar={nav.onPagar} held={nav.covered} />
         <Attention h={h} onGoRecords={nav.onGoRecords} />
       </div>
+
+      {h.day && h.pullNudge && (
+        <PullNudge n={h.pullNudge} today={h.day} week={nav.week} turnos={h.pullTurnos} onSumar={nav.onSumar} onHide={h.hideNudge} />
+      )}
 
       {h.day && (
         <button onClick={nav.onTrain} className="widget widget-hero cq tap press w-full text-left p-5 mb-3 block">

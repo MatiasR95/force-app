@@ -11,11 +11,12 @@ export { saludo } from './home/useHome'
 // a HUD direction; the watch face lives on as the header's status rings).
 // Data lives in home/useHome.ts, layout in home/HomeWidgets.tsx.
 
-export function Home({ routine, week, suggestedDay, onTrain, onGoRecords, onGoCuenta, onPagar, onFeriado, onRefresh, covered = false }: {
+export function Home({ routine, week, suggestedDay, onTrain, onSumar, onGoRecords, onGoCuenta, onPagar, onFeriado, onRefresh, covered = false }: {
   routine: Routine
   week: number
   suggestedDay: number
   onTrain: (dayIdx: number, week: number) => void
+  onSumar?: (openSheet: boolean) => void
   onGoRecords: () => void
   onGoCuenta?: () => void
   /** Mi cuenta with the pass already turned to "cómo pagar" */
@@ -36,6 +37,7 @@ export function Home({ routine, week, suggestedDay, onTrain, onGoRecords, onGoCu
     onPagar: () => (onPagar ?? onGoCuenta)?.(),
     onProfile: () => setProfile(true),
     onFeriado: () => onFeriado?.(),
+    onSumar: (o) => onSumar?.(o),
     covered,
   }
   return (

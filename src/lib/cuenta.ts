@@ -55,6 +55,23 @@ export function esFeriado(fecha: string): string | null {
   return FERIADOS.find((f) => f.date === fecha)?.name ?? null
 }
 
+/** Los días con turno (fijo o recuperación) de hoy al domingo, sin feriados.
+ *  `null` si no hay turnos cargados (no sabemos cuándo viene). */
+export function diasConTurnoEstaSemana(t: Turnos | null, ahora = new Date()): string[] | null {
+  if (!t || (!t.fijos.length && !t.recuperos.length)) return null
+  const out: string[] = []
+  const dow = (ahora.getDay() + 6) % 7 // 0 = lunes
+  for (let k = 0; k < 7 - dow; k++) {
+    const d = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate() + k)
+    const fecha = iso(d)
+    const dia = DIAS[d.getDay()]
+    const hay = t.fijos.some((f) => norm(f.dia) === dia && (!f.desde || f.desde <= fecha) && (!f.hasta || f.hasta > fecha))
+      || t.recuperos.some((r) => r.fecha === fecha)
+    if (hay && !esFeriado(fecha)) out.push(fecha)
+  }
+  return out
+}
+
 /** Los turnos fijos agrupados por día, en orden de semana. */
 export function porDia(fijos: TurnoFijo[]): Map<string, TurnoFijo[]> {
   const m = new Map<string, TurnoFijo[]>()

@@ -8,15 +8,18 @@ import { currentStreakWeeks, recentWeeks, weekStartOf, daysTrainedInWeek } from 
 import {
   getClientName, getCheckins, getMaxStreak, localDate,
   isBirthdayToday, bodyweightAgeDays, getBodyweight, getSessions, getBirthday, getToken,
+  getCycleBaseline, getPullPlan, pullNudgeOff,
 } from '../../lib/store'
 import { fetchBirthdays, cachedBirthdays, type BirthdayEntry } from '../../lib/api'
 import { useCuenta } from '../../lib/useCuenta'
-import { proximoTurno } from '../../lib/cuenta'
+import { proximoTurno, diasConTurnoEstaSemana } from '../../lib/cuenta'
 import { resumenCuota } from '../../lib/cuotaResumen'
 import { topAlert, type AlertKind } from '../../lib/homeAlerts'
 import { sameClient } from '../../lib/records'
 import { recapMonth } from '../../components/MonthlyRecap'
 import { yearRecapBanner } from '../../components/year/offer'
+import { expandPulled, suggestPull, slotsLeft } from '../../lib/pull'
+import { usePullRev } from '../../lib/usePull'
 
 // Everything Inicio knows, in one place, so the layout is only layout.
 
@@ -62,11 +65,25 @@ export function useHome(routine: Routine, suggestedDay: number, onRefresh?: () =
   const weeks = recentWeeks(getCheckins(), 8)
   const bwAge = bodyweightAgeDays()
   const needBw = getBodyweight() == null || (bwAge != null && bwAge >= 30)
-  const daysTrainedThisWeek = daysTrainedInWeek(routine.days, getSessions(), weekStartOf(localDate()))
+  const daysTrainedThisWeek = daysTrainedInWeek(routine.days, expandPulled(getSessions()), weekStartOf(localDate()))
   const totalDays = routine.days.length
   const birthday = isBirthdayToday()
   const trainedToday = getSessions().some((x) => x.date === localDate())
   const totalWeeks = routine.totalWeeks
+
+  // Sumar de otro día: more days left than chances to train → offer to combine
+  const pullRev = usePullRev()
+  const [nudgeOff, setNudgeOff] = useState(pullNudgeOff)
+  const turnoDias = diasConTurnoEstaSemana(cuenta.turnos, ahora)
+  const pullPlan = day ? getPullPlan(day.id) : null
+  const pullNudge = useMemo(() => (day && !trainedToday && !pullPlan && !nudgeOff
+    ? suggestPull({
+        routine, today: day, sessions: getSessions().slice(getCycleBaseline()),
+        slots: slotsLeft({ today: localDate(), turnoDays: turnoDias, trainedToday }),
+      })
+    : null
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  ), [day, trainedToday, !!pullPlan, nudgeOff, turnoDias?.join(), pullRev, routine])
 
   // the day's shape, for readouts: work exercises and work sets (ramps excluded)
   const work = (day?.blocks ?? []).filter((b) => b.tag !== 'warmup' && b.tag !== 'ramp').flatMap((b) => b.exercises)
@@ -112,6 +129,7 @@ export function useHome(routine: Routine, suggestedDay: number, onRefresh?: () =
     daysTrainedThisWeek, totalDays, birthday, work, series, trainedToday, totalWeeks,
     weather, cuenta, prox, cuota, alerta, recap, setRecap, anual, setAnual, rivals, setRivals, otherBdays,
     refresh, doRefresh, style: routine.style,
+    pullNudge, pullTurnos: turnoDias != null, pullPlan, hideNudge: () => setNudgeOff(true),
   }
 }
 

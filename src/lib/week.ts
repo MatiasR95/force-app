@@ -3,6 +3,7 @@ import { getStartWeek, localDate, getSessions, getCycleBaseline, getStartDay, ge
 import { isHangingLoad } from './plates'
 import { parseStartDate, planStartRaw } from './planStart'
 import { slugify, classifyPattern } from './normalize'
+import { expandPulled, currentRotation } from './pull'
 
 // Resolve an exercise's effective prescription for a given week. Week 1 = base
 // fields; weeks 2+ use the "Semana N" override, falling back to base where the
@@ -247,7 +248,8 @@ export function memberCurrentWeek(routine: Routine): number {
   const start = parseStartDate(startRaw)
   const next = routine.days[suggestedDayIndex(routine)]
   return rotationWeek({
-    sessions: getSessions().slice(getCycleBaseline()),
+    // a day that rode along with another (Sumar de otro día) counts as trained
+    sessions: expandPulled(getSessions().slice(getCycleBaseline())),
     dayIds: routine.days.map((d) => d.id),
     nextDayId: next?.id ?? null,
     calendarWeekAt: (date) => anchoredWeek(anchor, startRaw, routine.totalWeeks, date),
@@ -275,7 +277,14 @@ export function suggestedDayIndex(routine: Pick<Routine, 'days'>): number {
   const mostRecent = byDateDesc.find((s) => dayIndexOf(s.dayId) >= 0)
   let idx = 0
   if (doneToday) idx = dayIndexOf(doneToday.dayId)
-  else if (mostRecent) idx = (dayIndexOf(mostRecent.dayId) + 1) % Math.max(1, routine.days.length)
+  else if (mostRecent) {
+    const n = Math.max(1, routine.days.length)
+    idx = (dayIndexOf(mostRecent.dayId) + 1) % n
+    // a day already covered by riding along with another one (its Big One was done
+    // on a combined day) is not "next": step over it, unless the whole rotation is done
+    const { pulled } = currentRotation(sessions, routine.days.map((d) => d.id))
+    for (let k = 0; k < n && pulled.has(routine.days[idx]?.id); k++) idx = (idx + 1) % n
+  }
   const startDayId = getStartDay()
   const chosenAfter = getStartDayAfter()
   const chosenStillFresh = sessions.length === 0 || (chosenAfter >= 0 && sessions.length <= chosenAfter)

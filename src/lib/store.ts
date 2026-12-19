@@ -6,6 +6,7 @@ import type { RecordEntry, Gender } from './records'
 import type { FriccionMemoria } from './friccion'
 import type { ShareData } from './share/types' // type-only: erased at build
 import type { SessionAdjust } from './adjust' // type-only: no import cycle at runtime
+import type { PullPlan } from './pull' // type-only
 
 export interface SetLog {
   exerciseId: string
@@ -26,6 +27,7 @@ export interface SessionLog {
   dayLabel?: string   // e.g. "DÍA 1"
   bigOne?: string     // the Big One performed (for the "last time" recap)
   kg?: number         // session tonnage (prescription-based) — feeds the lifetime odometer
+  pulled?: string[]   // other days whose Big One rode along (Sumar de otro día) — they count as done
 }
 
 export interface OutboxItem {
@@ -70,6 +72,8 @@ const KEYS = {
   reserva: 'force.recordsReserva',
   pase: 'force.paseSellada',
   oroVisto: 'force.oroVisto',
+  pull: 'force.pull',
+  pullNudge: 'force.pullNudgeOff',
 }
 
 function read<T>(key: string, fallback: T): T {
@@ -782,3 +786,23 @@ export function clearOutbox(ids: string[]): void {
   const done = new Set(ids)
   write(KEYS.outbox, getOutbox().filter((i) => !done.has(i.id)))
 }
+
+// ---- Sumar de otro día: today's plan (see pull.ts) ---------------------------
+// One plan, for today only: yesterday's leftovers never ride into a new session.
+const PULL_EVENT = 'force:pull'
+export function getPullPlan(dayId?: string): PullPlan | null {
+  const p = read<PullPlan | null>(KEYS.pull, null)
+  if (!p || p.date !== localDate()) return null
+  return dayId && p.dayId !== dayId ? null : p
+}
+export function setPullPlan(p: PullPlan | null): void {
+  write(KEYS.pull, p && p.picks.length ? p : null)
+  try { window.dispatchEvent(new Event(PULL_EVENT)) } catch { /* no window (tests) */ }
+}
+export function onPullPlan(f: () => void): () => void {
+  window.addEventListener(PULL_EVENT, f)
+  return () => window.removeEventListener(PULL_EVENT, f)
+}
+/** "Ahora no" on the Inicio nudge: quiet for the rest of the day. */
+export const pullNudgeOff = (): boolean => read<string | null>(KEYS.pullNudge, null) === localDate()
+export const setPullNudgeOff = (): void => write(KEYS.pullNudge, localDate())
