@@ -1,0 +1,14 @@
+/* The phone is lying on its side: see components/RotateGuard.tsx */
+.rot-guard {
+  position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; gap: 1.5rem;
+  padding: 1rem calc(env(safe-area-inset-right, 0px) + 1.5rem) 1rem calc(env(safe-area-inset-left, 0px) + 1.5rem);
+  background: var(--grad-dark-stage); background-color: rgb(var(--bg-rgb)); touch-action: none;
+  animation: rotIn var(--dur-2) var(--ease-out) backwards;
+}
+.rot-phone { flex: none; fill: rgb(var(--gold-rgb) / .1); stroke: rgb(var(--gold-rgb)); stroke-width: 2.5; stroke-linecap: round;
+  animation: rotPhone 2.8s var(--ease-spring) infinite; }
+.rot-title { font-size: 1.5rem; color: rgb(var(--fg-rgb)); }
+.rot-sub { margin-top: .5rem; max-width: 17rem; font-size: .9rem; line-height: 1.45; color: rgb(var(--fg-rgb) / .68); }
+@keyframes rotIn { from { opacity: 0; } }
+@keyframes rotPhone { 0%, 18% { transform: rotate(-90deg); } 48%, 100% { transform: rotate(0); } }
+@media (prefers-reduced-motion: reduce) { .rot-guard, .rot-phone { animation: none; } }

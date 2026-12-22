@@ -31,7 +31,7 @@ export function PuertaCuota({ f, onEntrenar, onCerrar }: {
             </div>
 
             {(f.monto || f.recargo) && (
-              <div className="flex gap-2.5">
+              <div className="flex flex-wrap gap-2.5">
                 {f.monto && (
                   <div className="flex-1 rounded-2xl bg-black/50 border border-white/5 px-3.5 py-3">
                     <div className="text-[0.68rem] text-white/55">Cuota</div>

@@ -831,16 +831,16 @@ function ReadinessAsk({ onPick, onSkip }: { onPick: (r: Readiness) => void; onSk
   const opts: Readiness[] = ['alta', 'media', 'baja']
   return (
     <div className="rounded-card glass p-4 mb-4">
-      <div className="flex items-center gap-2 mb-1">
+      <div className="flex flex-wrap items-center gap-x-2 mb-1">
         <HeartPulse size={15} className="text-gold" />
         <span className="kicker">Antes de arrancar</span>
-        <button onClick={onSkip} className="ml-auto min-h-[36px] px-2 text-white/35 text-[0.65rem] font-bold uppercase tracking-micro">Ahora no</button>
+        <button onClick={onSkip} className="ml-auto whitespace-nowrap min-h-[36px] px-2 text-white/35 text-[0.65rem] font-bold uppercase tracking-micro">Ahora no</button>
       </div>
       <p className="text-white/80 text-sm mb-3">¿Cómo llegás hoy?</p>
       <div className="grid grid-cols-3 gap-2">
         {opts.map((r) => (
           <button key={r} onClick={() => onPick(r)}
-            className="min-h-[44px] rounded-full border border-white/12 bg-white/5 text-white/85 text-sm font-black
+            className="min-h-[44px] rounded-full border border-white/12 bg-white/5 text-white/85 text-[min(.875rem,4vw)] font-black
               active:scale-95 active:border-gold/50">
             {READINESS_LABEL[r]}
           </button>
@@ -1081,7 +1081,7 @@ function WarmupView({ text, parts: tagged }: { text: string; parts?: Array<{ tex
   return (
     <>
       <div className="kicker flex items-center gap-1.5"><Flame size={13} className="text-gold" /> Entrada en calor</div>
-      <h1 className="heading text-3xl text-white mt-1 mb-1">Calentamiento</h1>
+      <h1 className="heading ent-title text-white mt-1 mb-1">Calentamiento</h1>
       <p className="text-white/50 text-sm mb-4">Activá antes de la primera serie. Hacelo completo, sin apuro.</p>
       <div className="space-y-2">
         {(parts.length ? parts : [text]).map((p, i) => (
@@ -1193,8 +1193,8 @@ function SingleView({ ex, dayId, dayLabel, section, week, done, target, base, fl
         )}
       </div>
       {swap
-        ? <h1 key={swap.name} className="swap-title heading text-3xl text-white mt-1 mb-1">{swap.name}</h1>
-        : <h1 className="heading text-3xl text-white mt-1 mb-1">{liftName(ex) || '—'}</h1>}
+        ? <h1 key={swap.name} className="swap-title heading ent-title text-white mt-1 mb-1">{swap.name}</h1>
+        : <h1 className="heading ent-title text-white mt-1 mb-1">{liftName(ex) || '—'}</h1>}
       {pair && (
         <div className="pull-pair mt-1 mb-2 flex items-center gap-2 text-xs font-bold text-white/65">
           <Repeat size={13} className="text-gold shrink-0" />
@@ -1288,8 +1288,8 @@ function CircuitView({ block, dayId, dayLabel, noteId, week, round, rounds, base
     <>
       <div className="flex items-center gap-2 kicker"><Repeat size={13} /> {block.title} · {g.text}</div>
       {timed
-        ? <h1 className="heading text-3xl text-white mt-1 mb-1">{seriesCount} {seriesCount === 1 ? 'serie' : 'series'} por tiempo</h1>
-        : <h1 className="heading text-3xl text-white mt-1 mb-1">{word} {Math.min(round + 1, rounds)} <span className="text-white/30">/ {rounds}</span></h1>}
+        ? <h1 className="heading ent-title text-white mt-1 mb-1">{seriesCount} {seriesCount === 1 ? 'serie' : 'series'} por tiempo</h1>
+        : <h1 className="heading ent-title text-white mt-1 mb-1">{word} {Math.min(round + 1, rounds)} <span className="text-white/30">/ {rounds}</span></h1>}
       {!timed && <p className="text-white/50 text-sm mb-4">{intro}</p>}
 
       {timed && (
@@ -1525,7 +1525,7 @@ function MedalIntro({ cards, onContinue }: { cards: ShareData[]; onContinue: () 
           <Trophy size={44} className="text-gold-pale" />
         </div>
         <div className="kicker">{kicker}</div>
-        <h1 className="heading text-3xl text-white mt-1 mb-5">{heading}</h1>
+        <h1 className="heading ent-title text-white mt-1 mb-5">{heading}</h1>
         <div className="space-y-2 mb-6">
           {cards.map((c, i) => (
             <FoilTilt key={i} className="rounded-card border border-gold/40 bg-gold/[0.10] px-4 py-3 flex items-center gap-3 text-left">
@@ -1748,7 +1748,7 @@ function Finish({ day, week, lastWeek, prHits, prCards, simple, startedAt, readi
         <ChevronLeft size={18} /> Volver al entrenamiento
       </button>
       <div className="kicker">{doneTitle}</div>
-      <h1 className={`heading text-3xl text-white mt-1 ${partial ? 'mb-4' : 'mb-6'}`}>¿Cómo te fue?</h1>
+      <h1 className={`heading ent-title text-white mt-1 ${partial ? 'mb-4' : 'mb-6'}`}>¿Cómo te fue?</h1>
 
       {/* lo que cambió: exactly what the coach will read, before it's sent */}
       {partial && recap.lines.length > 0 && (

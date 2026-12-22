@@ -181,7 +181,7 @@ function Pase({ flipped, setFlipped, pago, config, turnos, prox, ahora, puedePag
             {fx && <span className="fx-pass-flake" aria-hidden><SnowflakeMark /></span>}
             {fx && <NavSnow className="fx-passsnow" />}
             <div className="relative px-5 pt-4 pb-5">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
                 <div className="flex items-center gap-2">
                   <img src={emblem} alt="" className="h-7 w-7 object-contain" />
                   <span className="text-[0.6rem] font-bold uppercase tracking-[0.28em] text-white/60 whitespace-nowrap">FORCE · {socio}</span>
@@ -190,8 +190,8 @@ function Pase({ flipped, setFlipped, pago, config, turnos, prox, ahora, puedePag
                   <span className="rounded-full border border-gold/35 bg-gold/[0.08] px-2.5 py-1 text-[0.62rem] font-bold uppercase tracking-wide text-gold tabular-nums whitespace-nowrap shrink-0">{plan}</span>
                 )}
               </div>
-              <div className="mt-3 flex items-center gap-2.5 min-w-0">
-                <h2 className="heading text-white text-[1.45rem] truncate min-w-0">{nombre ?? 'Tu pase'}</h2>
+              <div className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 min-w-0">
+                <h2 className="heading text-white text-[1.45rem] truncate max-w-full">{nombre ?? 'Tu pase'}</h2>
                 {fx && <span className="fx-pass-ed shrink-0">Fiestas</span>}
               </div>
 
@@ -214,8 +214,8 @@ function Pase({ flipped, setFlipped, pago, config, turnos, prox, ahora, puedePag
             <div className="pass-perf" aria-hidden />
 
             {/* talón: la cuota en una línea + la vuelta al dorso */}
-            <div className="relative flex items-center gap-3 px-5 py-3.5">
-              <div className="flex-1 min-w-0">
+            <div className="relative flex flex-wrap items-center gap-3 px-5 py-3.5">
+              <div className="flex-1 min-w-[9.5rem]">
                 <div className="text-[0.58rem] uppercase tracking-micro font-bold text-white/45">
                   {pago ? `Cuota de ${mesDe(pago.periodo)}` : 'Cuota'}
                 </div>
@@ -268,7 +268,7 @@ function ProximoTurnoTile({ prox, ahora }: { prox: ProximoTurno; ahora: Date }) 
       </div>
       <div className="min-w-0 flex-1">
         <div className="text-[0.58rem] uppercase tracking-micro font-bold text-white/45">Próximo turno</div>
-        <div className="mt-0.5 flex items-baseline gap-2">
+        <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2 gap-y-1">
           <span className="heading text-[1.35rem] text-white leading-none first-letter:uppercase truncate">{dia}</span>
           <span className="text-gold text-[1.35rem] font-black tabular-nums leading-none">{prox.hora}</span>
         </div>
@@ -297,7 +297,9 @@ function SemanaStrip({ turnos, hoy, prox }: { turnos: Turnos; hoy: Date; prox: P
   }
   const label = [...dias.entries()].map(([d, l]) => `${nombreDia(d)} ${l.map((t) => t.hora).join(' y ')}`).join(', ')
   return (
-    <div className="mt-4 grid grid-cols-6 gap-1.5" role="img" aria-label={`Tus turnos: ${label}`}>
+    // times are sized off the strip, so six cells never collide on a narrow phone
+    <div className="mt-4" style={{ containerType: 'inline-size' }}>
+    <div className="grid grid-cols-6 gap-[min(.375rem,2.2cqi)]" role="img" aria-label={`Tus turnos: ${label}`}>
       {DIAS_SEMANA.map((d, i) => {
         const l = dias.get(d) ?? []
         const on = l.length > 0
@@ -315,7 +317,7 @@ function SemanaStrip({ turnos, hoy, prox }: { turnos: Turnos; hoy: Date; prox: P
               ${esHoy && !next ? 'ring-1 ring-white/50' : ''} ${fer ? 'opacity-45' : ''}`}>
             <span className={`text-[0.6rem] font-black leading-none ${next ? 'text-ink/75' : on ? 'text-gold' : 'text-white/35'}`}>{inicialDia(d)}</span>
             {on
-              ? <span className={`text-[0.66rem] font-black tabular-nums leading-none ${next ? 'text-ink' : 'text-white/90'} ${fer ? 'line-through' : ''}`}>{l[0].hora}</span>
+              ? <span className={`text-[min(.66rem,4.2cqi)] font-black tabular-nums leading-none ${next ? 'text-ink' : 'text-white/90'} ${fer ? 'line-through' : ''}`}>{l[0].hora}</span>
               : <span className="h-1 w-1 rounded-full bg-white/20" aria-hidden />}
             {l.length > 1 && <span className="absolute top-1 right-1.5 text-[0.5rem] font-black opacity-70">+{l.length - 1}</span>}
             {noche && (
@@ -324,6 +326,7 @@ function SemanaStrip({ turnos, hoy, prox }: { turnos: Turnos; hoy: Date; prox: P
           </div>
         )
       })}
+    </div>
     </div>
   )
 }

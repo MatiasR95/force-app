@@ -23,18 +23,26 @@ type WL = {
 }
 
 let lock: WL | null = null
+// A request is in flight. One tap fires pointerdown AND touchstart, both before the
+// first request resolves: without this each tap took TWO locks, the second overwrote
+// the first, and the lost one was never released, so the screen stayed on for good,
+// even after leaving Entrenar. There must only ever be one lock, and we must own it.
+let pending = false
 let idleMs = 30_000   // 0 = never release (member chose "Siempre")
 let lastActivity = Date.now()
 let ticker = 0
 let active = false
 let wired = false
 
+const idle = (): boolean => idleMs > 0 && Date.now() - lastActivity > idleMs
+
 const supported = (): boolean =>
   typeof navigator !== 'undefined' && 'wakeLock' in navigator
 
 async function acquire(): Promise<void> {
-  if (!active || lock || !supported()) return
+  if (!active || lock || pending || !supported()) return
   if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return
+  pending = true
   try {
     const nav = navigator as unknown as { wakeLock?: { request: (t: 'screen') => Promise<WL> } }
     const wl = await nav.wakeLock?.request('screen')
@@ -42,9 +50,10 @@ async function acquire(): Promise<void> {
     // the OS/browser releases the sentinel on its own when the page is hidden —
     // drop our reference so the next touch can request a fresh one
     wl.addEventListener?.('release', () => { if (lock === wl) lock = null })
-    if (!active) { wl.release?.().catch(() => {}); return }
+    if (!active || idle()) { wl.release?.().catch(() => {}); return }
     lock = wl
   } catch { /* denied / unsupported — nothing to keep awake, the chime still fires */ }
+  finally { pending = false }
 }
 
 function release(): void {
@@ -84,7 +93,7 @@ function unwire(): void {
 
 function check(): void {
   if (!active) return
-  if (idleMs > 0 && Date.now() - lastActivity > idleMs) release()
+  if (idle()) release()
   else if (!lock) void acquire()
 }
 

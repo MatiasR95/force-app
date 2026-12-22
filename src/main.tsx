@@ -2,6 +2,7 @@ import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { registerSW } from 'virtual:pwa-register'
 import App from './App'
+import { RotateGuard } from './components/RotateGuard'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { applyUiPrefs, readUiPrefs, subscribeUiPrefs } from './lib/uiPrefs'
 import { UiPrefsProvider } from './lib/UiPrefsContext'
@@ -133,5 +134,6 @@ createRoot(document.getElementById('root')!).render(
         <App />
       </UiPrefsProvider>
     </ErrorBoundary>
+    <RotateGuard />
   </React.StrictMode>,
 )

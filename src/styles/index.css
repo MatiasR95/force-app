@@ -11,6 +11,7 @@
 @import './friccion.css';
 @import './adjust.css';
 @import './pull.css';
+@import './rotate.css';
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -168,6 +169,14 @@
   -ms-overflow-style: none;
 }
 .app-scroll::-webkit-scrollbar { display: none; }
+/* Same promotion on every other vertical scroller (gates, celebrations, Intro). */
+.overflow-y-auto { overflow-x: hidden; }
+/* Entrenar's titles: one long word ("CALENTAMIENTO") at Texto grande ran off a small
+   phone. Capped to the screen's width, breaking the word only as a last resort. */
+.ent-title { font-size: min(1.875rem, 8vw); line-height: 1.2; overflow-wrap: anywhere; }
+/* And the finger itself: the page only ever pans up and down. Horizontal strips are
+   scroll containers of their own, so they still swipe. */
+html { touch-action: pan-y; }
 /* sheets and full-screen overlays scroll the same way */
 [data-sheet-lock]::-webkit-scrollbar, .sheet-scroll::-webkit-scrollbar { display: none; }
 [data-sheet-lock], .sheet-scroll { scrollbar-width: none; -ms-overflow-style: none; overflow-x: hidden; }
