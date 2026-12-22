@@ -462,3 +462,21 @@
   .hoy-bar { transform: none; }
   .hoy-plates i { translate: none; opacity: 1; }
 }
+
+/* ---- Panel: the trophy case --------------------------------------------------- */
+.medal-case { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 6.2rem), 1fr)); gap: 0.6rem; }
+.medal-slot {
+  display: flex; flex-direction: column; align-items: center; text-align: center; gap: 0.15rem;
+  padding: 0.85rem 0.35rem 0.75rem; border-radius: 1.1rem; min-width: 0;
+  background: rgb(var(--fg-rgb) / 0.035); border: 1px solid rgb(var(--fg-rgb) / 0.08);
+}
+.medal-name { font-size: 0.74rem; font-weight: 800; line-height: 1.2; color: rgb(var(--fg-rgb)); margin-top: 0.45rem; min-height: 2.4em; display: grid; place-items: center; }
+.medal-kg { font-size: 0.74rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.medal-near { height: 0.5rem; border-radius: 999px; background: rgb(var(--fg-rgb) / 0.1); overflow: hidden; }
+.medal-near > span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, rgb(var(--gold-rgb)), rgb(var(--gold-lit-rgb)));
+  transform-origin: left; animation: medalNear 1s var(--ease-out) 0.35s backwards; }
+@keyframes medalNear { from { scale: 0 1; } }
+@media (prefers-reduced-motion: reduce) { .medal-near > span { animation: none; } }
+/* silver and bronze are unreadable on paper: the light theme writes the tier in ink */
+.tier-ink { color: var(--tc); }
+[data-theme='light'] .tier-ink { color: rgb(var(--fg-rgb) / 0.72); }

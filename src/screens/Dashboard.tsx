@@ -8,12 +8,12 @@ import {
 import { PATTERN_LABEL } from '../lib/media'
 import { getCheckins, getSessions, getMyRecords } from '../lib/store'
 import { epley1RM, liftLabel } from '../lib/records'
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import { Medallero } from '../components/Medallero'
 import { StreakHeatmap } from '../components/StreakHeatmap'
 import { Reveal, useInView } from '../components/Reveal'
 import { CountUp } from '../components/NumberTicker'
-import { Flame, TrendingUp, Dumbbell, Activity, LineChart, ArrowUp, Award, Trophy, PenLine } from 'lucide-react'
+import { Flame, TrendingUp, Dumbbell, Activity, LineChart, ArrowUp, Award, Trophy, PenLine, ChevronDown } from 'lucide-react'
 import { DoneLog } from '../components/did/DoneBits'
 import { useFriccion } from '../lib/useFriccion'
 import { Records } from './Records'
@@ -70,6 +70,7 @@ function Segmented<T extends string>({ value, onChange, options }: {
 }
 
 function Progreso({ routine }: { routine: Routine }) {
+  const [mas, setMas] = useState(false)
   const [volRef, volOn] = useInView<HTMLDivElement>()
   const checkins = getCheckins()
   const sessions = getSessions()
@@ -100,12 +101,6 @@ function Progreso({ routine }: { routine: Routine }) {
       {/* Dec 8 → Jan 6: the member's year, wrapped as a present to open */}
       <TuAnio routine={routine} />
 
-      {/* personal medals (constancia ladders + strength by category) */}
-      <Reveal>
-        <SectionTitle icon={<Award size={14} />}>Tus medallas</SectionTitle>
-        <div className="mb-6"><Medallero /></div>
-      </Reveal>
-
       {/* attendance + streak — the numbers count up as they come into view */}
       <Reveal delay={80}>
         <div className="grid grid-cols-2 gap-3 mb-3">
@@ -119,17 +114,23 @@ function Progreso({ routine }: { routine: Routine }) {
         </div>
       </Reveal>
 
-      {/* lifetime odometer: everything you ever moved in FORCE, made tangible */}
-      <Reveal delay={110}>
-        <Odometer routine={routine} />
-      </Reveal>
-
       {/* training heatmap — a scannable shape of your last 12 weeks */}
       <Reveal delay={140}>
         <div className="card p-4 mb-6">
           <div className="kicker mb-3">Tu constancia</div>
           <StreakHeatmap dates={[...checkins, ...sessions.map((s) => s.date)]} />
         </div>
+      </Reveal>
+
+      {/* personal medals (constancia ladders + strength by category) */}
+      <Reveal>
+        <SectionTitle icon={<Award size={14} />}>Tus medallas</SectionTitle>
+        <div className="mb-6"><Medallero /></div>
+      </Reveal>
+
+      {/* lifetime odometer: everything you ever moved in FORCE, made tangible */}
+      <Reveal delay={110}>
+        <Odometer routine={routine} />
       </Reveal>
 
       {/* self-progress over time */}
@@ -139,7 +140,7 @@ function Progreso({ routine }: { routine: Routine }) {
         {evo.length === 0 && (
           <Empty>Entrená los básicos y cada récord que hagas va a dibujar tu progreso acá. 📈</Empty>
         )}
-        {evo.map((e) => (
+        {evo.filter((e) => e.series.length >= 2).map((e) => (
           <div key={e.lift} className="card p-3.5">
             <div className="flex items-center justify-between mb-1">
               <div className="font-bold text-white text-sm">{e.label}</div>
@@ -149,14 +150,30 @@ function Progreso({ routine }: { routine: Routine }) {
                 <div className="text-white/40 text-xs">{fmtKg(e.best)} kg est.</div>
               )}
             </div>
-            {e.series.length >= 2
-              ? <Spark values={e.series} dynamic />
-              : <div className="text-white/40 text-xs">Tu primera marca: {fmtKg(e.series[0])} kg est. ¡A superarla!</div>}
+            <Spark values={e.series} dynamic />
           </div>
         ))}
+        {/* one mark each: a line per lift is enough until there is a second to compare */}
+        {evo.some((e) => e.series.length < 2) && (
+          <div className="card px-4 py-1.5">
+            {evo.filter((e) => e.series.length < 2).map((e, i) => (
+              <div key={e.lift} className={`flex flex-wrap items-baseline justify-between gap-x-3 py-2.5 ${i ? 'border-t border-white/10' : ''}`}>
+                <span className="text-white font-bold text-sm">{e.label}</span>
+                <span className="text-white/60 text-[0.78rem] font-semibold whitespace-nowrap">Primera marca: <b className="text-gold">{fmtKg(e.series[0])} kg</b></span>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
       </Reveal>
 
+      {/* the technical part stays, one tap away */}
+      <button onClick={() => setMas((v) => !v)} aria-expanded={mas}
+        className="press card w-full min-h-[3.25rem] px-4 mb-4 flex items-center justify-between text-left">
+        <span className="text-white font-extrabold text-[0.95rem]">{mas ? 'Ver menos' : 'Más datos: 1RM, volumen y esfuerzo'}</span>
+        <ChevronDown size={18} className="text-gold transition-transform duration-300" style={{ rotate: mas ? '180deg' : '0deg' }} />
+      </button>
+      {mas && <div className="swap-in">
       {/* Big lifts e1RM */}
       <Reveal>
       <SectionTitle icon={<TrendingUp size={14} />}>Fuerza estimada (1RM)</SectionTitle>
@@ -221,6 +238,7 @@ function Progreso({ routine }: { routine: Routine }) {
         Cómo se calcula: 1RM estimado con la fórmula de Epley (carga × [1 + reps/30]).
         Tonelaje = carga × reps × series. Barra olímpica de 20 kg; "x lado" = peso por lado.
       </p>
+      </div>}
     </div>
   )
 }

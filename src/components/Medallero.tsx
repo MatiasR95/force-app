@@ -44,6 +44,20 @@ export function Medallero() {
   const streak = ladderState(streakWeeks, STREAK_LADDER)
   const sess = ladderState(sessions, SESSION_LADDER)
 
+  const earned = lifts.filter((m) => m.tier).length
+  // the medal within closest reach, among the lifts the member already has a mark in
+  const near = lifts.filter((m) => m.value > 0 && m.nextTier && m.nextAt! > m.value && m.lift !== 'dominadas')
+    .sort((a, b) => b.value / b.nextAt! - a.value / a.nextAt!)[0]
+  const openLift = (m: (typeof lifts)[number]) => {
+    const kg = m.lift === 'dominadas' ? ' kg de lastre' : ' kg'
+    setDetail({
+      kind: 'lift', title: liftLabel(m.lift), icon: <Dumbbell size={38} />, tier: m.tier, lift: m.lift,
+      category: wcLabel(cat),
+      valueText: m.tier ? `Tu mejor: ${fmt(m.value)}${kg}` : 'Sin medalla todavía',
+      nextText: m.nextTier ? `${TIER_LABEL[m.nextTier]} a ${fmt(m.nextAt!)}${kg} · faltan ${fmt(Math.max(0, m.nextAt! - m.value))}` : null,
+    })
+  }
+
   const shareFrom = (d: MedalDetail): ShareData => ({
     kind: 'medal', name: getClientName() ?? 'Vos', tier: d.tier ?? undefined,
     lift: d.title, thresholdText: d.valueText, category: d.category, nextText: d.nextText ?? undefined,
@@ -53,9 +67,23 @@ export function Medallero() {
     <>
       <div className="mb-4 flex items-start gap-2.5">
         <Sparkles size={13} className="text-gold/70 shrink-0 mt-0.5" />
-        <p className="flex-1 text-white/50 text-xs leading-relaxed">Se desbloquean solas cuando entrenás y rompés tus marcas. Tocá una para conocer su historia.</p>
+        <p className="flex-1 text-white/50 text-xs leading-relaxed">Se ganan solas, entrenando. Tocá una para ver su historia.</p>
         <span className="shrink-0 whitespace-nowrap rounded-full border border-gold/30 bg-gold/[0.07] px-2.5 py-1 text-[0.62rem] font-black uppercase tracking-wide text-gold tabular-nums">{wcLabel(cat)}</span>
       </div>
+
+      {near && (
+        <button onClick={() => openLift(near)} className="press hero-card rounded-card w-full p-4 mb-4 flex items-center gap-4 text-left">
+          <Medal tier={near.nextTier} icon={<Dumbbell size={28} />} size={64} shine />
+          <div className="flex-1 min-w-0">
+            <div className="kicker">Tu próxima medalla</div>
+            <div className="text-white font-black text-[1.15rem] leading-tight mt-1">
+              Te faltan {fmt(near.nextAt! - near.value)} kg para {TIER_LABEL[near.nextTier!].toLowerCase()} en {liftLabel(near.lift).toLowerCase()}
+            </div>
+            <div className="medal-near mt-2.5" aria-hidden><span style={{ width: `${Math.min(100, (near.value / near.nextAt!) * 100)}%` }} /></div>
+            <div className="text-white/60 text-[0.75rem] font-semibold mt-1.5">Tu mejor: {fmt(near.value)} de {fmt(near.nextAt!)} kg</div>
+          </div>
+        </button>
+      )}
 
       <Section icon={<Flame size={14} />}>Constancia</Section>
       <div className="space-y-2 mb-6">
@@ -73,39 +101,20 @@ export function Medallero() {
           })} />
       </div>
 
-      <Section icon={<Dumbbell size={14} />}>Fuerza · por categoría</Section>
-      <div className="space-y-2">
-        {lifts.map((m) => {
-          const isDom = m.lift === 'dominadas'
-          const open = () => setDetail({
-            kind: 'lift', title: liftLabel(m.lift), icon: <Dumbbell size={38} />, tier: m.tier, lift: m.lift,
-            category: wcLabel(cat),
-            valueText: m.tier ? `Tu mejor: ${fmt(m.value)}${isDom ? ' kg de lastre' : ' kg'}` : 'Sin medalla todavía',
-            nextText: m.nextTier ? `${TIER_LABEL[m.nextTier]} a ${fmt(m.nextAt!)}${isDom ? ' kg lastre' : ' kg'} · faltan ${fmt(Math.max(0, m.nextAt! - m.value))}` : null,
-          })
-          return (
-            <button key={m.lift} onClick={open}
-              className="press card w-full p-3 flex items-center gap-3 text-left">
-              <Medal tier={m.tier} icon={<Dumbbell size={22} />} size={52} locked={!m.tier} shine />
-              <div className="flex-1 min-w-0">
-                <div className="font-bold text-white text-sm truncate">{liftLabel(m.lift)}</div>
-                {m.tier
-                  ? <div className="text-xs"><span style={{ color: TIER_COLOR[m.tier] }} className="font-black">{TIER_LABEL[m.tier]}</span><span className="text-white/45"> · tu mejor {fmt(m.value)}{isDom ? ' kg lastre' : ' kg'}</span></div>
-                  : <div className="text-xs text-white/45">Sin medalla todavía</div>}
-                {m.nextTier && (
-                  <div className="text-[0.66rem] text-white/40 mt-0.5">
-                    {TIER_LABEL[m.nextTier]} a {fmt(m.nextAt!)}{isDom ? ' kg lastre' : ' kg'} · faltan {fmt(Math.max(0, m.nextAt! - m.value))}
-                  </div>
-                )}
-              </div>
-              <ChevronRight size={16} className="text-white/25 shrink-0" />
-            </button>
-          )
-        })}
+      <Section icon={<Dumbbell size={14} />}>Fuerza · {earned} de {lifts.length}</Section>
+      {/* a trophy case, not a list: won first, the ones still to win dimmed after */}
+      <div className="medal-case">
+        {[...lifts].sort((a, b) => Number(!a.tier) - Number(!b.tier)).map((m) => (
+          <button key={m.lift} onClick={() => openLift(m)} className="press medal-slot"
+            aria-label={`${liftLabel(m.lift)}: ${m.tier ? `${TIER_LABEL[m.tier]}, tu mejor ${fmt(m.value)} kg` : 'sin medalla todavía'}`}>
+            <Medal tier={m.tier} icon={<Dumbbell size={24} />} size={60} locked={!m.tier} shine />
+            <span className="medal-name">{liftLabel(m.lift)}</span>
+            {m.tier
+              ? <span className="medal-kg tier-ink" style={{ ['--tc' as string]: TIER_COLOR[m.tier] }}>{fmt(m.value)} kg</span>
+              : <span className="medal-kg text-white/55">desde {fmt(m.nextAt ?? 0)} kg</span>}
+          </button>
+        ))}
       </div>
-      <p className="mt-5 text-[0.66rem] text-white/35 leading-relaxed text-center">
-        Bronce / Plata / Oro según tu género y categoría de peso. La constancia suma Bronce → Platino y sigue contando para siempre.
-      </p>
 
       {detail && (
         <MedalSheet detail={detail} onClose={() => setDetail(null)}
@@ -175,7 +184,7 @@ function LadderRow({ label, icon, value, unit, state, onOpen }: {
       <Medal tier={cur} icon={icon} size={52} locked={!cur} shine />
       <div className="flex-1 min-w-0">
         <div className="font-bold text-white text-sm">{label}: <span className="text-gold">{fmt(value)}</span> {unit}</div>
-        {cur && <div className="text-[0.66rem] font-black" style={{ color: TIER_COLOR[cur] }}>{TIER_LABEL[cur]}</div>}
+        {cur && <div className="tier-ink text-[0.72rem] font-black" style={{ ['--tc' as string]: TIER_COLOR[cur] }}>{TIER_LABEL[cur]}</div>}
         {nextN
           ? <>
             <div className="h-1.5 rounded-bar bg-white/8 overflow-hidden mt-1.5"><div className="h-full rounded-bar bg-gold-fill" style={{ width: `${pct}%` }} /></div>

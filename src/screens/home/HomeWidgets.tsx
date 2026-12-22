@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Adviento } from '../../components/fiestas/Adviento'
 import { ArrowRight, ChevronDown, Dumbbell, PartyPopper, Quote } from 'lucide-react'
 import { ExerciseFigure } from '../../components/AnimatedExercise'
 import { StreakFlame } from '../../components/StreakFlame'
@@ -93,6 +94,9 @@ export function HomeWidgets({ h, nav }: { h: HomeData; nav: HomeNav }) {
   const tour = useTapTour()
   useTapFx()
   const rs = rings(h, nav)
+  // a birthday greets first; any other day the session does, so Entrenar is on screen
+  // without scrolling (the Christmas calendar is a short row above the news)
+  const festejo = h.birthday
   const inscripcion = !!useFeriado({ tick: 5000 }).estado?.evento
   const linea = lineaDelDia(h, nav.week)
   const nm = h.first ?? 'FORCE'
@@ -128,17 +132,14 @@ export function HomeWidgets({ h, nav }: { h: HomeData; nav: HomeNav }) {
         {h.prox && <TurnoIsland prox={h.prox} ahora={h.ahora} onClick={nav.onGoCuenta} className="mt-4" />}
       </header>
 
-      <div className="mt-5">
+      <div className={season ? 'mt-3.5' : 'mt-5'}>
+        <Adviento />
         <Telon cuota={h.cuota} periodo={h.cuenta.pago?.periodo} cumple={h.birthday} onPagar={nav.onPagar} held={nav.covered} />
-        <Attention h={h} onGoRecords={nav.onGoRecords} />
+        {festejo && <Attention h={h} onGoRecords={nav.onGoRecords} />}
       </div>
 
-      {h.day && h.pullNudge && (
-        <PullNudge n={h.pullNudge} today={h.day} week={nav.week} turnos={h.pullTurnos} onSumar={nav.onSumar} onHide={h.hideNudge} />
-      )}
-
       {h.day && (
-        <button onClick={nav.onTrain} className="widget widget-hero cq tap press w-full text-left p-5 mb-3 block">
+        <button onClick={nav.onTrain} className={`widget widget-hero cq tap press w-full text-left mb-3 block ${season ? 'hero-snug px-5 py-4' : 'p-5'}`}>
           {/* Christmas: today's session, wrapped like a present */}
           {season && <GiftBow />}
           <div className="flex items-center gap-2 flex-wrap">
@@ -156,7 +157,7 @@ export function HomeWidgets({ h, nav }: { h: HomeData; nav: HomeNav }) {
               {h.series > 0 && <Stat n={h.series} label="series" delay={760} />}
             </div>
             {h.bigEx && (
-              <div className="lift-stage relative">
+              <div className="lift-stage lift-stage-lit relative">
                 <ExerciseFigure name={h.bigEx.name} pattern={h.bigEx.pattern} className="relative h-full w-full" />
               </div>
             )}
@@ -167,6 +168,12 @@ export function HomeWidgets({ h, nav }: { h: HomeData; nav: HomeNav }) {
           </span>
         </button>
       )}
+
+      {h.day && h.pullNudge && (
+        <PullNudge n={h.pullNudge} today={h.day} week={nav.week} turnos={h.pullTurnos} onSumar={nav.onSumar} onHide={h.hideNudge} />
+      )}
+
+      {!festejo && <div className="stagger"><Attention h={h} onGoRecords={nav.onGoRecords} /></div>}
 
       {inscripcion && <InscripcionWidget onOpen={nav.onFeriado} />}
 

@@ -371,7 +371,7 @@ export default function App() {
           --event-accent from this container → blue on 9 de Julio, gold otherwise) */}
       <div className="aurora-mesh" aria-hidden />
       {/* Christmas snow falls behind the glass cards, so it never sits on top of text */}
-      {snowing(season) && training == null && <div className="absolute inset-0 z-0 pointer-events-none" aria-hidden><Snowfall /></div>}
+      {snowing(season) && training == null && <div className="absolute inset-0 z-0 pointer-events-none" aria-hidden><Snowfall className="fx-snow-soft" /></div>}
       {prefs.simple && <EventDecor />}
       {prefs.simple ? (
         <SimpleShell key={histRev} routine={routine} week={currentWk} suggestedDay={suggestedDay}

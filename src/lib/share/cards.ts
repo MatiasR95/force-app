@@ -10,8 +10,9 @@ import { yearGrid, MONTHS } from '../yearRecap'
 import {
   W, H, M, CW, C, a, font, plain, fitSize, ellipsize, spaced, wrapLines, rrect, hairline, foil,
   icon, stage, header, footer, kicker, statRow, signature, medal, plates, dateStamp, loadImg,
-  fontsReady, ease, seg, FOOTER_TOP, type Ctx, type IconName,
+  fontsReady, ease, seg, FOOTER_TOP, photoStage, garland, type Ctx, type IconName,
 } from './canvas'
+import { fiestas } from '../fiestas'
 
 const CONTENT_TOP = 430
 const CONTENT_BOTTOM = FOOTER_TOP - 40
@@ -424,7 +425,37 @@ export function yearCells(d: ShareData): YCell[] {
 
 // ---- public API ------------------------------------------------------------
 
-export interface Prepared { logos: Logos }
+export interface Prepared { logos: Logos; photo?: HTMLImageElement }
+
+/** The member's own photo with the session over it: one number, one line, the handle. */
+function drawOverPhoto(x: Ctx, d: ShareData) {
+  const blocks: Block[] = []
+  const big = (text: string, max = 170) => blocks.push(headline(x, text, { max, min: 70, color: (y, s) => foil(x, y, y + s) }))
+  const line = (parts: Array<string | false | undefined>) => {
+    const t = parts.filter(Boolean).join('  ·  ')
+    if (t) blocks.push(lineBlock(x, t, font(700, 38), C.bone))
+  }
+  if (d.kind === 'record') {
+    blocks.push(kickerBlock(x, 'Récord personal', 'trophy'))
+    big(plain(d.thresholdText ?? ''))
+    line([d.lift, d.category && `Categoría ${d.category}`])
+  } else if (d.kind === 'medal') {
+    blocks.push(kickerBlock(x, d.tier ? `Medalla de ${TIER_LABEL[d.tier]}` : 'Nueva medalla', 'sparkle'))
+    big(plain(d.thresholdText ?? ''), 130)
+    line([d.lift])
+  } else if (d.kind === 'recap') {
+    blocks.push(kickerBlock(x, `Mi ${d.monthLabel ?? 'mes'} en FORCE`, 'calendar'))
+    big(`${d.sessions ?? 0} ${d.sessions === 1 ? 'entrenamiento' : 'entrenamientos'}`)
+    line([!!d.totalKg && `${es(d.totalKg)} kg movidos`])
+  } else {
+    blocks.push(kickerBlock(x, `${d.dayLabel ?? 'Entreno'} completado`, 'check'))
+    big(d.totalKg ? `${es(d.totalKg)} kg` : `${d.series ?? 0} series`, 190)
+    const rec = d.bigOnes?.find((b) => b.record) ?? d.bigOnes?.[0]
+    line([rec && `${plain(rec.name)} ${plain(rec.detail)}`])
+    line([!!d.durationMin && `${d.durationMin} min`, !!d.streak && `${d.streak} ${d.streak === 1 ? 'semana seguida' : 'semanas seguidas'}`])
+  }
+  flow(blocks, 1040, FOOTER_TOP - 30, 20, 26)
+}
 export async function prepare(): Promise<Prepared> {
   await fontsReady()
   return { logos: await logos() }
@@ -433,6 +464,15 @@ export async function prepare(): Promise<Prepared> {
 /** Draw a card frame. `t` animates the year poster (static kinds ignore it). */
 export function paint(x: Ctx, d: ShareData, p: Prepared, t = 1) {
   x.save()
+  if (p.photo && d.kind !== 'year') {
+    photoStage(x, p.photo)
+    header(x, p.logos, dateStamp())
+    footer(x)
+    drawOverPhoto(x, d)
+    if (fiestas()) garland(x)
+    x.restore()
+    return
+  }
   stage(x, d.kind === 'record' ? 980 : d.kind === 'medal' ? 760 : 560)
   const stamp = d.kind === 'year' ? `RESUMEN ${d.year?.year ?? ''}` : dateStamp()
   if (d.kind === 'year') x.globalAlpha = ease.out(seg(t, 0, 0.08))
@@ -444,6 +484,7 @@ export function paint(x: Ctx, d: ShareData, p: Prepared, t = 1) {
   else if (d.kind === 'recap') drawRecap(x, d)
   else if (d.kind === 'year') drawYear(x, d, t)
   else drawFinish(x, d)
+  if (d.kind !== 'year' && fiestas()) garland(x)
   x.restore()
 }
 
@@ -452,8 +493,8 @@ export function makeCanvas(): HTMLCanvasElement {
   return c
 }
 
-export async function renderPng(d: ShareData): Promise<Blob | null> {
-  const p = await prepare()
+export async function renderPng(d: ShareData, photo?: HTMLImageElement): Promise<Blob | null> {
+  const p: Prepared = { ...(await prepare()), photo }
   const c = makeCanvas()
   const x = c.getContext('2d'); if (!x) return null
   paint(x, d, p, 1)

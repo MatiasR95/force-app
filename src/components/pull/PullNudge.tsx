@@ -31,7 +31,7 @@ export function PullNudge({ n, today, week, turnos, onSumar, onHide }: {
     <section className="widget pull-nudge p-4 mb-3" aria-label="Sumar de otro día">
       <div className="kicker flex items-center gap-1.5"><CirclePlus size={13} /> Para cerrar la semana</div>
       <p className="text-white font-extrabold text-[1.15rem] leading-snug mt-2">
-        Te quedan {n.pending} días y {chances}. ¿Sumamos {n.lift.name.length < 22 ? `el ${lift}` : 'el Big One'} del {other} a hoy?
+        Te quedan {n.pending} días y {chances}. ¿Sumamos {n.lift.name.length < 22 ? lift : 'el Big One'} del {other} a hoy?
       </p>
 
       <div className="flex items-stretch mt-3.5">

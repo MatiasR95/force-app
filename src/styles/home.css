@@ -46,6 +46,23 @@
 }
 .hero-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: 1rem; }
 .hero-row .lift-stage { width: 6.75rem; height: 6.5rem; margin: -0.25rem -0.5rem -0.35rem auto; flex-shrink: 0; }
+/* the lifter on the platform: a cone of light from above and the floor it lands on */
+.hero-row:has(.lift-stage-lit) { column-gap: 0.25rem; }
+.hero-row:has(.lift-stage-lit) .hero-stats { gap: 1rem; }
+.hero-row .lift-stage-lit { width: 8rem; height: 7.5rem; margin: -0.6rem -0.35rem -0.2rem auto; }
+.lift-stage-lit::before {
+  content: ''; position: absolute; inset: -1.6rem 0 0.35rem; pointer-events: none;
+  clip-path: polygon(40% 0, 60% 0, 100% 100%, 0 100%);
+  background: linear-gradient(180deg, rgb(var(--gold-lit-rgb) / 0.02), rgb(var(--gold-lit-rgb) / 0.17));
+  transform-origin: top; animation: stageLight 0.9s var(--ease-out) 0.45s backwards;
+}
+.lift-stage-lit::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: 0.1rem; height: 0.6rem; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(closest-side, rgb(var(--gold-lit-rgb) / 0.5), transparent);
+  animation: stageLight 0.9s var(--ease-out) 0.6s backwards;
+}
+@keyframes stageLight { from { opacity: 0; scale: 0.6 1; } }
+@media (prefers-reduced-motion: reduce) { .lift-stage-lit::before, .lift-stage-lit::after { animation: none; } }
 /* too narrow for stats AND the lifter side by side: the lifter takes the stage alone */
 @container (max-width: 17.5rem) {
   .hero-stats { flex-direction: column; gap: 0.55rem; }
@@ -156,3 +173,7 @@
   .odo-strip { transition: none; }
   .sheen { display: none; }
 }
+/* in season the calendar sits above: the hero gives back the height so Entrenar stays on screen */
+.hero-snug .hero-row { margin-top: 0.35rem; }
+.hero-snug .hero-row .lift-stage-lit { height: 6.4rem; }
+.hero-snug .btn-glow { margin-top: 0.7rem; }

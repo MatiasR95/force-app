@@ -7,7 +7,6 @@ import { dismissRecap, RecapStory } from '../../components/MonthlyRecap'
 import { YearRecapStory } from '../../components/year/YearRecapStory'
 import { setYearRecapSeen } from '../../lib/store'
 import { EventThemeBanner } from '../../components/EventThemeBanner'
-import { Adviento } from '../../components/fiestas/Adviento'
 import { OrnamentCap } from '../../components/fiestas/Adornos'
 import type { HomeData } from './useHome'
 import { RollNumber } from '../../components/RollNumber'
@@ -152,7 +151,6 @@ export function Attention({ h, onGoRecords }: { h: HomeData; onGoRecords: () => 
   const [anualOpen, setAnualOpen] = useState(false)
   return (
     <>
-      <Adviento />
       <EventThemeBanner />
       {h.alerta === 'cumple' && (
         <Note icon={<Cake size={18} />} title={`¡Feliz cumpleaños${h.first ? `, ${h.first}` : ''}!`}>

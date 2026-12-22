@@ -56,24 +56,13 @@ function Calendario({ f }: { f: Fiestas }) {
 
   return (
     <section className="widget fx-adv mb-3" aria-label="Calendario de Navidad">
-      <div className="fx-adv-head">
-        <div className="min-w-0">
-          <span className="wk">Calendario de Navidad</span>
-          {lead ? (
-            <div className="fx-adv-count mt-2">
-              <span className="fx-adv-lead">{lead}</span>
-              <span className="fx-adv-big">Nochebuena</span>
-            </div>
-          ) : (
-            <div className="fx-adv-count mt-2">
-              <span className="fx-adv-n"><RollNumber value={count} delay={380} /></span>
-              <span className="fx-adv-unit">días para<br />Nochebuena</span>
-            </div>
-          )}
-        </div>
-        <ArbolGlyph lit={today} />
-      </div>
-
+      {/* one short row: the calendar crowns Inicio and still leaves Entrenar on screen */}
+      <div className="fx-adv-row">
+        <ArbolGlyph lit={today} size="2.7rem" />
+        <div className="min-w-0 flex-1">
+          <p className="fx-adv-line">
+            {lead ? <>{lead} <b>Nochebuena</b></> : <><b><RollNumber value={count} delay={380} /></b> días para Nochebuena</>}
+          </p>
       <div ref={strip} className="fx-strip" role="list">
         {Array.from({ length: 24 }, (_, i) => i + 1).map((n) => {
           const state = n > today ? 'future' : isOpen(n) ? 'open' : 'today'
@@ -95,6 +84,9 @@ function Calendario({ f }: { f: Fiestas }) {
         })}
       </div>
 
+        </div>
+      </div>
+
       <div className="disclose" data-open={sel != null || nope != null ? '1' : '0'}>
         <div>
           <div className="fx-regalo" aria-live="polite">
@@ -111,9 +103,6 @@ function Calendario({ f }: { f: Fiestas }) {
           </div>
         </div>
       </div>
-      {sel == null && nope == null && !opened.has(today) && (
-        <p className="fx-adv-hint">Tocá el <b>{today}</b> y abrí el regalo de hoy</p>
-      )}
     </section>
   )
 }

@@ -40,3 +40,16 @@
   .share-frame::after { display: none; }
   .share-skeleton { animation: none; }
 }
+
+/* Historias del mes: five stamps, each one lands with a small press */
+.story-stamp {
+  display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 999px;
+  border: 1.5px dashed rgb(198 174 120 / .5); color: rgb(198 174 120 / .55);
+}
+.story-stamp[data-on='1'] {
+  border: 0; color: #14110b; background: linear-gradient(160deg, #eadeb4, #c6ae78 55%, #a88a4c);
+  animation: story-stamp .5s cubic-bezier(.34, 1.56, .64, 1) both;
+}
+.story-ask { animation: share-rise .45s cubic-bezier(.22, 1, .36, 1) both; }
+@keyframes story-stamp { from { opacity: 0; transform: scale(1.9) rotate(-18deg) } to { opacity: 1; transform: none } }
+@media (prefers-reduced-motion: reduce) { .story-stamp, .story-ask { animation: none !important; } }

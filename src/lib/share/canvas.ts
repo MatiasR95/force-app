@@ -365,3 +365,40 @@ export const ease = {
 }
 /** Normalised progress of `t` inside [from, to]. */
 export const seg = (t: number, from: number, to: number) => Math.min(1, Math.max(0, (t - from) / (to - from)))
+
+/** A photo filling the whole story, shaded only where the type sits. */
+export function photoStage(x: Ctx, img: HTMLImageElement) {
+  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height
+  const k = Math.max(W / iw, H / ih)
+  x.fillStyle = '#000'; x.fillRect(0, 0, W, H)
+  x.drawImage(img, (W - iw * k) / 2, (H - ih * k) / 2, iw * k, ih * k)
+  const top = x.createLinearGradient(0, 0, 0, 520)
+  top.addColorStop(0, 'rgba(5,5,4,0.72)'); top.addColorStop(0.62, 'rgba(5,5,4,0.42)'); top.addColorStop(1, 'rgba(5,5,4,0)')
+  x.fillStyle = top; x.fillRect(0, 0, W, 520)
+  const bot = x.createLinearGradient(0, 820, 0, H)
+  bot.addColorStop(0, 'rgba(5,5,4,0)'); bot.addColorStop(0.42, 'rgba(5,5,4,0.78)'); bot.addColorStop(1, 'rgba(5,5,4,0.94)')
+  x.fillStyle = bot; x.fillRect(0, 820, W, H - 820)
+}
+
+/** Fiestas: a string of warm lights hung across the top, above Instagram's safe zone
+ *  — if the app's own header covers part of it, nothing that matters is lost. */
+export function garland(x: Ctx) {
+  const COLORS = ['#FFE6B3', '#D04A42', '#FFE6B3', '#46B07A']
+  const swags = 3, n = 6, w = W / swags, top = 96, sag = 74
+  x.save()
+  for (let s = 0; s < swags; s++) {
+    x.beginPath(); x.moveTo(s * w, top); x.quadraticCurveTo(s * w + w / 2, top + sag * 2, (s + 1) * w, top)
+    x.strokeStyle = a(C.gold, 0.6); x.lineWidth = 3; x.stroke()
+    for (let i = 0; i < n; i++) {
+      const t = (i + 0.5) / n
+      const X = s * w + w * t, Y = top + 4 * sag * t * (1 - t)
+      const c = COLORS[(s * n + i) % COLORS.length]
+      const g = x.createRadialGradient(X, Y + 24, 0, X, Y + 24, 46)
+      g.addColorStop(0, a(c, 0.55)); g.addColorStop(1, a(c, 0))
+      x.fillStyle = g; x.fillRect(X - 46, Y - 22, 92, 92)
+      x.fillStyle = a(C.gold, 0.9); x.fillRect(X - 5, Y, 10, 10)
+      x.fillStyle = c; x.beginPath(); x.ellipse(X, Y + 24, 9, 15, 0, 0, Math.PI * 2); x.fill()
+    }
+  }
+  x.restore()
+}

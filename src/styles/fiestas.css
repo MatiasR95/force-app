@@ -114,24 +114,19 @@
     linear-gradient(160deg, rgb(var(--fg-rgb) / 0.065), rgb(var(--fg-rgb) / 0.018));
   border-color: rgb(var(--gold-rgb) / 0.24);
 }
-.fx-adv-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem; }
-.fx-adv-count { display: flex; align-items: flex-end; gap: 0.55rem; }
-.fx-adv-n { font-size: 3.1rem; font-weight: 900; line-height: 0.82; color: rgb(var(--fg-rgb)); font-variant-numeric: tabular-nums; }
-.fx-adv-unit { font-size: 0.7rem; font-weight: 800; text-transform: uppercase; letter-spacing: var(--tracking-micro);
-  color: rgb(var(--fg-rgb) / 0.62); line-height: 1.2; padding-bottom: 0.1rem; }
-.fx-adv-count:has(.fx-adv-lead) { flex-direction: column; align-items: flex-start; gap: 0.15rem; }
-.fx-adv-lead { font-size: 0.72rem; font-weight: 800; text-transform: uppercase; letter-spacing: var(--tracking-micro); color: rgb(var(--fg-rgb) / 0.62); }
-.fx-adv-big { font-size: 1.9rem; font-weight: 900; line-height: 0.95; color: var(--gold-ink); }
+.fx-adv-row { display: flex; align-items: center; gap: 0.6rem; }
+.fx-adv-line { font-size: 0.9rem; font-weight: 700; line-height: 1.2; color: rgb(var(--fg-rgb) / 0.82); }
+.fx-adv-line b { color: var(--gold-ink); font-weight: 900; }
 
 .fx-strip {
   display: flex; gap: 0.42rem; overflow-x: auto; scroll-snap-type: x proximity; overscroll-behavior-x: contain;
-  margin: 0.8rem -1rem 0; padding: 0.55rem 1rem 0.6rem; scrollbar-width: none;
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 1.1rem, #000 calc(100% - 1.1rem), transparent);
-          mask-image: linear-gradient(90deg, transparent, #000 1.1rem, #000 calc(100% - 1.1rem), transparent);
+  margin: 0.1rem -0.85rem 0 -0.5rem; padding: 0.4rem 0.85rem 0.35rem 0.5rem; scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 0.6rem, #000 calc(100% - 1.1rem), transparent);
+          mask-image: linear-gradient(90deg, transparent, #000 0.6rem, #000 calc(100% - 1.1rem), transparent);
 }
 .fx-strip::-webkit-scrollbar { display: none; }
 
-.fx-door { position: relative; flex: 0 0 2.65rem; height: 3.35rem; border-radius: 0.65rem; perspective: 240px; scroll-snap-align: center;
+.fx-door { position: relative; flex: 0 0 2.75rem; height: 2.75rem; border-radius: 0.65rem; perspective: 240px; scroll-snap-align: center;
   -webkit-tap-highlight-color: transparent; }
 .fx-door:active .fx-door-leaf { scale: 0.95; }
 .fx-door-in {
@@ -190,8 +185,6 @@
   background: rgb(var(--gold-rgb) / 0.07); border: 1px solid rgb(var(--gold-rgb) / 0.22); }
 .fx-regalo-k { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.64rem; font-weight: 900;
   text-transform: uppercase; letter-spacing: var(--tracking-micro); color: var(--gold-ink); }
-.fx-adv-hint { text-align: center; font-size: 0.75rem; font-weight: 600; color: rgb(var(--fg-rgb) / 0.55); margin-top: 0.15rem; }
-.fx-adv-hint b { color: var(--gold-ink); font-weight: 900; }
 
 /* ---- The tree glyph: draws itself in, then lights one bulb per day --------------- */
 .fx-tree { overflow: visible; }
@@ -315,4 +308,12 @@
   [data-fiestas] .hoy-node.big .hoy-dot { animation: none !important; transition: none !important; }
   .fx-bulb { opacity: 0.9; }
   .fx-tree-line, .fx-tree-garland { stroke-dashoffset: 0; }
+}
+
+/* ---- Snow that never sits on a word --------------------------------------------
+   Full strength down the two margins and behind the header, almost gone over the
+   column people read. */
+.fx-snow-soft {
+  -webkit-mask: linear-gradient(90deg, #000 0, rgb(0 0 0 / 0.16) 11%, rgb(0 0 0 / 0.16) 89%, #000 100%);
+          mask: linear-gradient(90deg, #000 0, rgb(0 0 0 / 0.16) 11%, rgb(0 0 0 / 0.16) 89%, #000 100%);
 }

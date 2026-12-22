@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { X, ChevronLeft, Share2, Download, AtSign, Check } from 'lucide-react'
+import { X, ChevronLeft, Share2, Download, Check, ImagePlus, Star } from 'lucide-react'
 import type { ShareData } from '../lib/share/types'
 import { renderPng } from '../lib/share/cards'
 import { canShareFiles, fileName, saveFile, shareFile } from '../lib/share/export'
+import { addStory, storiesThisMonth, storyToday, STORY_GOAL } from '../lib/stories'
 
 export type { ShareData } from '../lib/share/types'
 
@@ -21,11 +22,19 @@ export function ShareCard({ data, onClose, closeLabel = 'Volver' }: { data: Shar
   const [url, setUrl] = useState<string | null>(null)
   const [note, setNote] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
+  // the member's own photo behind the numbers. It never leaves the phone.
+  const [photo, setPhoto] = useState<HTMLImageElement | null>(null)
+  const [mode, setMode] = useState<'card' | 'photo'>('card')
+  const picker = useRef<HTMLInputElement>(null)
+  // after the share sheet closes: did it go up as a story?
+  const [ask, setAsk] = useState(false)
+  const [stamps, setStamps] = useState(() => storiesThisMonth())
+  const canPhoto = data.kind !== 'year'
 
   useEffect(() => {
     let alive = true, made: string | null = null
     setFile(null); setUrl(null)
-    renderPng(data).then((b) => {
+    renderPng(data, mode === 'photo' && photo ? photo : undefined).then((b) => {
       if (!alive || !b) return
       made = URL.createObjectURL(b)
       setFile(new File([b], fileName(data, 'png'), { type: 'image/png' }))
@@ -33,7 +42,7 @@ export function ShareCard({ data, onClose, closeLabel = 'Volver' }: { data: Shar
     }).catch(() => setNote('No pudimos generar la imagen. Probá de nuevo.'))
     return () => { alive = false; if (made) URL.revokeObjectURL(made) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key])
+  }, [key, mode, photo])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
@@ -48,9 +57,21 @@ export function ShareCard({ data, onClose, closeLabel = 'Volver' }: { data: Shar
     if (!file) return
     try { navigator.vibrate?.(8) } catch { /* no-op */ }
     // no await before share(): iOS only allows it inside the tap itself
-    shareFile(file).then((r) => { if (r === 'saved') setNote('Imagen guardada'); if (r === 'failed') setNote('No se pudo compartir') })
+    shareFile(file).then((r) => { if ((r === 'shared' || r === 'saved') && !storyToday()) setAsk(true); if (r === 'saved') setNote('Imagen guardada'); if (r === 'failed') setNote('No se pudo compartir') })
   }
   const save = () => { if (file) setNote(saveFile(file) === 'saved' ? 'Imagen guardada' : 'No se pudo guardar') }
+  const pick = (f: File | undefined) => {
+    if (!f) return
+    const img = new Image()
+    const src = URL.createObjectURL(f)
+    img.onload = () => { setPhoto(img); setMode('photo') }
+    img.onerror = () => { URL.revokeObjectURL(src); setNote('No pudimos abrir esa foto') }
+    img.src = src
+  }
+  const posted = () => {
+    setStamps(addStory()); setAsk(false)
+    try { navigator.vibrate?.([10, 40, 16]) } catch { /* no-op */ }
+  }
   const copyHandle = () => {
     navigator.clipboard?.writeText(HANDLE).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 1800) }).catch(() => {})
   }
@@ -70,6 +91,24 @@ export function ShareCard({ data, onClose, closeLabel = 'Volver' }: { data: Shar
         </button>
       </div>
 
+      {canPhoto && (
+        <div className="shrink-0 px-5 pt-1">
+          <div className="seg" role="tablist" aria-label="Tipo de imagen">
+            <span aria-hidden className="seg-thumb" style={{ width: 'calc((100% - 8px) / 2)', translate: mode === 'photo' ? '100% 0' : '0 0' }} />
+            <button role="tab" aria-selected={mode === 'card'} onClick={() => setMode('card')}
+              className={`inline-flex items-center justify-center gap-1.5 text-xs font-black uppercase tracking-wide ${mode === 'card' ? 'text-gold' : 'text-white/60'}`}>
+              Tarjeta
+            </button>
+            <button role="tab" aria-selected={mode === 'photo'} onClick={() => picker.current?.click()}
+              className={`inline-flex items-center justify-center gap-1.5 text-xs font-black uppercase tracking-wide ${mode === 'photo' ? 'text-gold' : 'text-white/60'}`}>
+              <ImagePlus size={15} /> {mode === 'photo' ? 'Cambiar foto' : 'Con tu foto'}
+            </button>
+          </div>
+          <input ref={picker} type="file" accept="image/*" className="hidden" aria-label="Elegir una foto"
+            onChange={(e) => { pick(e.target.files?.[0]); e.target.value = '' }} />
+        </div>
+      )}
+
       <div className="relative flex min-h-0 flex-1 items-center justify-center px-6 py-2">
         {url ? (
           <span className="share-frame">
@@ -82,17 +121,36 @@ export function ShareCard({ data, onClose, closeLabel = 'Volver' }: { data: Shar
       </div>
 
       <div className="shrink-0 border-t border-white/10 bg-black/40 px-5 pt-3 pb-[calc(max(env(safe-area-inset-bottom),0.5rem)+0.75rem)]">
-        <button onClick={copyHandle}
-          className="press mb-3 flex w-full items-center gap-2.5 rounded-2xl border border-gold/25 bg-gold/[0.07] px-3 py-2 text-left">
-          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-gold/15 text-gold"><AtSign size={16} /></span>
-          {/* one line, always: at Texto grande a wrapping tip ate the preview */}
-          <span className="min-w-0 flex-1 truncate text-[0.78rem] text-white/75" title="Mencioná a @force.ok en tu historia y la compartimos">
-            Mencioná a <b className="text-white">{HANDLE}</b> en tu historia
-          </span>
-          <span className={`shrink-0 rounded-full px-2.5 py-1 text-[0.62rem] font-black uppercase tracking-wide ${copied ? 'bg-gold text-ink' : 'bg-white/10 text-white/80'}`}>
-            {copied ? <span className="inline-flex items-center gap-1"><Check size={12} /> Copiado</span> : 'Copiar'}
-          </span>
-        </button>
+        {ask ? (
+          <div className="story-ask mb-3 rounded-2xl border border-gold/40 bg-gold/[0.1] p-3" role="status">
+            <p className="text-[0.95rem] font-extrabold text-white">¿La subiste a Instagram?</p>
+            <div className="mt-2.5 flex gap-2">
+              <button onClick={posted} className="press min-h-[44px] flex-1 rounded-full bg-gold-fill text-sm font-black text-ink">Sí, la subí</button>
+              <button onClick={() => setAsk(false)} className="press min-h-[44px] flex-1 rounded-full border border-white/20 text-sm font-bold text-white/80">Todavía no</button>
+            </div>
+          </div>
+        ) : (
+          <div className="mb-3 rounded-2xl border border-gold/25 bg-gold/[0.07] px-3 py-2">
+            <button onClick={copyHandle} className="press flex min-h-[32px] w-full items-center gap-2 text-left">
+              <span className="min-w-0 flex-1 truncate text-[0.82rem] text-white/80">
+                Mencioná a <b className="text-white">{HANDLE}</b>
+              </span>
+              <span className={`shrink-0 rounded-full px-2.5 py-1 text-[0.62rem] font-black uppercase tracking-wide ${copied ? 'bg-gold text-ink' : 'bg-white/10 text-white/80'}`}>
+                {copied ? <span className="inline-flex items-center gap-1"><Check size={12} /> Copiado</span> : 'Copiar'}
+              </span>
+            </button>
+            <div className="mt-1 flex items-center gap-2 border-t border-white/10 pt-2" aria-label={`Posteos del mes: ${stamps} de ${STORY_GOAL}`}>
+              <span className="flex gap-1" aria-hidden>
+                {Array.from({ length: STORY_GOAL }, (_, i) => (
+                  <span key={i} className="story-stamp" data-on={i < stamps ? '1' : '0'}><Star size={12} fill={i < stamps ? 'currentColor' : 'none'} strokeWidth={2.4} /></span>
+                ))}
+              </span>
+              <span className="min-w-0 flex-1 text-[0.72rem] font-semibold leading-tight text-white/70">
+                {stamps >= STORY_GOAL ? '¡Ganaste tu barrita de proteína! Mostrale esto a tu coach.' : stamps === 0 ? `Subí ${STORY_GOAL} en el mes y ganá una barrita de proteína` : `Vas ${stamps} de ${STORY_GOAL} para tu barrita de proteína`}
+              </span>
+            </div>
+          </div>
+        )}
         <div className="flex gap-2.5">
           <button disabled={!file} onClick={share}
             className="press btn-glow inline-flex flex-1 items-center justify-center gap-2 rounded-full bg-gold-fill py-3.5 text-sm font-black uppercase tracking-wide text-ink disabled:opacity-60">
