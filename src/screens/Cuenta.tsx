@@ -102,7 +102,7 @@ export function Cuenta({ abrirPago = false, onAbierto, onFeriado }: { abrirPago?
           <span>Tu cuota de {mesDe(pago.periodo)} la paga {g.pagador}. No tenés que hacer nada.</span>
         </p>
       )}
-      {pago && !activo && (
+      {pago && !activo && config.whatsapp && (
         <a href={`https://wa.me/${config.whatsapp ?? ''}?text=${encodeURIComponent('¡Hola! Quiero volver a entrenar en FORCE.')}`}
           target="_blank" rel="noreferrer"
           className="press mt-4 card flex items-center gap-3 px-4 py-3.5">
@@ -132,8 +132,10 @@ export function Cuenta({ abrirPago = false, onAbierto, onFeriado }: { abrirPago?
         {pago && <> Pagos registrados al {fechaCorta(pago.actualizadoAl)}.</>}
         {leidoEl && !isDemo() && <> Actualizado {haceCuanto(leidoEl)}.</>}
         {' '}¿Algo no coincide?{' '}
-        <a className="text-gold font-semibold" target="_blank" rel="noreferrer"
-          href={`https://wa.me/${config.whatsapp ?? ''}`}>Escribinos</a>.
+        {config.whatsapp
+          ? <><a className="text-gold font-semibold" target="_blank" rel="noreferrer"
+              href={`https://wa.me/${config.whatsapp}`}>Escribinos</a>.</>
+          : 'Avisale a tu coach.'}
       </p>
 
       {isDemo() && <DemoSwitch />}

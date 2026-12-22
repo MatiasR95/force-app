@@ -18,19 +18,19 @@
 
 @font-face {
   font-family: 'Montserrat';
-  src: url('../assets/fonts/Montserrat.ttf') format('truetype');
+  src: url('../assets/fonts/Montserrat.woff2') format('woff2');
   font-weight: 100 900;
   font-display: swap;
 }
 @font-face {
   font-family: 'Caveat';
-  src: url('../assets/fonts/Caveat.ttf') format('truetype');
+  src: url('../assets/fonts/Caveat.woff2') format('woff2');
   font-weight: 400 700;
   font-display: swap;
 }
 @font-face {
   font-family: 'Archivo';
-  src: url('../assets/fonts/Archivo.ttf') format('truetype');
+  src: url('../assets/fonts/Archivo.woff2') format('woff2');
   font-weight: 100 900;
   font-display: swap;
 }

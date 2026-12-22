@@ -24,6 +24,8 @@ export interface Turnos { fijos: TurnoFijo[]; recuperos: Recupero[] }
 export interface Cuenta {
   pago: PagoInfo | null
   turnos: Turnos | null
+  /** el WhatsApp de FORCE: viaja aunque no haya cuota (socios de baja) */
+  whatsapp?: string
   /** cuándo se leyó del servidor (ms) — el pase dice "actualizado hace…" */
   leidoEl: number
 }

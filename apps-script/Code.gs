@@ -154,15 +154,46 @@ function normGender_(v) {
   return ''
 }
 
+// ---- shared cache that survives big answers -------------------------------
+// CacheService refuses values over 100 KB, and the refusal used to be swallowed: the
+// records board outgrew it (~120 KB, Dec 2026) and every phone re-read the sheet every
+// time. Anything large is gzipped first (repetitive JSON shrinks ~6×).
+var CACHE_PLAIN_MAX = 60000
+function cachePut_(key, value, seconds) {
+  try {
+    var s = JSON.stringify(value)
+    if (s.length > CACHE_PLAIN_MAX) {
+      s = 'gz:' + Utilities.base64Encode(Utilities.gzip(Utilities.newBlob(s)).getBytes())
+    }
+    CacheService.getScriptCache().put(key, s, seconds)
+  } catch (e) { /* cache is best-effort */ }
+}
+function cacheGet_(key) {
+  try {
+    var s = CacheService.getScriptCache().get(key)
+    if (!s) return null
+    if (s.indexOf('gz:') === 0) {
+      s = Utilities.ungzip(Utilities.newBlob(Utilities.base64Decode(s.slice(3)), 'application/x-gzip')).getDataAsString()
+    }
+    return JSON.parse(s)
+  } catch (e) { return null }
+}
+
+/** A short id for a routine file. It travels with the plan and comes back with every
+ *  edit, so an edit made offline on last month's plan never lands on the new one.
+ *  A hash, not the file id: the phone has no use for the real one. */
+function planId_(file) {
+  return Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, file.getId())).slice(0, 10)
+}
+
 // ---- getRoutine: find the current (loose) sheet in the client folder ------
 function getRoutine_(token) {
   // Cached 90 s per member. Reading a routine costs 2–6 s (Drive scan + every tab);
   // at peak hour dozens of phones re-fetch within the same minute and would saturate
   // the 30-simultaneous-executions quota of the gym account. A cache hit is ~100 ms.
-  var cache = CacheService.getScriptCache()
   var key = 'routine:' + token
-  var hit = cache.get(key)
-  if (hit) return JSON.parse(hit)
+  var hit = cacheGet_(key)
+  if (hit) return hit
   var c = clientFor_(token)
   anotarVisto_(c.folderId) // "did they ever open it?" in the Panel (Panel.gs)
   var folder = DriveApp.getFolderById(c.folderId)
@@ -176,9 +207,9 @@ function getRoutine_(token) {
     // `notes` = only the FORCE "lo que hizo" notes the app itself wrote (see
     // annotateCells_), as [row, col, text] in the same stitched coordinates as
     // `values` — so the member sees what they really did on any phone.
-    out = { title: file.getName(), values: r.values, nombre: c.nombre, notes: r.notes }
+    out = { title: file.getName(), values: r.values, nombre: c.nombre, notes: r.notes, planId: planId_(file) }
   }
-  try { cache.put(key, JSON.stringify(out), 90) } catch (e) { /* >100 KB: serve uncached */ }
+  cachePut_(key, out, 90)
   return out
 }
 
@@ -431,13 +462,13 @@ function logInput_(token, items) {
     var p = it.payload || {}
     return [
       it.ts || new Date(),
-      it.kind,
-      p.dayId || '',
-      p.exerciseId || '',
+      textoCelda_(it.kind), // member text never becomes a formula (textoCelda_, Panel.gs)
+      textoCelda_(p.dayId || ''),
+      textoCelda_(p.exerciseId || ''),
       p.actualKg != null ? p.actualKg : '',
       p.actualReps != null ? p.actualReps : '',
       p.rpe != null ? p.rpe : '',
-      p.note || p.date || '',
+      textoCelda_(p.note || p.date || ''),
     ]
   })
   if (rows.length) sheet.getRange(sheet.getLastRow() + 1, 1, rows.length, rows[0].length).setValues(rows)
@@ -467,8 +498,15 @@ function updateCells_(token, cells) {
   var sheets = r.sheets, sizes = r.sizes, injected = r.injected || []
   var log = []
   var written = 0
+  var plan = planId_(file)
   ;(cells || []).forEach(function (w) {
     if (w == null || w.row == null || w.col == null) return
+    // edited offline on a plan the coach has since replaced (no `plan` = older app)
+    if (w.plan && w.plan !== plan) {
+      log.push([new Date(), 'cell-skip', '', 'r' + w.row + 'c' + w.col, '', '', '',
+        textoCelda_('era de la rutina anterior — NO se escribió "' + w.value + '"')])
+      return
+    }
     // the app sends an absolute row across the stitched tabs — map it back to
     // its tab + local row so we overwrite the right cell.
     var abs = w.row, ti = 0
@@ -487,7 +525,7 @@ function updateCells_(token, cells) {
         '", hay "' + prev + '" — NO se escribió "' + w.value + '"'])
       return
     }
-    cell.setValue(w.value)
+    cell.setValue(textoCelda_(w.value))
     // pale gold = "the member changed this number" — coaches spot edits at a glance
     if (w.tint) { try { cell.setBackground(FORCE_TINT) } catch (e) { /* formatting is best-effort */ } }
     written++
@@ -534,8 +572,10 @@ function annotateCells_(token, notes) {
   var r = allTabRows_(file.getId())
   var sheets = r.sheets, sizes = r.sizes, injected = r.injected || []
   var written = 0
+  var plan = planId_(file)
   ;(notes || []).forEach(function (n) {
     if (!n || n.row == null || n.col == null || !n.entry) return
+    if (n.plan && n.plan !== plan) return // that note belongs to the previous plan
     var abs = n.row, ti = 0
     while (ti < sizes.length && abs >= sizes[ti]) { abs -= sizes[ti]; ti++ }
     if (ti >= sheets.length) return
@@ -622,11 +662,11 @@ function recordsSheet_() {
 
 function getRecords_(token) {
   clientFor_(token) // authorize
-  // one shared 45 s cache for the whole gym — the board is identical for everyone
+  // one shared 2 min cache for the whole gym — the board is identical for everyone
   // and the sheet only grows, so re-reading it per member per refresh is pure waste.
-  var cache = CacheService.getScriptCache()
-  var hit = cache.get('records')
-  if (hit) return JSON.parse(hit)
+  // A new record clears it at once (postRecord_).
+  var hit = cacheGet_('records')
+  if (hit) return hit
   var rows = recordsSheet_().getDataRange().getValues()
   var out = []
   for (var i = 1; i < rows.length; i++) {
@@ -634,7 +674,7 @@ function getRecords_(token) {
     if (!r[0]) continue
     out.push({ id: String(r[0]), client: r[1], gender: r[2], lift: r[3], kg: Number(r[4]), reps: Number(r[5]), ts: String(r[6]), wc: r[7] ? String(r[7]) : '' })
   }
-  try { cache.put('records', JSON.stringify(out), 45) } catch (e) { /* best-effort */ }
+  cachePut_('records', out, 120)
   return out
 }
 
@@ -665,8 +705,8 @@ function postRecord_(token, entry) {
         if (String(ids[i][0]) === id) return { ok: true, dup: true }
       }
     }
-    sh.appendRow([id, c.nombre, gender, String(entry.lift), kg, reps,
-      entry.ts || new Date().toISOString(), entry.wc ? String(entry.wc) : ''])
+    sh.appendRow([textoCelda_(id), c.nombre, gender, textoCelda_(entry.lift), kg, reps,
+      textoCelda_(entry.ts || new Date().toISOString()), entry.wc ? textoCelda_(entry.wc) : ''])
   } finally {
     lock.releaseLock()
   }
@@ -1063,8 +1103,19 @@ function coachNotesSheet_() {
 /** Insert digest rows directly under the header so the newest comment stays on top. */
 function prependCoachRows_(sh, rows) {
   if (!rows.length) return
-  sh.insertRowsAfter(1, rows.length)
-  sh.getRange(2, 1, rows.length, rows[0].length).setValues(rows)
+  // Insert + write must be ONE step: two members syncing together both inserted their
+  // blank rows and then both wrote on row 2, so one note overwrote the other and left
+  // an empty row behind. If the lock never frees, writing still beats losing the note.
+  var lock = LockService.getScriptLock()
+  var mine = false
+  try { mine = lock.tryLock(15000) } catch (e) { /* go on without it */ }
+  try {
+    sh.insertRowsAfter(1, rows.length)
+    sh.getRange(2, 1, rows.length, rows[0].length).setValues(rows.map(function (r) {
+      return r.map(function (v) { return typeof v === 'string' ? textoCelda_(v) : v })
+    }))
+    SpreadsheetApp.flush()
+  } finally { if (mine) lock.releaseLock() }
 }
 
 /**
@@ -1279,6 +1330,14 @@ function cuentaDe_(c) {
     if (padron) out.pago = pagoDe_(padron, panel, socio.id, out.turnos)
   }
 
+  // El WhatsApp de FORCE viaja siempre: quien está de baja también tiene un «Escribinos».
+  // El alias y el CVU no: van sólo adentro de `pago`.
+  out.contacto = { whatsapp: pagosConfig_().whatsapp || '' }
+
+  // Una planilla que no se pudo leer NO es una respuesta: guardada 10 minutos (y en el
+  // teléfono), dejaba al socio sin turnos o sin cuota por un tropiezo de Google.
+  if (!padron || !panel) { out.parcial = true; return out }
+
   try { cache.put(key, JSON.stringify(out), 600) } catch (e) { /* best-effort */ }
   return out
 }
@@ -1481,9 +1540,8 @@ function pagosSheetId_(anio) {
  * hora pico se satura la cuota de ejecuciones simultáneas de la cuenta del gym.
  */
 function padronPagos_() {
-  var cache = CacheService.getScriptCache()
-  var hit = cache.get('padron3')
-  if (hit) return JSON.parse(hit)
+  var hit = cacheGet_('padron3')
+  if (hit) return hit
 
   var hoy = new Date()
   var anio = hoy.getFullYear(), mesIdx = hoy.getMonth()
@@ -1572,7 +1630,7 @@ function padronPagos_() {
     tabDelMes: !!tab,
     actualizadoAl: actualizadoAl || localIso_(hoy)
   }
-  try { cache.put('padron3', JSON.stringify(out), 600) } catch (e) { /* >100 KB: sin caché */ }
+  cachePut_('padron3', out, 600)
   return out
 }
 
@@ -1636,9 +1694,8 @@ function abrirSinFallar_(id) {
  *   recuperos: { ClientID: [{ fecha, hora }] }    `recupera` de hoy a 14 días
  */
 function panelDatos_() {
-  var cache = CacheService.getScriptCache()
-  var hit = cache.get('panel')
-  if (hit) return JSON.parse(hit)
+  var hit = cacheGet_('panel')
+  if (hit) return hit
 
   var ss = SpreadsheetApp.openById(configKv_().planilla_panel || PANEL_SHEET_ID)
   var hoy = localIso_(new Date())
@@ -1686,7 +1743,7 @@ function panelDatos_() {
     ;(out.recuperos[id] = out.recuperos[id] || []).push({ fecha: fecha, hora: horaCelda_(f.hora) })
   })
 
-  try { cache.put('panel', JSON.stringify(out), 600) } catch (e) { /* >100 KB: sin caché */ }
+  cachePut_('panel', out, 600)
   return out
 }
 

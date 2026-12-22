@@ -10,7 +10,7 @@ import { DEMO_TURNOS, type Turnos } from './cuenta'
 // app session in the background. Never blocks a screen: a failed read is `null`.
 
 let inflight: Promise<unknown> | null = null
-let live: { pago: PagoInfo | null; turnos: Turnos | null; leidoEl: number } | null = null
+let live: { pago: PagoInfo | null; turnos: Turnos | null; whatsapp?: string; leidoEl: number } | null = null
 const subs = new Set<() => void>()
 const emit = () => subs.forEach((f) => f())
 
@@ -57,7 +57,8 @@ export function useCuenta(): CuentaView {
   return {
     pago: c?.pago ?? null,
     turnos: c?.turnos ?? null,
-    config: c?.pago?.config ?? DEMO_CONFIG,
+    // never the demo config here: its phone and alias are made up
+    config: c?.pago?.config ?? { alias: '', whatsapp: c?.whatsapp },
     leidoEl: c?.leidoEl ?? null,
     cargando,
   }

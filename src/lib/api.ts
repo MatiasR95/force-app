@@ -4,14 +4,14 @@ import { estadoDePago, type PagoInfo } from './pagos'
 import type { Cuenta, Turnos } from './cuenta'
 import { parseRoutine } from './parser'
 import { ENERO_2026 } from '../data/fixtureEnero2026'
-import { getOutbox, clearOutbox, getMyRecords, reconcileMyRecords, getClientName, setClientName } from './store'
+import { getOutbox, clearOutbox, getMyRecords, reconcileMyRecords, getClientName, setClientName, setPlanKey } from './store'
 import type { FeriadoDias, Resultado } from './feriadoTurnos'
 
 // The Apps Script Web App URL (gym account). Empty in demo → use local fixture.
 // Set via Vite env: VITE_FORCE_API=https://script.google.com/macros/s/XXXX/exec
 const API_BASE = import.meta.env.VITE_FORCE_API ?? ''
 
-interface RawRoutine { title: string; values: string[][]; nombre?: string; notes?: Array<[number, number, string]> }
+interface RawRoutine { title: string; values: string[][]; nombre?: string; notes?: Array<[number, number, string]>; planId?: string }
 
 export const isDemo = (): boolean => !API_BASE
 
@@ -49,6 +49,7 @@ export async function fetchRoutine(token: string | null): Promise<Routine> {
   // real client (not the "Vos" fallback). Only overwrite when it actually changed.
   const nombre = raw.nombre?.trim()
   if (nombre && nombre !== getClientName()) setClientName(nombre)
+  setPlanKey(raw.planId ?? '')
   return parseRoutine(raw.values, raw.title, Array.isArray(raw.notes) ? raw.notes : undefined)
 }
 
@@ -75,7 +76,7 @@ export async function fetchNews(token: string | null): Promise<NewsItem[]> {
  *  `unknown action`: se cae a `getPago` y los turnos simplemente no salen. */
 export async function fetchCuenta(token: string | null): Promise<Cuenta | null> {
   if (isDemo() || !token) return null
-  type Raw = { pago?: PagoInfo & { sinDatos?: boolean }; turnos?: Turnos | null; error?: string }
+  type Raw = { pago?: PagoInfo & { sinDatos?: boolean }; turnos?: Turnos | null; contacto?: { whatsapp?: string }; parcial?: boolean; error?: string }
   let raw: Raw
   try {
     raw = await call<Raw>('getCuenta', { token })
@@ -91,7 +92,11 @@ export async function fetchCuenta(token: string | null): Promise<Cuenta | null> 
   const turnos = raw.turnos && Array.isArray(raw.turnos.fijos)
     ? { fijos: raw.turnos.fijos, recuperos: raw.turnos.recuperos ?? [] }
     : null
-  const out: Cuenta = { pago, turnos, leidoEl: Date.now() }
+  const whatsapp = raw.contacto?.whatsapp || p?.config?.whatsapp || ''
+  const out: Cuenta = { pago, turnos, ...(whatsapp ? { whatsapp } : {}), leidoEl: Date.now() }
+  // `parcial`: the server could not read one of the two sheets. Never let that replace
+  // the last good answer on this phone.
+  if (raw.parcial) return cachedCuenta() ?? out
   try { localStorage.setItem(CUENTA_KEY, JSON.stringify(out)) } catch { /* quota */ }
   return out
 }

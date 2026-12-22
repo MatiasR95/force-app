@@ -764,16 +764,23 @@ export function markMedalsSeen(ids: string[]): void {
 // The client's edits overwrite the matching cell in their routine sheet. Each
 // write is queued in the outbox (offline-safe) and flushed to the `updateCells`
 // backend endpoint. No-op in demo (no token) — items just stay queued.
+// Which sheet the plan on this phone came from (`planId`, sent by getRoutine). Stamped on
+// every queued edit: one made offline must not land on the NEXT month's sheet.
+export const setPlanKey = (id: string): void => write('force.planKey', id)
+function withPlan<T extends object>(o: T): T & { plan?: string } {
+  const plan = read<string>('force.planKey', '')
+  return plan ? { ...o, plan } : o
+}
 export interface CellWrite { row: number; col: number; value: string }
 export function queueCellWrites(writes: CellWrite[]): void {
-  for (const w of writes) enqueue('cell', w)
+  for (const w of writes) enqueue('cell', withPlan(w))
 }
 /** A "lo que hizo" note for the exercise's name cell (flushed to `annotateCells`).
  *  The backend merges by week, so a second save of the same week just updates it.
  *  (No in-outbox dedupe: rewriting a queued item while a flush is in flight would
  *  let clearOutbox drop the newer payload.) */
 export interface CellNote { row: number; col: number; prev: string; entry: { week: number } & Record<string, unknown> }
-export function queueCellNote(note: CellNote): void { enqueue('cellnote', note) }
+export function queueCellNote(note: CellNote): void { enqueue('cellnote', withPlan(note)) }
 
 // ---- offline outbox -------------------------------------------------------
 export const getOutbox = (): OutboxItem[] => read<OutboxItem[]>(KEYS.outbox, [])
