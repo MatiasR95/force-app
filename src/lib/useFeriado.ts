@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { fetchFeriado, isDemo, postFeriado } from './api'
 import { getToken } from './store'
+import { INSCRIPCION_EN_APP } from './feriadoSwitch'
 import {
   demoAsignar, demoBaja, demoDias, demoOtroSeAnota, elegirDia, faseDe,
   type FeriadoDias, type FeriadoEstado, type Resultado,
@@ -20,9 +21,12 @@ const subs = new Set<() => void>()
 const emit = () => subs.forEach((f) => f())
 const subscribe = (f: () => void) => { subs.add(f); return () => { subs.delete(f) } }
 
-const demoModo = () => {
-  try { return new URLSearchParams(location.search).get('feriado') || 'abierta' } catch { return 'abierta' }
+const demoPedido = () => {
+  try { return new URLSearchParams(location.search).get('feriado') } catch { return null }
 }
+
+/** Off for members (feriadoSwitch); a demo that asks for it by URL still shows it. */
+const apagada = () => !INSCRIPCION_EN_APP && !(isDemo() && demoPedido())
 
 function set(next: FeriadoDias, t0?: number) {
   if (t0 != null) { const t1 = Date.now(); offset = next.ahora - (t0 + t1) / 2 }
@@ -32,8 +36,8 @@ function set(next: FeriadoDias, t0?: number) {
 }
 
 function boot() {
-  if (datos) return
-  if (isDemo()) { datos = demoDias(Date.now(), demoModo()); return }
+  if (datos || apagada()) return
+  if (isDemo()) { datos = demoDias(Date.now(), demoPedido() || 'abierta'); return }
   try {
     const c = JSON.parse(localStorage.getItem(CACHE) || 'null') as FeriadoDias | null
     // the cached `ahora` is old: never let it drive the clock
@@ -44,7 +48,7 @@ function boot() {
 export const ahoraServidor = () => Date.now() + offset
 
 export function refreshFeriado(): Promise<void> {
-  if (isDemo()) return Promise.resolve()
+  if (apagada() || isDemo()) return Promise.resolve()
   const token = getToken()
   if (!token) return Promise.resolve()
   if (inflight) return inflight
@@ -79,6 +83,7 @@ const conDia = (s: FeriadoEstado): FeriadoDias => ({
 })
 
 export async function inscribirme(fecha: string, hora: string, planB: boolean): Promise<Resultado> {
+  if (apagada()) throw new Error('inscripción apagada')
   if (isDemo()) {
     await new Promise((r) => setTimeout(r, 900)) // the honest feel of a server round trip
     const r = demoAsignar(vistaDemo(fecha), hora, planB)
