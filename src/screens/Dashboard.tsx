@@ -138,7 +138,7 @@ function Progreso({ routine }: { routine: Routine }) {
       <SectionTitle icon={<LineChart size={14} />}>Tu evolución</SectionTitle>
       <div className="space-y-2 mb-6">
         {evo.length === 0 && (
-          <Empty>Entrená los básicos y cada récord que hagas va a dibujar tu progreso acá. 📈</Empty>
+          <Empty>Entrená los básicos y cada récord que hagas va a dibujar tu progreso acá.</Empty>
         )}
         {evo.filter((e) => e.series.length >= 2).map((e) => (
           <div key={e.lift} className="card p-3.5">
@@ -265,7 +265,7 @@ function Odometer({ routine }: { routine: Routine }) {
       {passed && <div className="text-white/75 text-sm mt-1.5">Más que <b className="text-white">{passed}</b></div>}
       {next && (
         <div className="text-white/40 text-[0.68rem] mt-0.5">
-          Camino a {next.text.replace(/ [^ ]+$/, '')} ({next.t} t)
+          Camino a {next.text} ({next.t} t)
         </div>
       )}
     </div>
@@ -292,19 +292,23 @@ function Spark({ values, dynamic = false }: { values: number[]; dynamic?: boolea
   const [ref, on] = useInView<SVGSVGElement>()
   // useId can emit ':' (invalid inside url(#…) refs in some engines) — strip it
   const uid = 'spark' + useId().replace(/[^a-zA-Z0-9-]/g, '')
-  const W = 280, H = 70, pad = 6
+  const W = 280, H = 84, pad = 8, head = 20 // head: room for the number over the highest dot
   const lo = Math.min(...values), hi = Math.max(...values)
   const min = dynamic ? lo - (hi - lo) * 0.15 - 0.01 : 1
   const max = dynamic ? hi + (hi - lo) * 0.15 + 0.01 : 10
   const pts = values.map((v, i) => {
     const x = pad + (i / (values.length - 1)) * (W - pad * 2)
-    const y = pad + (1 - (v - min) / (max - min)) * (H - pad * 2)
+    const y = head + (1 - (v - min) / (max - min)) * (H - head - pad)
     return [x, y] as const
   })
+  // every number while they fit; a long history names its start, its best and today
+  const best = values.lastIndexOf(hi)
+  const named = (i: number) => values.length <= 7 || i === 0 || i === values.length - 1
+    || (i === best && Math.min(i, values.length - 1 - i) * (W - pad * 2) / (values.length - 1) > 34)
   const d = pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ')
   const area = `${d} L${pts[pts.length - 1][0].toFixed(1)},${H - pad} L${pts[0][0].toFixed(1)},${H - pad} Z`
   return (
-    <svg ref={ref} viewBox={`0 0 ${W} ${H}`} className="w-full h-[70px]"
+    <svg ref={ref} viewBox={`0 0 ${W} ${H}`} className="w-full h-[5.25rem]"
       style={{ visibility: on ? undefined : 'hidden' }}>
       <defs>
         <linearGradient id={uid} x1="0" y1="0" x2="0" y2="1">
@@ -318,7 +322,8 @@ function Spark({ values, dynamic = false }: { values: number[]; dynamic?: boolea
       {pts.map((p, i) => (
         <g key={i} className={on ? 'spark-dot' : undefined} style={{ animationDelay: `${0.45 + i * 0.09}s` }}>
           <circle cx={p[0]} cy={p[1]} r={3} className="fill-gold-ink" />
-          <text x={p[0]} y={p[1] - 8} textAnchor="middle" fontSize="9" className="fill-white/60">{values[i]}</text>
+          {named(i) && <text x={p[0]} y={p[1] - 8} textAnchor={i === 0 ? 'start' : i === pts.length - 1 ? 'end' : 'middle'} dx={i === 0 ? -3 : i === pts.length - 1 ? 3 : 0}
+            fontSize="10" fontWeight="700" className={i === pts.length - 1 ? 'fill-gold-ink' : 'fill-white/60'}>{values[i].toLocaleString('es-AR')}</text>}
         </g>
       ))}
     </svg>

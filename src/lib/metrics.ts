@@ -64,16 +64,16 @@ export function lifetimeKg(
 
 // Rioplatense size comparisons for the odometer — largest one you've passed.
 const TON_MILESTONES: Array<{ t: number; text: string }> = [
-  { t: 1, text: 'un auto chico 🚗' },
-  { t: 3, text: 'una camioneta 4x4 🛻' },
-  { t: 6, text: 'un elefante africano 🐘' },
-  { t: 12, text: 'un colectivo de línea 🚌' },
-  { t: 25, text: 'un camión de bomberos 🚒' },
-  { t: 41, text: 'un Boeing 737 vacío ✈️' },
-  { t: 80, text: 'una locomotora 🚂' },
-  { t: 130, text: 'una ballena azul 🐋' },
-  { t: 200, text: 'la Estatua de la Libertad 🗽' },
-  { t: 640, text: 'un Antonov cargado ✈️' },
+  { t: 1, text: 'un auto chico' },
+  { t: 3, text: 'una camioneta 4x4' },
+  { t: 6, text: 'un elefante africano' },
+  { t: 12, text: 'un colectivo de línea' },
+  { t: 25, text: 'un camión de bomberos' },
+  { t: 41, text: 'un Boeing 737 vacío' },
+  { t: 80, text: 'una locomotora' },
+  { t: 130, text: 'una ballena azul' },
+  { t: 200, text: 'la Estatua de la Libertad' },
+  { t: 640, text: 'un Antonov cargado' },
 ]
 export function tonnageComparison(kg: number): { passed: string | null; next: { t: number; text: string } | null } {
   const t = kg / 1000

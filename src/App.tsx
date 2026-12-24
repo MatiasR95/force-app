@@ -1,6 +1,9 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Routine } from './lib/types'
-import { fetchRoutine, fetchRecords, isDemo, syncOutbox } from './lib/api'
+import { fetchRoutine, fetchRecords, isDemo, syncOutbox, cachedRoutine, adoptRoutine, AccessError } from './lib/api'
+import { refreshCuenta, refreshCuentaIfStale } from './lib/useCuenta'
+import { lazyScreen } from './lib/lazyScreen'
+import { SavedCopy } from './components/SavedCopy'
 import { runRivalWatch } from './lib/rivalWatch'
 import { shouldAutoRestore, restoreFromServer } from './lib/restore'
 import { getToken, setToken, getClientName, setClientName, getSessions, localDate, getGender, setGender, getStartDay, setStartDay, setStartWeek, getSessionProgress, sessionIdleMin, getIntroSeen, setIntroSeen, extractToken, routineFingerprint, legacyFingerprint, renameRoutineId, getRoutineId, setRoutineId, resetForNewRoutine, dropStaleWeekAnchor, closeAbandonedSession, clearSessionProgress, relDay } from './lib/store'
@@ -13,12 +16,8 @@ import { NavSnow } from './components/fiestas/Adornos'
 import { Snowfall } from './components/fiestas/Snowfall'
 import { Home } from './screens/Home'
 import { Hoy } from './screens/Hoy'
-import { Semana } from './screens/Semana'
-import { Dashboard, type PanelView } from './screens/Dashboard'
-import { Cuenta } from './screens/Cuenta'
-import { Feriado } from './screens/Feriado'
+import type { PanelView } from './screens/Dashboard'
 import { Intro } from './screens/Intro'
-import { Entrenar } from './screens/Entrenar'
 import { SumarSheet } from './components/pull/SumarSheet'
 import { mergeDay } from './lib/pull'
 import { usePullRev } from './lib/usePull'
@@ -36,10 +35,21 @@ import { installNudgeSeen } from './lib/store'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { HomeSkeleton } from './components/HomeSkeleton'
 import { usePullToRefresh, PullDial } from './components/PullToRefresh'
-import { SimpleShell } from './screens/simple/SimpleShell'
 import { useUiPrefs } from './lib/UiPrefsContext'
 import { House, CalendarDays, LayoutGrid, BarChart3, WalletCards, Play, Check, X as XIcon } from 'lucide-react'
 import emblem from './assets/logo/emblem_gold_t.png'
+
+// Inicio and Hoy ship in the first file; everything else is its own chunk, fetched while
+// the member reads Inicio (see `warm` below), so the first screen doesn't wait for the
+// video recorder, the charts and the training mode to be parsed.
+const Semana = lazyScreen(() => import('./screens/Semana').then((m) => ({ default: m.Semana })))
+const Dashboard = lazyScreen(() => import('./screens/Dashboard').then((m) => ({ default: m.Dashboard })))
+const Cuenta = lazyScreen(() => import('./screens/Cuenta').then((m) => ({ default: m.Cuenta })))
+const Entrenar = lazyScreen(() => import('./screens/Entrenar').then((m) => ({ default: m.Entrenar })))
+const Feriado = lazyScreen(() => import('./screens/Feriado').then((m) => ({ default: m.Feriado })))
+const SimpleShell = lazyScreen(() => import('./screens/simple/SimpleShell').then((m) => ({ default: m.SimpleShell })))
+// training first: it is the one a member can reach in a single tap
+const warm = () => { [Entrenar, Semana, Cuenta, Dashboard].reduce((p, s) => p.then(() => s.preload()), Promise.resolve<unknown>(null)).catch(() => {}) }
 
 type Tab = 'inicio' | 'hoy' | 'semana' | 'cuenta' | 'panel'
 // visual order of the bottom-nav tabs — drives the sliding indicator position and
@@ -79,8 +89,13 @@ captureToken()
 armInstallCapture() // catch Android's beforeinstallprompt before React mounts
 
 export default function App() {
-  const [routine, setRoutine] = useState<Routine | null>(null)
+  // the copy saved on this phone paints on the very first frame; `load` refreshes it
+  const [routine, setRoutine] = useState<Routine | null>(() => cachedRoutine(getToken())?.routine ?? null)
   const [error, setError] = useState<string | null>(null)
+  // the last read failed and the screen shows this phone's copy, read at `savedAt`
+  const [savedAt, setSavedAt] = useState<number | null>(null)
+  // an app left open overnight must know it's another day even if the sheet didn't change
+  const [, setToday] = useState(localDate)
   const [tab, setTab] = useState<Tab>('inicio')
   const [navDir, setNavDir] = useState(0) // -1 back, +1 forward, 0 first paint
   const [panelView, setPanelView] = useState<PanelView>('progreso')
@@ -99,6 +114,25 @@ export default function App() {
   }
   const [week, setWeek] = useState<number | null>(null)
   const [training, setTraining] = useState<{ dayIdx: number; week: number } | null>(null)
+  // A different plan arriving mid-workout waits for the session to end: swapping the
+  // sheet under a member who is lifting would move their marks to other exercises.
+  const shown = useRef({ routine, training })
+  shown.current = { routine, training }
+  const waiting = useRef<Routine | null>(null)
+  const openToday = () => { const p = getSessionProgress(); return p?.date === localDate() && Object.values(p.done ?? {}).some((n) => n > 0) }
+  const land = (r: Routine) => {
+    const now = shown.current
+    if (now.routine && routineFingerprint(r) !== routineFingerprint(now.routine)) {
+      // closed with the X but not finished counts as open: it resumes on its own plan
+      if (openToday()) { waiting.current = r; return }
+      // opened on the saved copy of last month's plan and nothing is marked yet: better
+      // to step back to the new one now than to train a whole day of the old one
+      if (now.training) { clearSessionProgress(); setTraining(null) }
+    }
+    waiting.current = null
+    adoptRoutine(r)
+    setRoutine(r)
+  }
   // Sumar de otro día: today's plan re-merges the training day whenever it changes;
   // `sumarEnHoy` opens the sheet on Hoy (from Inicio's "Elegir otro")
   const pullRev = usePullRev()
@@ -233,20 +267,33 @@ export default function App() {
   // still install, offer the branded "add to home" nudge (once, at peak goodwill).
   const endTraining = () => {
     setTraining(null)
+    if (waiting.current && !openToday()) { const r = waiting.current; waiting.current = null; adoptRoutine(r); setRoutine(r) }
     if (!installNudgeSeen() && canPromptInstall() && getSessions().length >= 1) {
       window.setTimeout(() => setShowInstall(true), 400)
     }
   }
 
+  // One read of the coach's sheet. On failure the member keeps whatever is on screen
+  // (told so by SavedCopy) unless FORCE refused the link; with nothing on screen it's
+  // the error page. A failed read doesn't count for the throttle: retry when we can.
+  const readRoutine = (token: string | null) => {
+    lastReadAt = Date.now()
+    return fetchRoutine(token)
+      .then((r) => { land(r); setSavedAt(null); setError(null) })
+      .catch((e) => {
+        lastReadAt = 0
+        const kept = e instanceof AccessError ? null : cachedRoutine(token)
+        if (kept) { setSavedAt(kept.at); if (!shown.current.routine) setRoutine(kept.routine); return }
+        if (e instanceof AccessError || !shown.current.routine) { setRoutine(null); setError(String(e?.message ?? e)) }
+      })
+  }
+
   // (re)load the routine — also used by the Reintentar button on the error screen
   const load = () => {
-    setError(null); setRoutine(null); setSlow(false)
-    const slowTimer = setTimeout(() => setSlow(true), 9_000)
     const token = getToken()
-    lastReadAt = Date.now()
-    fetchRoutine(token)
-      .then((r) => { setRoutine(r); clearTimeout(slowTimer) })
-      .catch((e) => { setError(String(e?.message ?? e)); clearTimeout(slowTimer) })
+    setError(null); setSlow(false)
+    const slowTimer = setTimeout(() => setSlow(true), 9_000)
+    readRoutine(token).finally(() => clearTimeout(slowTimer))
     syncOutbox(token).catch(() => {})
     // check the gym board: did a rival in my category take a record? (notify)
     fetchRecords(token).then(runRivalWatch).catch(() => {})
@@ -257,9 +304,9 @@ export default function App() {
   // old button did `location.reload()`, which cold-started the whole PWA.
   const refreshNow = () => {
     const t = getToken()
-    lastReadAt = Date.now()
     return Promise.allSettled([
-      fetchRoutine(t).then(setRoutine),
+      readRoutine(t),
+      refreshCuenta(),
       syncOutbox(t),
       fetchRecords(t).then(runRivalWatch),
     ]).then(() => undefined)
@@ -296,12 +343,13 @@ export default function App() {
     const refresh = () => {
       if (document.visibilityState !== 'visible') return
       const t = getToken()
+      setToday(localDate())
+      refreshCuentaIfStale().catch(() => {})
       // writes first, always: flushing the outbox is a no-op when it's empty and
       // must never wait behind the read throttle (a logged set could get stuck).
       syncOutbox(t).catch(() => {})
       if (Date.now() - lastReadAt < READ_THROTTLE_MS) return
-      lastReadAt = Date.now()
-      fetchRoutine(t).then(setRoutine).catch(() => {})
+      readRoutine(t)
       fetchRecords(t).then(runRivalWatch).catch(() => {})
     }
     document.addEventListener('visibilitychange', refresh)
@@ -309,7 +357,9 @@ export default function App() {
     // also poll every 5 min while open, so a coach's edit (weights, added weeks…)
     // shows up even if the member never backgrounds the app.
     const poll = window.setInterval(refresh, 5 * 60_000)
+    const idle = window.setTimeout(warm, 1200)
     return () => {
+      window.clearTimeout(idle)
       document.removeEventListener('visibilitychange', refresh)
       window.removeEventListener('online', refresh)
       window.clearInterval(poll)
@@ -374,8 +424,10 @@ export default function App() {
       {snowing(season) && training == null && <div className="absolute inset-0 z-0 pointer-events-none" aria-hidden><Snowfall className="fx-snow-soft" /></div>}
       {prefs.simple && <EventDecor />}
       {prefs.simple ? (
-        <SimpleShell key={histRev} routine={routine} week={currentWk} suggestedDay={suggestedDay}
-          onTrain={startTraining} />
+        <Suspense fallback={null}>
+          <SimpleShell key={histRev} routine={routine} week={currentWk} suggestedDay={suggestedDay}
+            onTrain={startTraining} />
+        </Suspense>
       ) : (
         <>
       <div ref={setScroller} className="app-scroll relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain">
@@ -406,6 +458,7 @@ export default function App() {
         )}
 
         <ErrorBoundary key={`${tab}-${histRev}`}>
+          <Suspense fallback={null}>
           <div className={navDir === 0 ? 'screen-in' : navDir > 0 ? 'screen-in-right' : 'screen-in-left'}>
             {tab === 'inicio' && <Home routine={routine} week={currentWk} suggestedDay={suggestedDay} onTrain={startTraining}
               onSumar={(sheet) => { if (sheet) setSumarEnHoy(true); go('hoy') }} onGoRecords={() => { setPanelView('records'); go('panel') }} onGoCuenta={() => go('cuenta')} onPagar={() => { setPagarAlAbrir(true); go('cuenta') }} onFeriado={() => setFeriado(true)} onRefresh={refreshNow}
@@ -423,8 +476,12 @@ export default function App() {
             {tab === 'cuenta' && <Cuenta abrirPago={pagarAlAbrir} onAbierto={() => setPagarAlAbrir(false)} onFeriado={() => setFeriado(true)} />}
             {tab === 'panel' && <Dashboard routine={routine} view={panelView} onView={setPanelView} />}
           </div>
+          </Suspense>
         </ErrorBoundary>
       </div>
+
+      {/* no signal: the app keeps working on the saved copy, and says so once, quietly */}
+      {savedAt != null && training == null && !resume && !orphan && <SavedCopy at={savedAt} onRetry={refreshNow} />}
 
       {/* An unfinished session from earlier today: one tap back in, nothing lost.
           Sits above the nav so it reads as a temporary state of the app, not a screen. */}
@@ -501,6 +558,7 @@ export default function App() {
 
       {training != null && trainingDay && (
         <ErrorBoundary onReset={() => setTraining(null)}>
+          <Suspense fallback={<div className="fixed inset-0 z-40 bg-dark-stage max-w-[448px] mx-auto" />}>
           <Entrenar
             day={trainingDay}
             week={training.week}
@@ -509,6 +567,7 @@ export default function App() {
             onSumar={() => setSumarEntrenar(true)}
             routine={routine}
           />
+          </Suspense>
           <SumarSheet open={sumarEntrenar} onClose={() => setSumarEntrenar(false)}
             routine={routine} today={routine.days[training.dayIdx]} week={training.week} />
         </ErrorBoundary>
@@ -522,7 +581,7 @@ export default function App() {
 
       {feriado && training == null && (
         <ErrorBoundary onReset={() => setFeriado(false)}>
-          <Feriado onClose={() => setFeriado(false)} />
+          <Suspense fallback={null}><Feriado onClose={() => setFeriado(false)} /></Suspense>
         </ErrorBoundary>
       )}
 
@@ -713,7 +772,7 @@ function NeedLink() {
         </button>
       </div>
       <p className="text-white/40 text-xs leading-relaxed max-w-xs">
-        💡 En iPhone, para que quede como app: abrí tu link en Safari y, <b className="text-white/70">desde esa pantalla</b>,
+        En iPhone, para que quede como app: abrí tu link en Safari y, <b className="text-white/70">desde esa pantalla</b>,
         tocá Compartir → <b className="text-white/70">Agregar a inicio</b>.
       </p>
     </div>

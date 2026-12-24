@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   BadgeCheck, Banknote, CalendarPlus, Check, ChevronDown, ChevronRight, Copy, MessageCircle,
   RefreshCw, RotateCcw, Users, Clock3, CalendarClock,
@@ -165,6 +165,18 @@ function Pase({ flipped, setFlipped, pago, config, turnos, prox, ahora, puedePag
     front.current?.toggleAttribute('inert', flipped)
     back.current?.toggleAttribute('inert', !flipped)
   }, [flipped])
+  // the stage takes the height of the face on show (the back is far taller)
+  const [faceH, setFaceH] = useState<number>()
+  useLayoutEffect(() => {
+    const face = flipped ? back.current : front.current
+    if (!face) return
+    const fit = () => setFaceH(face.offsetHeight)
+    fit()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(fit)
+    ro.observe(face)
+    return () => ro.disconnect()
+  }, [flipped])
 
   const nombre = getClientName()
   const socio = getGender() === 'F' ? 'Socia' : 'Socio'
@@ -175,7 +187,8 @@ function Pase({ flipped, setFlipped, pago, config, turnos, prox, ahora, puedePag
 
   return (
     <div className="pass-stage">
-      <div className="pass-flip" data-flipped={flipped ? '1' : '0'}>
+      <div className="pass-flip" data-flipped={flipped ? '1' : '0'}
+        style={faceH ? ({ ['--face-h' as string]: `${faceH}px` }) : undefined}>
         {/* FRENTE */}
         <div ref={front} className="pass-face">
           <FoilTilt className="pass-front rounded-[22px]">

@@ -317,8 +317,8 @@ export function Hoy({ routine, currentWk, suggestedDay, onPickWeek, onTrain, ope
       {/* Entrenar, docked: springs in once the hero button scrolls away */}
       <div className="hoy-dock" data-on={st.docked ? '1' : '0'} aria-hidden={!st.docked}>
         <div className="flex-1 min-w-0">
-          <div className="text-[0.58rem] font-black uppercase tracking-micro text-gold">Estás en</div>
-          <div key={here?.key} className="swap-in text-white text-[0.85rem] font-bold truncate">{here?.title}</div>
+          <div className="hoy-dock-k text-[0.58rem] font-black uppercase tracking-micro text-gold">Estás en</div>
+          <div key={here?.key} className="swap-in text-white text-[0.85rem] font-bold leading-tight line-clamp-2">{here?.title}</div>
         </div>
         <button onClick={train} tabIndex={st.docked ? 0 : -1}
           className="press shrink-0 inline-flex items-center gap-1.5 min-h-[2.9rem] rounded-full bg-gold-fill text-ink font-black uppercase tracking-wide text-[0.78rem] px-4">

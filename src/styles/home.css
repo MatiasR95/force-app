@@ -112,6 +112,8 @@
   animation: trackIn 0.9s var(--ease-out) var(--kd, 380ms) backwards;
 }
 .wk.wk-wrap { white-space: normal; overflow: visible; }
+/* the salute keeps clear of the two round buttons: at Texto grande it takes a second line */
+.hdr-hi { min-width: 0; line-height: 1.2; text-wrap: balance; font-size: min(.75rem, 4.6cqi); }
 @keyframes trackIn { from { letter-spacing: 0.55em; opacity: 0; filter: blur(4px); } }
 
 /* cuota: ring beside the words; on a very narrow tile, ring above them */

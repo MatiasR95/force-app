@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import type { Routine } from '../../lib/types'
 import { fiestas } from '../../lib/fiestas'
 import { getCheckins, getMaxStreak, getMyRecords, getSessions } from '../../lib/store'
@@ -6,7 +6,7 @@ import { currentStreakWeeks, lifetimeKg } from '../../lib/metrics'
 import { CountUp } from '../NumberTicker'
 import { BowSvg } from './Adornos'
 import { Sparkles } from 'lucide-react'
-import { YearRecapStory } from '../year/YearRecapStory'
+import { YearRecapStory } from '../stories'
 import { yearRecapNow } from '../year/offer'
 
 // Panel · "Tu año en FORCE": the member's year, wrapped as a present. Closed, it's
@@ -45,6 +45,7 @@ export function TuAnio({ routine }: { routine: Routine }) {
   const [open, setOpen] = useState(() => { try { return localStorage.getItem(KEY(year)) === '1' } catch { return false } })
   const [opening, setOpening] = useState(false)
   const [story, setStory] = useState(false)
+  useEffect(() => { if (f) YearRecapStory.preload().catch(() => {}) }, [!!f]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!f) return null
   // one source of truth with the story + poster: the gift box must not say 122
   // days while the recap it opens says 123
@@ -148,7 +149,7 @@ function YearStoryCta({ open, onOpen, onClose }: { open: boolean; onOpen: () => 
         className="press btn-glow mt-4 flex w-full items-center justify-center gap-2 rounded-full bg-gold-fill py-3 text-[0.8rem] font-black uppercase tracking-wide text-ink">
         <Sparkles size={16} /> Ver tu año completo
       </button>
-      {open && <YearRecapStory data={data} onClose={onClose} />}
+      {open && <Suspense fallback={null}><YearRecapStory data={data} onClose={onClose} /></Suspense>}
     </>
   )
 }

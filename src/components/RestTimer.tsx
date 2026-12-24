@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
-import { getRestPref, setRestPref, getRestEduPref, setRestEduPref } from '../lib/store'
+import { useEffect, useId, useMemo, useState } from 'react'
+import { getRestPref, setRestPref, getRestEduPref, setRestEduPref, getRestAuto, setRestAuto } from '../lib/store'
 import { getRest, subscribeRest, restRemaining, startRest, pauseRest, resumeRest, resetRest, tickRest, extendRest } from '../lib/restTimer'
 import { nextEducation } from '../lib/restEducation'
 import { RestExplainer } from './RestExplainer'
@@ -40,16 +40,16 @@ function EduOptIn({ onChoose }: { onChoose: (v: boolean) => void }) {
   )
 }
 
-// The full timer control shown inside Entrenar. The member sets their own pause and
-// starts it; it then runs on the wall clock (survives background) and the app-wide
+// The full timer control shown inside Entrenar (the dock has the quick one). The member
+// sets their own pause and starts it, or lets marking a series start it (Entrenar does
+// that, inside the tap: browsers only unlock sound there); it then runs on the wall clock (survives background) and the app-wide
 // host fires the chime/vibration/notification when it ends.
 export function RestTimer({ startSignal = 0 }: { startSignal?: number }) {
   const [pref, setPref] = useState(getRestPref())
   const [eduPref, setEduPrefState] = useState(getRestEduPref())
+  const [auto, setAuto] = useState(getRestAuto())
+  const autoId = useId()
   const { state, remaining } = useRest()
-
-  // marking a set resets the pause to "ready" (member taps Iniciar when they rest)
-  useEffect(() => { if (startSignal > 0) resetRest() /* eslint-disable-next-line */ }, [startSignal])
 
   // pick one explainer per pause (stable while this pause is on screen)
   const eduId = useMemo(() => (eduPref ? nextEducation().id : null), [startSignal, eduPref])
@@ -74,7 +74,6 @@ export function RestTimer({ startSignal = 0 }: { startSignal?: number }) {
               {eduPref ? <><X size={11} /> datos</> : <><BookOpen size={11} /> datos</>}
             </button>
           )}
-          {!active && <span className="text-[0.62rem] text-white/40 ml-auto">la manejás vos</span>}
         </div>
 
         {!active && !done ? (
@@ -90,13 +89,19 @@ export function RestTimer({ startSignal = 0 }: { startSignal?: number }) {
               </div>
               <button onClick={() => adjust(15)} aria-label="Más 15 segundos de descanso" className="h-11 w-11 shrink-0 grid place-items-center rounded-full bg-white/5 border border-white/10 text-white/70 active:scale-95"><Plus size={18} /></button>
             </div>
-            <button onClick={() => startRest(pref)} className="btn-glow w-full px-5 h-12 rounded-full bg-gold-fill text-ink font-black uppercase text-sm flex items-center justify-center gap-1.5 active:scale-95">
+            <button onClick={() => startRest(pref)} className="press w-full px-5 min-h-[3rem] rounded-full border border-gold/45 bg-gold/10 text-gold font-black uppercase text-sm flex items-center justify-center gap-1.5">
               <Play size={16} /> Iniciar
+            </button>
+            <button role="switch" aria-checked={auto} aria-labelledby={autoId}
+              onClick={() => { setRestAuto(!auto); setAuto(!auto); try { navigator.vibrate?.(8) } catch { /* no-op */ } }}
+              className="w-full min-h-[44px] flex items-center justify-between gap-3 text-left">
+              <span id={autoId} className="text-white/70 text-[0.8rem] font-bold leading-snug">Arranca sola al marcar</span>
+              <span className="sw" aria-hidden><i /></span>
             </button>
           </div>
         ) : (
           <div className="flex flex-col items-center gap-3">
-            <RestDial remaining={remaining} total={pref} done={done} paused={state.status === 'paused'} />
+            <RestDial remaining={remaining} total={state.total ?? pref} done={done} paused={state.status === 'paused'} />
             <div className="flex items-center gap-3 flex-wrap justify-center">
               {state.status === 'running' && (
                 <button onClick={() => extendRest(30)} aria-label="Sumar 30 segundos"

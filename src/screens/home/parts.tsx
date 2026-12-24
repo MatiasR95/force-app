@@ -1,10 +1,10 @@
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, Suspense, useEffect, useState } from 'react'
 import { BarChart3, Sparkles, Cake, Check, ChevronRight, Disc3, Flame, Play, RefreshCw, Scale, UserCog, WalletCards, X } from 'lucide-react'
 import { cuandoTurno, type ProximoTurno } from '../../lib/cuenta'
 import type { CuotaResumen } from '../../lib/cuotaResumen'
 import { clearRivalPending } from '../../lib/rivalWatch'
-import { dismissRecap, RecapStory } from '../../components/MonthlyRecap'
-import { YearRecapStory } from '../../components/year/YearRecapStory'
+import { dismissRecap } from '../../components/recapMonth'
+import { RecapStory, YearRecapStory } from '../../components/stories'
 import { setYearRecapSeen } from '../../lib/store'
 import { EventThemeBanner } from '../../components/EventThemeBanner'
 import { OrnamentCap } from '../../components/fiestas/Adornos'
@@ -149,6 +149,9 @@ export function CuotaRing({ c, size = 72 }: { c: CuotaResumen; size?: number | s
 export function Attention({ h, onGoRecords }: { h: HomeData; onGoRecords: () => void }) {
   const [recapOpen, setRecapOpen] = useState(false)
   const [anualOpen, setAnualOpen] = useState(false)
+  // offered = fetched, so the tap opens it at once
+  useEffect(() => { if (h.alerta === 'recap') RecapStory.preload().catch(() => {}) }, [h.alerta])
+  useEffect(() => { if (h.anual) YearRecapStory.preload().catch(() => {}) }, [!!h.anual]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
       <EventThemeBanner />
@@ -163,14 +166,14 @@ export function Attention({ h, onGoRecords }: { h: HomeData; onGoRecords: () => 
           {h.anual.days.length} días entrenando, contados uno por uno. Miralo y compartilo.
         </Note>
       )}
-      {anualOpen && h.anual && <YearRecapStory data={h.anual} onClose={() => { setAnualOpen(false); setYearRecapSeen(h.anual!.year); h.setAnual(null) }} />}
+      {anualOpen && h.anual && <Suspense fallback={null}><YearRecapStory data={h.anual} onClose={() => { setAnualOpen(false); setYearRecapSeen(h.anual!.year); h.setAnual(null) }} /></Suspense>}
       {h.alerta === 'recap' && h.recap && (
         <Note icon={<Disc3 size={18} />} title={<>Tu <span className="capitalize">{h.recap.label}</span> en FORCE está listo</>}
           go="abrir" onClick={() => setRecapOpen(true)} onClose={() => { dismissRecap(h.recap!.ym); h.setRecap(null) }}>
           {h.recap.sessions} entrenamiento{h.recap.sessions === 1 ? '' : 's'} para revivir.
         </Note>
       )}
-      {recapOpen && h.recap && <RecapStory data={h.recap} onClose={() => { setRecapOpen(false); h.setRecap(null) }} />}
+      {recapOpen && h.recap && <Suspense fallback={null}><RecapStory data={h.recap} onClose={() => { setRecapOpen(false); h.setRecap(null) }} /></Suspense>}
       {h.alerta === 'rival' && h.rivals.length > 0 && (
         <Note icon={<Flame size={18} />} title="Te pasaron un récord" go="panel" onClick={onGoRecords}
           onClose={() => { clearRivalPending(); h.setRivals([]) }}>

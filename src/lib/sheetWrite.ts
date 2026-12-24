@@ -28,18 +28,58 @@ const cols = (ex: ExerciseRow) => {
   return { reps: r, series: r + 1, obs: r + 2 }
 }
 
-// Values we already wrote back this session, keyed "row:col". A SECOND edit to
-// the same cell must fingerprint against what we last wrote (now live in the
-// sheet), not the original text — otherwise the backend would reject it.
-const lastWritten = new Map<string, string>()
+// What this phone already wrote back, keyed "row:col": the text the routine on screen
+// had (`from`) and what we replaced it with (`to`). A SECOND edit to the same cell must
+// fingerprint against `to` (live in the sheet by then), not against the text on screen,
+// or the backend refuses it.
+//
+// Kept in localStorage, not in memory: iOS throws the page away while the phone is
+// locked, and the second edit after a relaunch went out with the old fingerprint and was
+// skipped in silence. `from` guards the other side: once the screen shows anything else
+// (the refreshed sheet, a coach's new number) that text is the truth and `to` is history.
+const MEM_KEY = 'force.cellMemory'
+interface CellMemory { plan: string; cells: Record<string, { from: string; to: string }> }
+let fallback: CellMemory | null = null // private mode / tests without storage
 
-/** Test-only: forget the per-session writeback memory. */
-export function _resetWritebackMemory(): void { lastWritten.clear() }
+const planKey = (): string => {
+  try { return localStorage.getItem('force.planKey') ?? '' } catch { return '' }
+}
+function readMemory(): CellMemory {
+  let mem = fallback
+  try { mem = (JSON.parse(localStorage.getItem(MEM_KEY) ?? 'null') as CellMemory | null) ?? fallback } catch { /* keep fallback */ }
+  // rows and columns mean nothing on another month's sheet
+  return mem && mem.cells && mem.plan === planKey() ? mem : { plan: planKey(), cells: {} }
+}
+function writeMemory(mem: CellMemory): void {
+  fallback = mem
+  try { localStorage.setItem(MEM_KEY, JSON.stringify(mem)) } catch { /* no storage: this session only */ }
+}
+
+/** A fresh copy of the sheet arrived. Any cell that no longer reads what it did before
+ *  our edit has moved on (our write landed, or the coach changed it), so its memory goes:
+ *  kept around, a coach putting the old number BACK would look like "not landed yet". */
+export function settleCellMemory(values: string[][]): void {
+  const mem = readMemory()
+  const cells: CellMemory['cells'] = {}
+  for (const [key, c] of Object.entries(mem.cells)) {
+    const [row, col] = key.split(':').map(Number)
+    if (String(values[row]?.[col] ?? '').trim() === c.from.trim()) cells[key] = c
+  }
+  if (Object.keys(cells).length !== Object.keys(mem.cells).length) writeMemory({ ...mem, cells })
+}
+
+/** Test-only: forget the writeback memory. */
+export function _resetWritebackMemory(): void {
+  fallback = null
+  try { localStorage.removeItem(MEM_KEY) } catch { /* no storage */ }
+}
 
 function cellWrite(row: number, col: number, value: string, parsed: string): CellWrite {
   const key = `${row}:${col}`
-  const prev = lastWritten.get(key) ?? parsed
-  lastWritten.set(key, value)
+  const mem = readMemory()
+  const known = mem.cells[key]
+  const prev = known && known.from === parsed ? known.to : parsed
+  writeMemory({ ...mem, cells: { ...mem.cells, [key]: { from: parsed, to: value } } })
   return { row, col, value, prev, tint: true }
 }
 

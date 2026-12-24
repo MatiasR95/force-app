@@ -235,13 +235,17 @@
 .tp-ring { position: absolute; inset: -.2rem; width: calc(100% + .4rem); height: calc(100% + .4rem); rotate: -90deg; overflow: visible; }
 .tp-ring circle { fill: none; stroke: rgb(var(--acc-rgb)); stroke-width: 1.8; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: tlRing 4.2s linear forwards; }
 @keyframes tlRing { to { stroke-dashoffset: 0; } }
-.tp-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .1rem; }
+.tp-text { container-type: inline-size; flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .1rem; }
 .tp-kick { font-size: .62rem; font-weight: 900; letter-spacing: .16em; text-transform: uppercase; color: rgb(var(--acc-ink-rgb)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tp-n { color: rgb(var(--fg-rgb) / .45); }
 .tp-title {
-  font-size: .98rem; font-weight: 800; color: rgb(var(--fg-rgb)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  /* sized to its own length (--n letters): how late a cuota is must never end in "…" */
+  font-size: clamp(.8rem, calc(100cqi / (var(--n, 20) * .57)), .98rem); line-height: 1.2;
+  font-weight: 800; color: rgb(var(--fg-rgb)); overflow: hidden;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
   animation: tpRoll .55s var(--ease-out) backwards;
 }
+@container (max-width: 11rem) { .tp-kick { white-space: normal; letter-spacing: .08em; } .tp-n { display: none; } }
 @keyframes tpRoll { from { translate: 0 70%; opacity: 0; filter: blur(4px); } }
 .tp-open {
   flex: none; width: 2.6rem; height: 2.6rem; border-radius: 999px; display: grid; place-items: center;
@@ -306,6 +310,8 @@
   .telon-acts:has(.tl-ghost) .tl-ghost { min-height: 2.9rem; }
   .telon-kick { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.3; letter-spacing: .14em; }
 }
+/* large text on a small phone: the drawing gives its place to the amount */
+@container (max-width: 17rem) { .telon-tile { display: none; } }
 @container (max-width: 19rem) {
   .telon-acts { flex-direction: column; }
   .tl-ghost { min-height: 2.9rem; }

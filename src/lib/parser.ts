@@ -710,6 +710,7 @@ export function parseRoutine(rows: string[][], title = 'Rutina', notes?: Array<[
   let section: SectionTag = 'ramp'
   let seenBig = false
   let exIdx = 0
+  let lastRow: ExerciseRow | null = null
   let labelBlock: Block | null = null // the HIIT/other section a label just opened
   let weekCols: Array<{ week: number; col: number }> = []
   let lastDayIndex = 0 // for weekday-named days, which carry no number
@@ -811,6 +812,14 @@ export function parseRoutine(rows: string[][], title = 'Rutina', notes?: Array<[
       ...(weekCols.length ? { weekCols: Object.fromEntries(weekCols.map((wc) => [wc.week, wc.col])) } : {}),
       ...(doneByRow?.get(rowIdx) ? { done: doneByRow.get(rowIdx) } : {}),
     }
+    // "1° · 2° · 2°" is a slip while typing the ramp (it's in FORCE's own template): the
+    // third approach set is the third, and two rows called "2ª" look like the same one.
+    // `setOrdinal` stays what the coach typed; `rampPos` is what the app calls it.
+    if (row.setOrdinal != null) {
+      const up = lastRow?.slug === row.slug ? lastRow.rampPos : undefined
+      row.rampPos = up != null && row.setOrdinal > 1 && row.setOrdinal <= up ? up + 1 : row.setOrdinal
+    }
+    lastRow = row
     const tag = row.section
     let block = labelBlock && labelBlock.tag === tag ? labelBlock : day.blocks.find((bl) => bl.tag === tag)
     if (!block) {
@@ -866,6 +875,7 @@ export function parseRoutine(rows: string[][], title = 'Rutina', notes?: Array<[
       section = 'ramp'
       seenBig = false
       exIdx = 0
+      lastRow = null
       labelBlock = null
       co = 0
       weekCols = scanWeekCols(cells)

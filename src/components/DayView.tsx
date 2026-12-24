@@ -56,7 +56,7 @@ export function PlainBlock({ block, week, onPick, bare = false, onSwap }: {
   return (
     <section>
       {!bare && <BlockHeader title={block.title} big={block.tag === 'big'} />}
-      <div className="space-y-2">
+      <div className="cq space-y-2">
         {block.exercises.map((row) => {
           // on a variation week the coach swapped the lift inside the "Semana N" cell
           const ex = liftOfWeek(row, week)
@@ -70,7 +70,7 @@ export function PlainBlock({ block, week, onPick, bare = false, onSwap }: {
               ${onSwap ? 'pr-14' : ''}`}
           >
             {block.tag === 'big' && <Spine />}
-            <AnimatedExercise name={ex.name} pattern={ex.pattern} size="thumb" />
+            <span className="ex-thumb"><AnimatedExercise name={ex.name} pattern={ex.pattern} size="thumb" /></span>
             <div className="flex-1 min-w-0">
               <RelayName row={row} name={liftName(ex) || '—'} className="font-bold text-white" />
               <SwapNote ex={ex} />
@@ -106,7 +106,7 @@ function RelayName({ row, name, className }: { row: ExerciseRow; name: string; c
           <span className="line-through decoration-white/35">{row.inPlaceOf.name}</span>
         </div>
       )}
-      <div className={`${className} truncate ${row.inPlaceOf ? 'relay-in' : ''}`}>{name}</div>
+      <div className={`${className} line-clamp-2 leading-tight break-words ${row.inPlaceOf ? 'relay-in' : ''}`}>{name}</div>
       {row.fromDay && <span className="pull-tag mt-0.5">De {row.fromDay.label}</span>}
     </>
   )
@@ -136,13 +136,13 @@ export function CircuitCard({ block, week, onPick, bare = false, onSwap }: {
   return (
     <section>
       {!bare && <BlockHeader title={block.title} big={block.tag === 'big'} />}
-      <div className={`rounded-card overflow-hidden border ${block.tag === 'big' ? 'border-gold/40 bg-gold/[0.09]' : 'border-gold/25 bg-gold/[0.06]'}`}>
+      <div className={`cq rounded-card overflow-hidden border ${block.tag === 'big' ? 'border-gold/40 bg-gold/[0.09]' : 'border-gold/25 bg-gold/[0.06]'}`}>
         <div className="flex items-center gap-2 px-3.5 py-2.5 border-b border-white/10 bg-black/20">
           <Icon size={14} className="text-gold" />
           <span className="text-xs font-bold text-gold uppercase tracking-wide">
             {g.text}{rounds ? ` · ${rounds} ${roundsWord(g.roundWord, rounds)}` : ''}
           </span>
-          <span className="text-[0.62rem] text-white/45 ml-auto">{g.hint}</span>
+          <span className="circ-hint text-[0.62rem] text-white/45 ml-auto whitespace-nowrap">{g.hint}</span>
         </div>
         <div className="divide-y divide-white/8">
           {block.exercises.map((row, i) => {
@@ -151,7 +151,7 @@ export function CircuitCard({ block, week, onPick, bare = false, onSwap }: {
             <button key={ex.id} onClick={() => onPick(ex)}
               className={`w-full text-left flex items-center gap-3 px-3.5 py-2.5 active:bg-white/5 ${onSwap ? 'pr-14' : ''} ${row.inPlaceOf ? 'relay-card bg-gold/[0.05]' : ''}`}>
               <span className="text-gold/60 font-black text-xs w-3 shrink-0">{i + 1}</span>
-              <AnimatedExercise name={ex.name} pattern={ex.pattern} size="thumb" />
+              <span className="ex-thumb"><AnimatedExercise name={ex.name} pattern={ex.pattern} size="thumb" /></span>
               <div className="flex-1 min-w-0">
                 <RelayName row={row} name={liftName(ex) || '—'} className="font-bold text-white text-sm" />
                 <SwapNote ex={ex} />

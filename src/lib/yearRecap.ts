@@ -56,7 +56,6 @@ const localYmd = (iso: string) => {
   const p = (n: number) => String(n).padStart(2, '0')
   return `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())}`
 }
-const stripEmoji = (s: string) => s.replace(/\p{Extended_Pictographic}|️|‍/gu, '').trim()
 
 /** Which year to offer: all of December for the current year, all of January
  *  for the one that just closed. Outside that window there's no recap. */
@@ -94,7 +93,7 @@ export function computeYearRecap(input: {
   const knownKg = known.reduce((n, x) => n + (x.kg ?? 0), 0)
   const kg = Math.round(known.length ? knownKg + (ses.length - known.length) * (knownKg / known.length) : 0)
   const cmp = tonnageComparison(kg).passed
-  const comparison = cmp ? stripEmoji(cmp) : null
+  const comparison = cmp
 
   const wd = [0, 0, 0, 0, 0, 0, 0]
   for (const d of days) wd[dow(d)]++

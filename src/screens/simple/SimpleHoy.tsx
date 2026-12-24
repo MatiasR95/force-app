@@ -38,7 +38,7 @@ export function SimpleHoy({ routine, week, suggestedDay, onTrain }: {
     <div className="px-4 pt-4 pb-8">
       <p className="text-white/60 text-base capitalize">{TODAY()}</p>
       <h2 className="heading text-3xl text-white mt-1">{day.label.replace('DÍA', 'Día')}</h2>
-      {name && <p className="text-gold text-lg font-black mt-1">Dale, {name} 💪</p>}
+      {name && <p className="text-gold text-lg font-black mt-1">¡Dale, {name}!</p>}
 
       {doneToday && (
         <div className="mt-4 flex items-center gap-2.5 rounded-card border border-gold/40 bg-gold/[0.12] px-4 py-3">

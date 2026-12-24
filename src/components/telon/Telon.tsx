@@ -38,6 +38,9 @@ let droppedThisSession = false
 // take seconds). Paint from it, refresh behind; expired notices are filtered here
 // too, since the cache can be days old.
 const NEWS_KEY = 'force.telon.news'
+// Inicio mounts again on every return to the tab; the notices don't change that fast
+const NEWS_TTL = 5 * 60_000
+let newsReadAt = 0
 function cachedNews(): NewsItem[] | null {
   try {
     const v = JSON.parse(localStorage.getItem(NEWS_KEY) || 'null')
@@ -60,11 +63,14 @@ export function Telon({ cuota, periodo, cumple, onPagar, held = false }: {
   const [news, setNews] = useState<NewsItem[] | null>(() => (demoNews ? DEMO_NEWS : isDemo() ? null : cachedNews()))
   useEffect(() => {
     if (demoNews) return
+    if (Date.now() - newsReadAt < NEWS_TTL && cachedNews()) return
     let live = true
     fetchNews(getToken()).then((n) => {
       if (!live) return
-      // fetchNews answers [] on a failed call too: offline, keep what we had
-      if (!n.length && typeof navigator !== 'undefined' && navigator.onLine === false) { setNews((x) => x ?? []); return }
+      // null = the read failed: keep what we had. Taking it as "no news" used to wipe a
+      // holiday notice off the phone on one bad answer.
+      if (!n) { setNews((x) => x ?? []); return }
+      newsReadAt = Date.now()
       setNews(n)
       if (!isDemo()) try { localStorage.setItem(NEWS_KEY, JSON.stringify(n)) } catch { /* quota */ }
     }).catch(() => { if (live) setNews((x) => x ?? []) })
@@ -142,7 +148,7 @@ export function Telon({ cuota, periodo, cumple, onPagar, held = false }: {
         </span>
         <span className="tp-text">
           <span className="tp-kick">{pi.kicker}{items.length > 1 && <span className="tp-n"> · {pillIdx + 1}/{items.length}</span>}</span>
-          <span className="tp-title" key={pi.id}>{pi.corto}</span>
+          <span className="tp-title" key={pi.id} style={{ ['--n' as string]: pi.corto.length }}>{pi.corto}</span>
         </span>
         <span className="tp-open" data-owe={debt && pi.kind !== 'cuota' ? '1' : undefined} aria-hidden><ChevronDown size={18} strokeWidth={2.6} /></span>
       </button>

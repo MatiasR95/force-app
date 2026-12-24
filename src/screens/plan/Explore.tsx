@@ -71,7 +71,7 @@ export function WeekStrip({ weeks, sel, currentWk, days, onPick, fx, stripRef }:
               <b>S{c.week}</b>
               {fx && c.tags.length > 0 && <i className="pc-orn" data-t={c.tags[0]} aria-hidden />}
               {s === 'cur'
-                ? <span className="pn-now">{fx ? '★ ' : ''}Hoy</span>
+                ? <span className="pn-now">{fx && !c.tags.length ? '★ ' : ''}Hoy</span>
                 : full && <Check size={13} strokeWidth={3} className="pn-wk-ok" />}
             </span>
             <small>{c.range}</small>

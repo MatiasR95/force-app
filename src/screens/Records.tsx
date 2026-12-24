@@ -49,10 +49,18 @@ export function Records({ embedded = false }: { embedded?: boolean }) {
 
 // Rotate which lift greets you: a different record leads the board each day (the
 // member can still pick any lift from the pills — the whole list is one tap away).
+//
+// Unless they have marks of their own: then it opens on the lift they improved last.
+// The rotation used to land most days on a lift they never did, and the first thing a
+// member with five PRs read was "Todavía no hay récords".
 function rotatedLifts() {
   const shift = Math.floor(Date.now() / 86_400_000) % RECORD_LIFTS.length
-  return [...RECORD_LIFTS.slice(shift), ...RECORD_LIFTS.slice(0, shift)]
+  const all = [...RECORD_LIFTS.slice(shift), ...RECORD_LIFTS.slice(0, shift)]
+  const last = getMyRecords().reduce<RecordEntry | null>((a, e) => (!a || e.ts > a.ts ? e : a), null)
+  const mine = all.find((l) => l.key === last?.lift)
+  return mine ? [mine, ...all.filter((l) => l !== mine)] : all
 }
+const kgText = (n: number) => n.toLocaleString('es-AR', { maximumFractionDigits: 2 })
 
 function RecordsView({ client }: { client: string }) {
   // paint the last known board instantly; the fetch below refreshes it silently
@@ -173,10 +181,10 @@ function RecordsView({ client }: { client: string }) {
             )}
           </div>
           <div className="flex items-end justify-between">
-            <div className="text-gold text-3xl font-black tabular-nums">{mine.kg}<span className="text-lg"> kg</span> <span className="text-white/50 text-base font-bold">× {mine.reps}</span></div>
+            <div className="text-gold text-3xl font-black tabular-nums">{kgText(mine.kg)}<span className="text-lg"> kg</span> <span className="text-white/50 text-base font-bold">× {mine.reps}</span></div>
             <div className="text-right text-xs text-white/60">
               {gap === 0 ? <span className="text-gold font-black inline-flex items-center gap-1"><Crown size={14} /> ¡Tenés el récord!</span>
-                : gap != null ? <>Te faltan <b className="text-gold">{gap} kg</b> para el #1</> : null}
+                : gap != null ? <>Te faltan <b className="text-gold">{kgText(gap)} kg</b> para el #1</> : null}
             </div>
           </div>
           <PrTimeline lift={lift} gender={gender} />
@@ -201,10 +209,10 @@ function RecordsView({ client }: { client: string }) {
               </div>
               <div className="flex-1 min-w-0">
                 <div className="font-bold text-white truncate">{e.client}{isMe && <span className="text-gold/80 text-xs font-bold"> · vos</span>}</div>
-                <div className="text-[0.62rem] text-white/40">1RM est. {epley1RM(e.kg, e.reps)} kg</div>
+                <div className="text-[0.62rem] text-white/40">1RM est. {kgText(epley1RM(e.kg, e.reps))} kg</div>
               </div>
               <div className="text-right">
-                <div className="text-white font-black tabular-nums">{e.kg} <span className="text-white/50 text-sm">kg</span></div>
+                <div className="text-white font-black tabular-nums">{kgText(e.kg)} <span className="text-white/50 text-sm">kg</span></div>
                 <div className="text-[0.62rem] text-white/45">× {e.reps} reps</div>
               </div>
             </div>
@@ -224,15 +232,18 @@ function PrTimeline({ lift, gender }: { lift: string; gender: Gender }) {
   if (hist.length < 2) return null
   const values = hist.map((e) => e.kg)
   const gain = Math.round((values[values.length - 1] - values[0]) * 10) / 10
-  const W = 280, H = 56, pad = 8
+  const W = 280, H = 62, pad = 8, head = 16 // head: room for the number over the best mark
   const lo = Math.min(...values), hi = Math.max(...values)
   const span = Math.max(0.01, hi - lo)
   const pts = values.map((v, i) => {
     const x = pad + (i / (values.length - 1)) * (W - pad * 2)
-    const y = pad + (1 - (v - lo) / span) * (H - pad * 2)
+    const y = head + (1 - (v - lo) / span) * (H - head - pad)
     return [x, y] as const
   })
   const d = pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ')
+  // a long history names its first mark and today's; every number while they fit
+  const named = (i: number) => values.length <= 7 || i === 0 || i === values.length - 1
+  const at = (i: number) => (i === 0 ? 'start' : i === values.length - 1 ? 'end' : 'middle')
   const fmtMon = (ts: string) => new Date(ts).toLocaleDateString('es-AR', { month: 'short' })
   return (
     <div className="mt-3 pt-3 border-t border-white/10">
@@ -247,8 +258,8 @@ function PrTimeline({ lift, gender }: { lift: string; gender: Gender }) {
           <g key={i} className="spark-dot" style={{ animationDelay: `${0.4 + i * 0.1}s` }}>
             <circle cx={p[0]} cy={p[1]} r={i === pts.length - 1 ? 4 : 3}
               className={i === pts.length - 1 ? 'fill-gold-pale' : 'fill-gold-ink'} />
-            <text x={p[0]} y={p[1] - 7} textAnchor="middle" fontSize="9" fontWeight="700" className="fill-white/70">{values[i]}</text>
-            <text x={p[0]} y={H + 9} textAnchor="middle" fontSize="8" className="fill-white/55">{fmtMon(hist[i].ts)}</text>
+            {named(i) && <text x={p[0]} y={p[1] - 7} textAnchor={at(i)} fontSize="10" fontWeight="700" className="fill-white/70">{kgText(values[i])}</text>}
+            {named(i) && <text x={p[0]} y={H + 9} textAnchor={at(i)} fontSize="9" className="fill-white/55">{fmtMon(hist[i].ts)}</text>}
           </g>
         ))}
       </svg>
@@ -287,7 +298,7 @@ function Podium({ top3, client }: { top3: RecordEntry[]; client: string }) {
                 {e.client.split(' ')[0]}{isMe && <span className="text-gold/80"> · vos</span>}
               </div>
               <div className={`font-black tabular-nums ${first ? 'text-gold text-base' : 'text-gold/90 text-sm'}`}>
-                {e.kg} <span className="text-[0.62rem] font-bold">kg</span>
+                {kgText(e.kg)} <span className="text-[0.62rem] font-bold">kg</span>
                 <span className="text-white/45 font-bold text-[0.62rem]"> × {e.reps}</span>
               </div>
             </div>

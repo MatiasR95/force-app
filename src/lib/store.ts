@@ -35,6 +35,9 @@ export interface OutboxItem {
   kind: 'checkin' | 'set' | 'session' | 'note' | 'record' | 'cell' | 'cellnote'
   payload: unknown
   ts: string
+  /** epoch ms: not sent before this. A record waits out Entrenar's undo window here,
+   *  so a series marked by mistake never puts a false mark on the gym board. */
+  holdUntil?: number
 }
 
 const KEYS = {
@@ -59,6 +62,7 @@ const KEYS = {
   seenMedals: 'force.seenMedals',
   progress: 'force.progress',
   restEdu: 'force.restEdu',
+  restAuto: 'force.restAuto',
   installNudge: 'force.installNudge',
   recapSeen: 'force.recapSeen',
   routineId: 'force.routineId',
@@ -100,6 +104,9 @@ export function localDate(d = new Date()): string {
 let ridSeq = 0
 const rid = (): string =>
   `${Date.now().toString(36)}-${Math.floor(performance.now()).toString(36)}${(ridSeq++).toString(36)}`
+/** The one id generator. Never write a second one (Entrenar had its own copy without
+ *  the counter, and two PRs of the same circuit round went out with the same id). */
+export const newId = (prefix = ''): string => prefix + rid()
 
 /** "hoy" / "ayer" / "hace N días" / "hace N semanas" for a YYYY-MM-DD date. */
 export function relDay(date: string): string {
@@ -168,6 +175,12 @@ export function logSet(entry: Omit<SetLog, 'ts'>): SetLog[] {
   enqueue('set', item)
   return all
 }
+/** The lift was reopened (a series unmarked): it isn't done. Drops the log and the row
+ *  still waiting to go to Seguimiento, so finishing it again doesn't report it twice. */
+export function retractSet(exerciseId: string): void {
+  write(KEYS.sets, getSets().filter((s) => s.exerciseId !== exerciseId))
+  write(KEYS.outbox, getOutbox().filter((i) => !(i.kind === 'set' && (i.payload as { exerciseId?: string })?.exerciseId === exerciseId)))
+}
 export const getSetLog = (exerciseId: string): SetLog | undefined =>
   getSets().find((s) => s.exerciseId === exerciseId)
 
@@ -189,6 +202,11 @@ export function lastSession(): SessionLog | null {
   if (!all.length) return null
   return [...all].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)).slice(-1)[0]
 }
+
+// ---- pause: does it start by itself when a series is marked? Off by default ("la
+// manejás vos"); the member turns it on in the pause card.
+export const getRestAuto = (): boolean => read<boolean>(KEYS.restAuto, false) === true
+export const setRestAuto = (v: boolean): void => write(KEYS.restAuto, v === true)
 
 // ---- streak history (personal best racha, in weeks) -----------------------
 export const getMaxStreak = (): number => read<number>(KEYS.maxStreak, 0)
@@ -371,14 +389,30 @@ export function importHistory(h: {
 }
 
 export const getMyRecords = (): RecordEntry[] => read<RecordEntry[]>(KEYS.myRecords, [])
-export function addMyRecord(entry: RecordEntry, reserva = false): RecordEntry[] {
+export function addMyRecord(entry: RecordEntry, reserva = false, holdMs = 0): RecordEntry[] {
   const all = [...getMyRecords(), entry]
   write(KEYS.myRecords, all)
   // Escalera de cuota (friccion.ts), nivel 2+: el récord es suyo y se guarda acá, pero
   // no va a la tabla de FORCE hasta que la cuota esté al día. Al pagar, `liberarReserva`.
   if (reserva) write(KEYS.reserva, [...getReserva(), entry])
-  else enqueue('record', entry)
+  else enqueue('record', entry, holdMs)
   return all
+}
+
+/** Take back a record whose series was unmarked. Only while it is still ours to take
+ *  back: held in the outbox (undo window) or in reserva. Once it may have reached the
+ *  gym board, the mark stands and staff remove it there. Returns whether it was dropped. */
+export function retractRecord(id: string, now = Date.now()): boolean {
+  const box = getOutbox()
+  const item = box.find((i) => i.kind === 'record' && (i.payload as { id?: string })?.id === id)
+  const held = !!item?.holdUntil && item.holdUntil > now
+  const reserva = getReserva()
+  const kept = reserva.some((e) => e.id === id)
+  if (!held && !kept) return false
+  if (held) write(KEYS.outbox, box.filter((i) => i !== item))
+  if (kept) write(KEYS.reserva, reserva.filter((e) => e.id !== id))
+  write(KEYS.myRecords, getMyRecords().filter((e) => e.id !== id))
+  return true
 }
 
 /** Récords guardados en este teléfono que esperan la cuota al día para publicarse. */
@@ -639,6 +673,7 @@ export interface SessionProgress {
   startedAt?: number     // epoch ms the session began — drives the on-screen clock
   readiness?: Readiness  // how the member said they arrived (autorregulación)
   pulses?: number[]      // kg moved by each marked set, in order — the session's firma
+  marks?: SessionMark[]  // one per pulse: which step it closed, so a series can be unmarked
   adjust?: SessionAdjust // series added/cut, swaps, skips, early finish (see adjust.ts)
 }
 
@@ -647,6 +682,12 @@ export interface SessionProgress {
 export type Readiness = 'alta' | 'media' | 'baja'
 export const READINESS_LABEL: Record<Readiness, string> = {
   alta: 'Entero', media: 'Normal', baja: 'Cansado',
+}
+/** One marked series: the step it belongs to and the records it set. */
+export interface SessionMark {
+  key: string
+  /** `was`: the share card this record replaced, to put it back if the series is unmarked */
+  recs?: Array<{ id: string; exId: string; lift: string; was?: ShareData }>
 }
 export const getSessionProgress = (): SessionProgress | null => read<SessionProgress | null>(KEYS.progress, null)
 export function saveSessionProgress(p: SessionProgress): void {
@@ -784,11 +825,14 @@ export function queueCellNote(note: CellNote): void { enqueue('cellnote', withPl
 
 // ---- offline outbox -------------------------------------------------------
 export const getOutbox = (): OutboxItem[] => read<OutboxItem[]>(KEYS.outbox, [])
-export function enqueue(kind: OutboxItem['kind'], payload: unknown): void {
+export function enqueue(kind: OutboxItem['kind'], payload: unknown, holdMs = 0): void {
   const box = getOutbox()
-  box.push({ id: rid(), kind, payload, ts: new Date().toISOString() })
+  box.push({ id: rid(), kind, payload, ts: new Date().toISOString(), ...(holdMs > 0 ? { holdUntil: Date.now() + holdMs } : {}) })
   write(KEYS.outbox, box)
 }
+/** What may be sent right now (everything except records inside their undo window). */
+export const sendable = (now = Date.now()): OutboxItem[] =>
+  getOutbox().filter((i) => !i.holdUntil || i.holdUntil <= now)
 export function clearOutbox(ids: string[]): void {
   const done = new Set(ids)
   write(KEYS.outbox, getOutbox().filter((i) => !done.has(i.id)))

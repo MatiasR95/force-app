@@ -12,6 +12,7 @@
 @import './adjust.css';
 @import './pull.css';
 @import './rotate.css';
+@import './dock.css';
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -830,7 +831,8 @@ body::before {
      scrollport, and that was the app's mystery horizontal scroll: every screen could
      be dragged sideways and the OS scroll indicators flashed on every swipe. */
   padding: 0 1rem;
-  background: rgb(var(--bg-rgb) / 0.72);
+  /* nearly solid: at .72 the headings scrolling under it read as a second, ghosted title */
+  background: rgb(var(--bg-rgb) / 0.93);
   backdrop-filter: blur(14px) saturate(120%);
   -webkit-backdrop-filter: blur(14px) saturate(120%);
   border-bottom: 1px solid rgb(var(--fg-rgb) / 0.08);

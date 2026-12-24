@@ -132,7 +132,7 @@
 .pn-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(5.6rem, 1fr)); gap: .5rem; margin-top: .85rem; }
 .pn-stat { display: flex; flex-direction: column; gap: .2rem; min-width: 0; padding: .65rem .7rem .7rem; border-radius: .9rem;
   background: rgb(var(--fg-rgb) / .04); border: 1px solid rgb(var(--fg-rgb) / .07); }
-.pn-stat-l { font-size: .56rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: rgb(var(--fg-rgb) / .45); }
+.pn-stat-l { font-size: .56rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: rgb(var(--fg-rgb) / .45); }
 .pn-stat-v { display: flex; align-items: baseline; gap: .2rem; font-size: 1.5rem; font-weight: 900; line-height: 1.05; color: rgb(var(--fg-rgb)); font-variant-numeric: tabular-nums; }
 .pn-stat-v small { font-size: .7rem; font-weight: 800; color: rgb(var(--fg-rgb) / .5); }
 .pn-stat-s { font-size: .58rem; font-weight: 600; color: rgb(var(--fg-rgb) / .38); margin-top: -.15rem; }
@@ -154,7 +154,7 @@
 /* ---- the day: sticky bar, header, body, pager -------------------------------------------- */
 .pn-bar { position: sticky; top: calc(var(--safe-top) + 2.75rem); z-index: 20; display: flex; align-items: center; gap: .45rem;
   margin: 0 -1rem; padding: .25rem 1rem; transition: background-color .3s, box-shadow .3s; }
-.pn-bar[data-stuck='1'] { background: rgb(var(--bg-rgb) / .86); backdrop-filter: blur(14px) saturate(120%); -webkit-backdrop-filter: blur(14px) saturate(120%);
+.pn-bar[data-stuck='1'] { background: rgb(var(--bg-rgb) / .95); backdrop-filter: blur(14px) saturate(120%); -webkit-backdrop-filter: blur(14px) saturate(120%);
   box-shadow: 0 1px 0 rgb(var(--fg-rgb) / .06); }
 .pn-bar-wk { flex: none; display: inline-flex; align-items: center; gap: .2rem; min-height: 2.75rem; padding: 0 .7rem; border-radius: 99px;
   font-size: .78rem; font-weight: 900; color: rgb(var(--ink-rgb)); background: rgb(var(--gold-rgb)); }

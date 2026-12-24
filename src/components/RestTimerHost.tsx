@@ -40,7 +40,7 @@ export function RestTimerHost({ showPill }: { showPill: boolean }) {
   if (!showPill || state.status === 'idle') return null
   const done = state.status === 'done'
   const paused = state.status === 'paused'
-  const total = getRestPref()
+  const total = state.total ?? getRestPref()
   const p = done ? 1 : total > 0 ? Math.min(1, Math.max(0, 1 - remaining / total)) : 0
   const stroke = done ? '#F0E2BE' : '#C6AE78'
 

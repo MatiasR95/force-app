@@ -1,0 +1,94 @@
+/* El muelle de Entrenar — see components/entrenar/Dock.tsx.
+   Everything in rem (follows Texto grande) and laid out by CONTAINER width, because a
+   320 px phone at 1.45× has the same problem as a very narrow screen: what matters is
+   how many rem fit. Order of sacrifice: the word "Saltar", then the volume. */
+.dock {
+  position: relative; flex-shrink: 0; z-index: 5;
+  padding: .55rem 1rem calc(env(safe-area-inset-bottom) + .75rem);
+  background: linear-gradient(to top, rgb(var(--bg-rgb)) 70%, rgb(var(--bg-rgb) / .86));
+  border-top: 1px solid rgb(var(--fg-rgb) / .1);
+}
+/* the last lines of the scroll melt into the dock instead of being cut by it */
+.dock::before {
+  content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 1.5rem; pointer-events: none;
+  background: linear-gradient(to top, rgb(var(--bg-rgb) / .85), transparent);
+}
+.dock-row { display: flex; align-items: center; gap: .5rem; min-height: 44px; margin-bottom: .5rem; }
+.dock-round, .dock-skip { flex-shrink: 0; min-width: 44px; height: 44px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; gap: .35rem; }
+.dock-round { background: rgb(var(--fg-rgb) / .06); color: rgb(var(--fg-rgb) / .72); }
+.dock-round:disabled { opacity: .3; }
+.dock-skip { color: rgb(var(--fg-rgb) / .58); font-size: .82rem; font-weight: 700; }
+.dock-skip span { display: none; }
+.dock-vol { position: relative; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .1rem; }
+.dock-sig { width: 100%; max-width: 7rem; }
+.dock-kg { font-size: .8rem; font-weight: 900; line-height: 1.1; color: var(--gold-ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.dock-main { position: relative; border-radius: 999px; }
+.dock-main.pr-charge { margin-top: .95rem; } /* its label sits on the edge, clear of the volume */
+.dock-cta {
+  width: 100%; min-height: 3.5rem; padding: .5rem .6rem; border-radius: 999px;
+  display: flex; align-items: center; justify-content: center; gap: .5rem;
+  font-weight: 900; text-transform: uppercase; letter-spacing: .02em; line-height: 1.1;
+  font-size: min(1rem, 5.3cqi);
+}
+.dock-cta--big { min-height: 4.4rem; font-size: min(1.2rem, 5.6cqi); }
+/* the lift is already closed: the way forward, without pretending there's a set to mark */
+.dock-cta--quiet { background: rgb(var(--gold-rgb) / .12); color: var(--gold-ink); border: 1px solid rgb(var(--gold-rgb) / .45); }
+.dock-cta svg { flex-shrink: 0; }
+.dock-cta-t { animation: dockT .28s cubic-bezier(.22,1,.36,1); }
+@keyframes dockT { from { opacity: 0; transform: translateY(.35rem); } }
+.dock-pr {
+  position: absolute; left: 50%; top: -.7rem; translate: -50% 0; z-index: 2; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: .3rem; padding: .18rem .6rem; border-radius: 999px;
+  font-size: min(.6rem, 3.2cqi); font-weight: 900; letter-spacing: .08em; text-transform: uppercase; color: var(--gold-ink);
+  background: rgb(var(--surface-2-rgb)); border: 1px solid rgb(var(--gold-rgb) / .5);
+}
+
+/* the pause */
+.rest-chip {
+  --p: 1; flex-shrink: 0; height: 44px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; gap: .4rem;
+  padding: 0 .95rem; font-size: .9rem; color: var(--gold-ink); background: rgb(var(--gold-rgb) / .1); border: 1px solid rgb(var(--gold-rgb) / .4);
+  animation: chipIn .32s cubic-bezier(.34,1.4,.5,1);
+}
+.rest-chip b { font-weight: 900; font-variant-numeric: tabular-nums; }
+.rest-chip--on { position: relative; overflow: hidden; padding: 0; gap: 0; border-color: rgb(var(--gold-rgb) / .6); }
+/* the time left, drawn as the gold still in the chip */
+.rest-chip--on::before { content: ''; position: absolute; inset: 0; background: rgb(var(--gold-rgb) / .24); transform: scaleX(var(--p)); transform-origin: left; transition: transform .3s linear; }
+.rest-chip-t, .rest-chip-x { position: relative; height: 100%; display: inline-flex; align-items: center; justify-content: center; }
+.rest-chip-t { gap: .35rem; padding: 0 .6rem 0 .85rem; min-width: 4.6rem; }
+.rest-chip-x { gap: .05rem; padding: 0 .8rem 0 .55rem; min-width: 44px; font-size: .74rem; font-weight: 900; border-left: 1px solid rgb(var(--gold-rgb) / .3); }
+.rest-chip--last { animation: chipLast 1s ease-in-out infinite; }
+.rest-chip--done { background: rgb(var(--gold-rgb) / .24); border-color: rgb(var(--gold-rgb)); }
+@keyframes chipIn { from { opacity: 0; transform: scale(.86); } }
+@keyframes chipLast { 50% { transform: scale(1.05); } }
+
+/* undo: floats over the end of the scroll, never moves the dock */
+.undo-chip {
+  position: absolute; left: 50%; bottom: calc(100% + .6rem); translate: -50% 0; z-index: 6; overflow: hidden;
+  display: flex; align-items: center; gap: .35rem; max-width: calc(100% - 2rem); padding-left: 1rem; border-radius: 999px;
+  background: rgb(var(--surface-2-rgb)); border: 1px solid rgb(var(--fg-rgb) / .16); box-shadow: 0 14px 34px -10px rgb(0 0 0 / .7);
+  animation: undoIn .38s cubic-bezier(.34,1.3,.5,1);
+}
+.undo-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: min(.8rem, 4cqi); font-weight: 700; color: rgb(var(--fg-rgb) / .82); }
+.undo-chip button { flex-shrink: 0; min-height: 44px; padding: 0 1rem 0 .65rem; display: inline-flex; align-items: center; gap: .3rem; font-size: min(.8rem, 4cqi); font-weight: 900; color: var(--gold-ink); }
+.undo-chip i { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: rgb(var(--gold-rgb) / .7); transform-origin: left; animation: undoLeft var(--ms) linear forwards; }
+@keyframes undoIn { from { opacity: 0; transform: translateY(1rem) scale(.94); } }
+@keyframes undoLeft { to { transform: scaleX(0); } }
+
+@container (min-width: 23.5rem) { .dock-skip { padding: 0 .4rem 0 .6rem; } .dock-skip span { display: inline; } }
+@container (max-width: 16.5rem) { .dock-vol { visibility: hidden; } }
+@container (max-width: 14rem) { .dock-vol { display: none; } .dock-row { justify-content: space-between; } }
+
+/* the switch in the pause card */
+.sw { flex-shrink: 0; width: 2.9rem; height: 1.7rem; padding: .15rem; border-radius: 999px; background: rgb(var(--fg-rgb) / .16); transition: background .25s; }
+.sw i { display: block; width: 1.4rem; height: 1.4rem; border-radius: 999px; background: #fff; box-shadow: 0 1px 4px rgb(0 0 0 / .4); transition: transform .32s cubic-bezier(.34,1.4,.5,1); }
+[aria-checked='true'] > .sw { background: rgb(var(--gold-rgb)); }
+[aria-checked='true'] > .sw i { transform: translateX(1.2rem); }
+
+/* no signal: the strip over the nav */
+.saved-copy { animation: undoIn .4s cubic-bezier(.22,1,.36,1); }
+
+@media (prefers-reduced-motion: reduce) {
+  .dock-cta-t, .rest-chip, .rest-chip--last, .undo-chip, .saved-copy { animation: none; }
+  .rest-chip--on::before, .sw, .sw i { transition: none; }
+}

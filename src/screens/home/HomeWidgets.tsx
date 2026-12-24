@@ -109,8 +109,8 @@ export function HomeWidgets({ h, nav }: { h: HomeData; nav: HomeNav }) {
           <div className="flex items-center gap-2 min-w-0" aria-hidden>
             <GreetingSky hour={h.ahora.getHours()} code={h.weather?.now.code} size={30} className="text-gold shrink-0 sky-rise" />
             <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 min-w-0">
-              <span className="text-white/85 text-[0.75rem] font-black uppercase tracking-micro whitespace-nowrap">{h.first ? s : 'Bienvenido'}</span>
-              <span className="text-white/45 text-[0.72rem] font-bold uppercase tracking-micro whitespace-nowrap">{MONTH(h.ahora)}</span>
+              <span className="text-white/85 font-black uppercase tracking-micro hdr-hi">{h.first ? s : 'Bienvenido'}</span>
+              <span className="text-white/45 text-[min(0.72rem,4.2cqi)] font-bold uppercase tracking-micro whitespace-nowrap">{MONTH(h.ahora)}</span>
             </div>
           </div>
           <HeaderActions h={h} onProfile={nav.onProfile} className="shrink-0" />
@@ -357,11 +357,11 @@ function InscripcionWidget({ onOpen }: { onOpen: () => void }) {
     <button onClick={onOpen} className={`widget ${hot || fase === 'antes' ? 'widget-hero' : ''} tap hw text-left w-full mb-3 fw-tile`}
       aria-label={`Turnos de feriado, ${tituloDe(ev)}`}>
       <div className="hw-head">
-        <span className="wk flex items-center gap-2">
-          {hot && <span className="fer-live" aria-hidden />}
-          Turnos de feriado · {tituloDe(ev)}
+        <span className="wk wk-wrap flex items-center gap-2 flex-1">
+          {hot && <span className="fer-live shrink-0" aria-hidden />}
+          <span className="min-w-0">Turnos de feriado · {tituloDe(ev)}</span>
         </span>
-        <GoChip to="abrir" />
+        <span className="shrink-0"><GoChip to="abrir" /></span>
       </div>
       <div className="mt-2 text-white text-[1.45rem] font-black leading-tight">{big}</div>
       <div className="text-white/55 text-[0.78rem] font-semibold mt-0.5">{sub}</div>

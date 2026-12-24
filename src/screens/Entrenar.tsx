@@ -4,13 +4,15 @@ import { setsReps, loadText, repsText, TechniqueChips, liftName } from '../compo
 import { PlateCalc } from '../components/PlateCalc'
 import { isDeadliftName } from '../lib/plates'
 import { RestTimer } from '../components/RestTimer'
+import { Dock, type DockUndo } from '../components/entrenar/Dock'
+import { startRest, resetRest } from '../lib/restTimer'
 import { AnimatedExercise, detectImpl } from '../components/AnimatedExercise'
 import { LastTime } from '../components/LastTime'
 import { groupInfo } from '../components/DayView'
 import { SegmentRail, BottomSheet } from '../components/ui'
 import { resolveWeek, circuitRounds, liftOfWeek } from '../lib/week'
 import { splitWarmup } from '../lib/parser'
-import { logSet, logSession, localDate, getNote, saveNote, saveNoteDraft, getActual, saveSetActual, actualForSet, topSet, setsDetail, getLastDone, getGender, getClientName, getMyRecords, addMyRecord, getToken, getBodyweight, addCheckin, hasCheckedInToday, setLastDone, getCheckins, getSessions, getSeenMedals, markMedalsSeen, getSessionProgress, saveSessionProgress, clearSessionProgress, getAwakeIdleSec, getFinishDraft, saveFinishDraft, READINESS_LABEL, type Readiness, getPullPlan, setPullPlan, getCycleBaseline } from '../lib/store'
+import { logSet, logSession, localDate, getNote, saveNote, saveNoteDraft, getActual, saveSetActual, actualForSet, topSet, setsDetail, getLastDone, getGender, getClientName, getMyRecords, addMyRecord, getToken, getBodyweight, addCheckin, hasCheckedInToday, setLastDone, getCheckins, getSessions, getSeenMedals, markMedalsSeen, getSessionProgress, saveSessionProgress, clearSessionProgress, getAwakeIdleSec, getFinishDraft, saveFinishDraft, READINESS_LABEL, type Readiness, getPullPlan, setPullPlan, getCycleBaseline, newId, retractRecord, retractSet, getRestPref, getRestAuto, type SessionMark } from '../lib/store'
 import { keepAwake, stopAwake } from '../lib/screenAwake'
 import { useUiPrefs } from '../lib/UiPrefsContext'
 import { matchRecordLift, recordKg, recordTotal, noteLoad, plausibleMax, bestOf, liftLabel, weightClass, wcLabel } from '../lib/records'
@@ -18,7 +20,7 @@ import { currentStreakWeeks } from '../lib/metrics'
 import {
   type Tier, TIER_LABEL, defaultCat, strengthThresholds, strengthMedals, earnedMedalIds, STREAK_LADDER, SESSION_LADDER,
 } from '../lib/medals'
-import { submitRecord } from '../lib/api'
+import { syncOutbox } from '../lib/api'
 import { DidField } from '../components/did/DidField'
 import { DidSheet } from '../components/did/DidSheet'
 import { Fix } from '../components/did/Correction'
@@ -28,7 +30,6 @@ import { FoilTilt } from '../components/FoilTilt'
 import { NumberTicker } from '../components/NumberTicker'
 import { ShareCard, type ShareData } from '../components/ShareCard'
 import { useFriccion } from '../lib/useFriccion'
-import { SessionSignature } from '../components/SessionSignature'
 import { TempoPacer } from '../components/TempoPacer'
 import { SeriesStrip } from '../components/adjust/SeriesStrip'
 import { SeriesStepper } from '../components/adjust/SeriesStepper'
@@ -40,10 +41,16 @@ import {
   type SessionAdjust, type AdjustReason, type Swap, notePulled,
 } from '../lib/adjust'
 import { coveredDays, pendingDays, weekLifts, replaceWith, type MergedDay, type WeekLift } from '../lib/pull'
-import { X, ChevronLeft, ChevronRight, Check, Repeat, MessageSquarePlus, Trophy, Megaphone, SlidersHorizontal, Flame, ListChecks, Circle, CheckCircle2, Award, Timer, HeartPulse, SkipForward, ArrowLeftRight, Flag, CircleSlash, CornerDownRight, Plus, Scissors } from 'lucide-react'
+import { X, ChevronLeft, ChevronRight, Check, Repeat, MessageSquarePlus, Trophy, Megaphone, SlidersHorizontal, Flame, ListChecks, Circle, CheckCircle2, Award, Timer, HeartPulse, ArrowLeftRight, Flag, CircleSlash, CornerDownRight, Plus, Scissors, Undo2 } from 'lucide-react'
 
 const ORDER: SectionTag[] = ['ramp', 'big', 'accessory', 'hiit', 'finisher', 'core', 'other']
-const rid = () => `r-${Date.now().toString(36)}-${Math.floor(performance.now()).toString(36)}`
+
+/** How long "Deshacer" stays up after a mark. A record waits a little longer than that
+ *  before it goes to the gym board, so a slip never publishes one. */
+const UNDO_MS = 6_000
+const RECORD_HOLD_MS = UNDO_MS + 1_000
+/** Two taps closer than this are one tap: a bouncing thumb must not mark two series. */
+const TAP_GAP_MS = 500
 
 type Item =
   | { type: 'warmup'; text: string }
@@ -96,13 +103,13 @@ function setKg(ex: ExerciseRow, week: number, setIdx: number, swap?: Swap): numb
   if (reps <= 0) return 0
   return recordKg(kgRaw, r.load.perSide, detectImpl(ex.name) === 'barbell') * reps
 }
-function itemKgDone(it: Item, week: number, n: number, swaps?: SessionAdjust['swaps']): number {
+export function itemKgDone(it: Item, week: number, n: number, swaps?: SessionAdjust['swaps']): number {
   if (n <= 0 || it.type === 'warmup') return 0
   let kg = 0
   if (it.type === 'single') {
     for (let s = 0; s < n; s++) kg += setKg(it.ex, week, s, swaps?.[it.ex.id])
   } else {
-    for (const ex of it.block.exercises) for (let s = 0; s < n; s++) kg += setKg(ex, week, s)
+    for (const ex of it.block.exercises) for (let s = 0; s < n; s++) kg += setKg(ex, week, s, swaps?.[ex.id])
   }
   return kg
 }
@@ -147,6 +154,22 @@ export function Entrenar({ day, week, lastWeek, onClose, onSumar, routine }: {
   // the firma: one entry per marked set, the kilos it moved. Restored with the rest
   // of the session so a cold start doesn't erase the shape of what they've done.
   const [pulses, setPulses] = useState<number[]>(restored?.pulses ?? [])
+  // the same marks by step, so any of them can be taken back (see unmark)
+  const [marks, setMarks] = useState<SessionMark[]>(restored?.marks ?? [])
+  const [undo, setUndo] = useState<(DockUndo & { key: string }) | null>(null)
+  // the short hold between closing a step and moving on. While it runs the gold button
+  // is deaf: a second tap used to mark the NEXT exercise, or count this one twice.
+  const advance = useRef<number | null>(null)
+  // records set by the mark being processed (filled by landRecord, read by onPrimary)
+  const landed = useRef<Array<{ id: string; exId: string; card: ShareData; was?: ShareData }>>([])
+  const lastTap = useRef(-Infinity)
+  const [moving, setMoving] = useState(false) // same thing, for the button's face
+  const cancelHold = () => { if (advance.current != null) window.clearTimeout(advance.current); advance.current = null; setMoving(false) }
+  const hold = (f: () => void, ms: number) => {
+    cancelHold(); setMoving(true)
+    advance.current = window.setTimeout(() => { advance.current = null; setMoving(false); f() }, ms)
+  }
+  useEffect(() => () => { if (advance.current != null) window.clearTimeout(advance.current) }, [])
   // which way the member is travelling through the session, so the cut between
   // exercises moves WITH them (gold wipe + entrance both follow `dir`)
   const [dir, setDir] = useState<1 | -1>(1)
@@ -197,8 +220,8 @@ export function Entrenar({ day, week, lastWeek, onClose, onSumar, routine }: {
   // and the PR state ride along so the app can reopen this exact session after the
   // OS kills the page (see the resume path in App.tsx).
   useEffect(() => {
-    if (!finishing) saveSessionProgress({ dayId: day.id, date: localDate(), i, done, week, prHits: [...prHits], prCards, startedAt, pulses, ...(readiness ? { readiness } : {}), ...(hasAdjustments(adj) ? { adjust: adj } : {}) })
-  }, [i, done, finishing, day.id, week, prHits, prCards, startedAt, readiness, pulses, adj])
+    if (!finishing) saveSessionProgress({ dayId: day.id, date: localDate(), i, done, week, prHits: [...prHits], prCards, startedAt, pulses, marks, ...(readiness ? { readiness } : {}), ...(hasAdjustments(adj) ? { adjust: adj } : {}) })
+  }, [i, done, finishing, day.id, week, prHits, prCards, startedAt, readiness, pulses, marks, adj])
 
   // Keep the screen awake WHILE THE MEMBER IS USING IT, then let the phone sleep.
   // Holding the lock for the whole session left the display on in their pocket.
@@ -261,6 +284,8 @@ export function Entrenar({ day, week, lastWeek, onClose, onSumar, routine }: {
   const swap = item.type === 'single' ? adj.swaps?.[item.ex.id] : undefined
   const skippedWhy = adj.skipped?.[key]
   const isLast = i === items.length - 1
+  // every series of this step is marked (the member came back to look, or to fix it)
+  const closed = item.type !== 'warmup' && doneCount >= target
   // running total of prescription kg already moved this session (footer ticker)
   const totalKg = Math.round(items.reduce((a, it) => a + itemKgDone(it, week, done[keyOf(it)] ?? 0, adj.swaps), 0))
 
@@ -328,9 +353,10 @@ export function Entrenar({ day, week, lastWeek, onClose, onSumar, routine }: {
     const prev = bestOf(getMyRecords().filter((e) => e.lift === lift && e.gender === gender), client)
     if (prev && (kg < prev.kg || (kg === prev.kg && reps <= prev.reps))) return false // not a PR
     const wc = weightClass(gender, getBodyweight())?.key
-    const entry = { id: rid(), client, gender, lift, kg, reps, ts: new Date().toISOString(), ...(wc ? { wc } : {}) }
-    addMyRecord(entry, reserva)
-    if (!reserva) submitRecord(getToken(), entry).catch(() => {})
+    const entry = { id: newId('r-'), client, gender, lift, kg, reps, ts: new Date().toISOString(), ...(wc ? { wc } : {}) }
+    // `silent` = the sweep on the way to the finish screen: nothing left to undo there
+    addMyRecord(entry, reserva, silent ? 0 : RECORD_HOLD_MS)
+    if (!silent) window.setTimeout(() => { syncOutbox(getToken()).catch(() => {}) }, RECORD_HOLD_MS + 200)
     setPrHits((s) => new Set(s).add(exId))
     if (!silent) {
       setPr({ lift: liftLabel(lift), kg, reps })
@@ -344,15 +370,14 @@ export function Entrenar({ day, week, lastWeek, onClose, onSumar, routine }: {
     // stash a shareable "récord" card for the finish celebration (one per lift)
     const isDom = lift === 'dominadas'
     const fmt = (n: number) => n.toLocaleString('es-AR')
-    setPrCards((cs) => {
-      const card: ShareData = {
-        kind: 'record', name: client, lift: liftLabel(lift),
-        thresholdText: `${fmt(kg)}${isDom ? ' kg lastre' : ' kg'} × ${reps}`,
-        prevText: prev ? `Superaste tu marca de ${fmt(prev.kg)} kg × ${prev.reps}` : 'Tu primer récord en este movimiento',
-        category: wc ? wcLabel(wc) : undefined,
-      }
-      return [...cs.filter((c) => c.lift !== card.lift), card] // keep the best/last per lift
-    })
+    const card: ShareData = {
+      kind: 'record', name: client, lift: liftLabel(lift),
+      thresholdText: `${fmt(kg)}${isDom ? ' kg lastre' : ' kg'} × ${reps}`,
+      prevText: prev ? `Superaste tu marca de ${fmt(prev.kg)} kg × ${prev.reps}` : 'Tu primer récord en este movimiento',
+      category: wc ? wcLabel(wc) : undefined,
+    }
+    landed.current.push({ id: entry.id, exId, card, was: prCards.find((c) => c.lift === card.lift) })
+    setPrCards((cs) => [...cs.filter((c) => c.lift !== card.lift), card]) // keep the best/last per lift
     return true
   }
 
@@ -399,20 +424,57 @@ export function Entrenar({ day, week, lastWeek, onClose, onSumar, routine }: {
     setLastDone(ex.id, { kg, reps, perSide: r.load.perSide, date: localDate(), ...(Object.keys(perSet).length ? { perSet } : {}) })
   }
 
-  const skip = () => { setDir(1); setI((n) => Math.min(items.length - 1, n + 1)) }
-  const goTo = (idx: number) => { setDir(idx >= i ? 1 : -1); setI(idx) }
+  const skip = () => { cancelHold(); setDir(1); setI((n) => Math.min(items.length - 1, n + 1)) }
+  const goTo = (idx: number) => { cancelHold(); setDir(idx >= i ? 1 : -1); setI(idx) }
+
+  /** Take back the last series marked on a step: its tick, its bar in the firma, its
+   *  kilos, and any record it set that hasn't left the phone. From the chip right after
+   *  a slip, or from "Desmarcar" on the step at any time. */
+  const unmark = (k: string) => {
+    const n = done[k] ?? 0
+    if (n <= 0) return
+    cancelHold()
+    setDone((d) => ({ ...d, [k]: n - 1 }))
+    const at = marks.map((m) => m.key).lastIndexOf(k)
+    if (at >= 0) {
+      // a session begun on an older build has bars with no mark behind them, oldest first
+      const bar = at + pulses.length - marks.length
+      setPulses((ps) => ps.filter((_, j) => j !== bar))
+      setMarks((ms) => ms.filter((_, j) => j !== at))
+      const gone = (marks[at].recs ?? []).filter((r) => retractRecord(r.id))
+      if (gone.length) {
+        const still = new Set(marks.filter((_, j) => j !== at).flatMap((m) => m.recs ?? []).map((r) => r.exId))
+        setPrHits((s) => new Set([...s].filter((id) => still.has(id) || !gone.some((r) => r.exId === id))))
+        setPrCards((cs) => [...cs.filter((c) => !gone.some((r) => r.lift === c.lift)), ...gone.flatMap((r) => (r.was ? [r.was as ShareData] : []))])
+      }
+    }
+    const it = items.find((x) => keyOf(x) === k)
+    if (it?.type === 'single') retractSet(it.ex.id)
+    else if (it?.type === 'circuit') it.block.exercises.forEach((ex) => retractSet(ex.id))
+    setUndo(null); setPr(null); setBurst(false); setGain(null)
+    resetRest()
+    try { navigator.vibrate?.([10, 40, 10]) } catch { /* no-op */ }
+    const idx = items.findIndex((it) => keyOf(it) === k)
+    if (idx >= 0 && idx !== i) goTo(idx)
+  }
 
   // One gold button: mark this set/round done, and auto-advance when the
   // exercise/round count is complete (no separate "Siguiente" press).
   const onPrimary = () => {
+    const now = performance.now()
+    if (advance.current != null || now - lastTap.current < TAP_GAP_MS) return
+    lastTap.current = now
     // warm-up is just a "done, let's go" step — no sets, records or rest timer.
     if (item.type === 'warmup') {
       setDone((d) => ({ ...d, warmup: 1 })) // its notch on the session map fills
       try { navigator.vibrate?.(25) } catch { /* no-op */ }
-      if (isLast) { sweepRecords({ warmup: 1 }); window.setTimeout(() => setFinishing(true), 200) }
+      if (isLast) { sweepRecords({ warmup: 1 }); hold(() => setFinishing(true), 200) }
       else skip()
       return
     }
+    // came back to a closed step: there is no series to mark, only the way on
+    if (closed) { setUndo(null); next(); return }
+    landed.current = []
     const n = Math.min(target, doneCount + 1)
     setDone((d) => ({ ...d, [key]: n }))
     setFlash(n - 1); window.setTimeout(() => setFlash(-1), 420)
@@ -422,7 +484,10 @@ export function Entrenar({ day, week, lastWeek, onClose, onSumar, routine }: {
     // every marked set drops a bar on the firma — bodyweight/timed work included, at
     // a nominal height, so the session's shape has no silent gaps
     setPulses((ps) => [...ps, delta > 0 ? delta : 0])
-    if (!isTimed) setRestSignal((s) => s + 1) // start/reset the pause after marking
+    if (!isTimed) {
+      setRestSignal((s) => s + 1) // the pause card turns to a new page
+      if (getRestAuto()) startRest(getRestPref()); else resetRest()
+    }
     try { navigator.vibrate?.(25) } catch { /* no-op */ }
     let record = false
     // A record is judged on EVERY series marked, not only the closing one. Waiting for
@@ -452,23 +517,25 @@ export function Entrenar({ day, week, lastWeek, onClose, onSumar, routine }: {
         if (n >= target) { logSet({ exerciseId: ex.id, dayId: ex.fromDay?.id ?? day.id, done: true }); recordLastDone(ex) }
       })
     }
+    setMarks((ms) => [...ms, { key, ...(landed.current.length ? { recs: landed.current.map((r) => ({ id: r.id, exId: r.exId, lift: r.card.lift ?? '', ...(r.was ? { was: r.was } : {}) })) } : {}) }])
+    setUndo({ key, id: Date.now(), label: isTimed ? 'Bloque terminado' : `${item.type === 'circuit' && item.block.tag !== 'big' ? 'Vuelta' : 'Serie'} ${n} marcada` })
     // superserie: after a series of one, the partner's next series (until it's done)
     const pi = partnerIdx(item)
     const partner = pi >= 0 ? items[pi] : undefined
     const partnerOpen = !!partner && (done[keyOf(partner)] ?? 0) < tgt(partner) && !adj.skipped?.[keyOf(partner)]
     if (partnerOpen) {
-      window.setTimeout(() => goTo(pi), record ? 1400 : 420)
+      hold(() => goTo(pi), record ? 1400 : 420)
       return
     }
     if (n >= target) {
       // A record just landed: hold the step long enough for the charged button to
       // release its ring of light. Advancing at the usual 260ms cut the moment off
       // — the member set a PR and the screen had already moved on.
-      const hold = record ? 1400 : 260
+      const wait = record ? 1400 : 260
       // the pair's first lift closes before its partner: go on past BOTH
       const after = pi >= 0 ? Math.max(i, pi) + 1 : i + 1
-      if (after >= items.length) { sweepRecords({ [key]: n }); window.setTimeout(() => setFinishing(true), hold) }
-      else window.setTimeout(() => { setDir(1); setI(after) }, hold)
+      if (after >= items.length) { sweepRecords({ [key]: n }); hold(() => setFinishing(true), wait) }
+      else hold(() => { setDir(1); setI(after) }, wait)
     }
   }
 
@@ -487,7 +554,7 @@ export function Entrenar({ day, week, lastWeek, onClose, onSumar, routine }: {
       recordLastDone(item.ex)
     }
     setSheet(null)
-    window.setTimeout(next, 260)
+    hold(next, 260)
   }
   // not today: struck on the map, a reason for the coach, on to the next step
   const skipItem = (reason: AdjustReason) => {
@@ -495,7 +562,7 @@ export function Entrenar({ day, week, lastWeek, onClose, onSumar, routine }: {
     // ramp (approach) sets are the coach's warm-up for the lift — not worth a note
     if (item.type === 'single' && item.section !== 'ramp') noteSkip(item.ex, week, reason)
     setSheet(null)
-    window.setTimeout(next, 200)
+    hold(next, 200)
   }
   const unskip = () => {
     setAdj((a) => withSkip(a, key, null))
@@ -547,6 +614,15 @@ export function Entrenar({ day, week, lastWeek, onClose, onSumar, routine }: {
     setAdj((a) => withSwap(a, item.ex.id, sw))
     noteSwap(item.ex, week, sw)
   }
+  // a swapped row of a circuit: its numbers belong to the substitute, never to the
+  // coach's lift (whose cell must not receive another exercise's weight)
+  const circuitSwapNumbers = (ex: ExerciseRow, kg: number | null, reps: number | null) => {
+    const cur = adj.swaps?.[ex.id]
+    if (!cur) return
+    const sw: Swap = { ...cur, ...(kg != null ? { kg } : {}), ...(reps != null ? { reps } : {}) }
+    setAdj((a) => withSwap(a, ex.id, sw))
+    noteSwap(ex, week, sw)
+  }
   // "Terminar acá": everything still open is closed honestly — a lift with series
   // done ends at that count, one never started is marked undone — then the finish.
   const endHere = (reason: AdjustReason) => {
@@ -577,13 +653,18 @@ export function Entrenar({ day, week, lastWeek, onClose, onSumar, routine }: {
   const left = items.filter((it) => it.type !== 'warmup' && (done[keyOf(it)] ?? 0) < tgt(it) && !adj.skipped?.[keyOf(it)]).length
 
   // the record charge on the primary button (single, non-ramp lifts only)
-  const charge = !simple && !swap && item.type === 'single' && item.section !== 'ramp'
+  const charge = !closed && !simple && !swap && item.type === 'single' && item.section !== 'ramp'
     ? prCharge(item.ex, week, doneCount, target)
     : null
 
   const markWord = item.type === 'circuit' && item.block.tag !== 'big' ? 'vuelta' : 'serie'
   const remaining = target - doneCount
-  const primary = {
+  const primary = closed && moving ? {
+    label: '¡Hecho!', onClick: onPrimary, icon: <Check size={18} strokeWidth={3} />,
+  } : closed ? {
+    label: isLast ? 'Terminar' : 'Siguiente', onClick: onPrimary, quiet: true,
+    icon: isLast ? <Flag size={18} /> : <ChevronRight size={18} />,
+  } : {
     label: item.type === 'warmup' ? 'Calentamiento listo' : isTimed ? 'Finalizado' : remaining <= 1 ? `Marcar ${markWord} hecha` : `Marcar ${markWord} (${doneCount + 1}/${target})`,
     onClick: onPrimary,
     icon: item.type === 'warmup' ? <Flame size={18} /> : <Check size={18} />,
@@ -668,28 +749,17 @@ export function Entrenar({ day, week, lastWeek, onClose, onSumar, routine }: {
               onSets={(n) => setAdj((a) => withExtra(a, key, n - adjustedTarget(base, a, key), base))} />
           : item.type === 'warmup'
             ? <WarmupView text={item.text} parts={(day as MergedDay).warmParts} />
-            : <CircuitView swaps={adj.swaps} onSwapEx={simple ? undefined : openSwap} block={item.block} dayId={day.id} dayLabel={day.label} noteId={`${day.id}-${item.block.tag}${item.dup > 1 ? `-${item.dup}` : ''}`} week={week} round={doneCount} rounds={target} base={base} flash={flash} timed={isTimed} simple={simple}
+            : <CircuitView swaps={adj.swaps} onSwapNumbers={circuitSwapNumbers} onSwapEx={simple ? undefined : openSwap} block={item.block} dayId={day.id} dayLabel={day.label} noteId={`${day.id}-${item.block.tag}${item.dup > 1 ? `-${item.dup}` : ''}`} week={week} round={doneCount} rounds={target} base={base} flash={flash} timed={isTimed} simple={simple}
                 onChange={changeSets} onClose={cutHere} />}
         </div>
 
-        {/* La carga de récord: on a lift whose closing series would beat the member's
-            own mark, the button charges one series at a time and bursts when it lands.
-            The chip says it in words — the ring alone would be decoration. */}
-        {charge && (
-          <div className="mt-4 flex items-center justify-center gap-1.5">
-            <Trophy size={13} className="text-gold shrink-0" />
-            <span className="text-[0.6rem] uppercase tracking-micro font-black text-gold">
-              {charge.left <= 1 ? 'Récord en esta serie' : `Récord a ${charge.left} series`}
-            </span>
-          </div>
-        )}
-        <div className={`${charge ? 'pr-charge' : ''} ${charge && charge.left <= 1 ? 'pr-charge--armed' : ''} ${burst ? 'pr-burst' : ''} ${charge ? 'mt-2' : 'mt-5'}`}
-          style={charge ? ({ ['--charge' as string]: charge.pct }) : undefined}>
-          <button onClick={primary.onClick}
-            className={`w-full rounded-full font-black uppercase tracking-wide flex items-center justify-center gap-2 transition active:scale-[0.97] bg-gold-fill text-ink btn-glow ${simple ? 'py-6 text-lg' : 'py-4'}`}>
-            {primary.icon} {primary.label}
+        {/* the long way back, for a slip noticed later than the chip lasts */}
+        {item.type !== 'warmup' && doneCount > 0 && (
+          <button onClick={() => unmark(key)}
+            className="press mt-1 min-h-[44px] -ml-2 px-2 flex items-center gap-2 text-white/55 text-sm font-bold">
+            <Undo2 size={16} className="text-gold/70" /> {isTimed ? 'Desmarcar el bloque' : `Desmarcar la última ${markWord}`}
           </button>
-        </div>
+        )}
 
         {item.type !== 'warmup' && !isTimed && <div className="mt-4"><RestTimer startSignal={restSignal} /></div>}
 
@@ -731,37 +801,13 @@ export function Entrenar({ day, week, lastWeek, onClose, onSumar, routine }: {
         <div className="h-4" />
       </div>
 
-      <div className="flex items-center gap-3 px-4 py-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] border-t border-white/10">
-        <button onClick={() => goTo(Math.max(0, i - 1))} disabled={i === 0}
-          className="p-3 rounded-full bg-white/5 text-white/70 disabled:opacity-30"><ChevronLeft size={20} /></button>
-        {/* Live volume ticker + la firma: the total says how much, the waveform says
-            what the session LOOKED like — one bar per marked set, sized by its kilos. */}
-        <div className="relative flex-1 min-w-0 text-center leading-tight">
-          {pulses.length > 0 && <SessionSignature peaks={pulses} height={20} className="mb-0.5" />}
-          {totalKg > 0 && (
-            <>
-              <div className="text-[0.5rem] uppercase tracking-micro text-white/40 font-bold">Volumen de hoy</div>
-              <div className="text-gold font-black text-sm tabular-nums">
-                <NumberTicker value={totalKg} /> kg
-              </div>
-            </>
-          )}
-          {gain && <span key={gain.id} className="vol-pop">+{Math.round(gain.kg).toLocaleString('es-AR')} kg</span>}
-        </div>
-        {item.type !== 'warmup' ? (
-          <button onClick={() => setSheet('skip')} aria-label="Saltar este ejercicio"
-            className="min-h-[44px] px-3 rounded-full flex items-center gap-1.5 text-white/45 text-sm font-bold active:scale-95">
-            Saltar <SkipForward size={15} />
-          </button>
-        ) : !isLast ? (
-          <button onClick={skip} aria-label="Saltar la entrada en calor"
-            className="min-h-[44px] px-3 rounded-full flex items-center gap-1.5 text-white/45 text-sm font-bold active:scale-95">
-            Saltar <SkipForward size={15} />
-          </button>
-        ) : (
-          <div className="w-[86px]" />
-        )}
-      </div>
+      <Dock primary={primary} charge={charge} burst={burst} big={simple}
+        onBack={i === 0 ? undefined : () => goTo(i - 1)}
+        onSkip={item.type !== 'warmup' ? () => setSheet('skip') : !isLast ? skip : undefined}
+        skipLabel={item.type === 'warmup' ? 'Saltar la entrada en calor' : 'Saltar este ejercicio'}
+        showRest={item.type !== 'warmup' && !isTimed}
+        totalKg={totalKg} pulses={pulses} gain={gain}
+        undo={undo} onUndo={() => undo && unmark(undo.key)} onUndoGone={() => setUndo(null)} undoMs={UNDO_MS} />
 
       {/* the adjust sheets — one place, so only one is ever open */}
       <ReasonSheet open={sheet === 'skip'} onClose={() => setSheet(null)}
@@ -1105,6 +1151,14 @@ function WarmupView({ text, parts: tagged }: { text: string; parts?: Array<{ tex
  * series (see `captureRecord`), so there is never a charged button on a set that
  * can't set anything, and the ring fills as the lift is worked through.
  */
+/** The same rule `landRecord` applies: more kilos, or the same kilos for more reps.
+ *  Matching a mark used to light the whole "Récord en esta serie" and then nothing
+ *  happened, on every remaining series of a lift whose record had just landed. */
+export function beatsMark(kg: number, reps: number, prev: { kg: number; reps: number }): boolean {
+  return kg > prev.kg || (kg === prev.kg && reps > prev.reps)
+}
+const dayReps = (r: ReturnType<typeof resolveWeek>): number => (r.plan?.length ? Math.max(...r.plan) : r.reps ?? 0)
+
 function prCharge(ex: ExerciseRow, week: number, done: number, target: number): { pct: number; left: number } | null {
   const lift = matchRecordLift(ex.name)
   const gender = getGender()
@@ -1118,7 +1172,7 @@ function prCharge(ex: ExerciseRow, week: number, done: number, target: number): 
   const used = topSet(act)?.kg ?? actualForSet(act, target - 1).kg ?? r.load.value
   if (used == null) return null
   const today = recordTotal(lift, used, r.load.perSide, detectImpl(ex.name) === 'barbell')
-  if (today < prev.kg) return null // not a record day for this lift — no charge
+  if (!beatsMark(today, topSet(act)?.reps ?? dayReps(r), prev)) return null // not a record day for this lift — no charge
   return { pct: Math.min(1, done / target), left: Math.max(0, target - done) }
 }
 
@@ -1134,14 +1188,14 @@ function PrProximity({ ex, week }: { ex: ExerciseRow; week: number }) {
   const today = recordTotal(lift, r.load.value, r.load.perSide, detectImpl(ex.name) === 'barbell')
   if (today <= 0) return null
   const pct = Math.min(100, Math.round((today / prev.kg) * 100))
-  const atPr = today >= prev.kg
+  const atPr = beatsMark(today, dayReps(r), prev)
   const kg = (n: number) => n.toLocaleString('es-AR')
   return (
     <div className="mt-3">
       <div className="flex items-baseline justify-between gap-2 text-[0.6rem] font-bold">
         <span className="uppercase tracking-micro text-white/40">Hoy vs tu récord</span>
         <span className={atPr ? 'text-gold' : 'text-white/50'}>
-          {atPr ? `¡Podés superar tus ${kg(prev.kg)} kg!` : `${pct}% de ${kg(prev.kg)} kg`}
+          {atPr ? `¡Podés superar tus ${kg(prev.kg)} kg!` : today === prev.kg ? `Igual a tu marca: ${kg(prev.kg)} kg × ${prev.reps}` : `${pct}% de ${kg(prev.kg)} kg`}
         </span>
       </div>
       <div className="mt-1 h-1.5 rounded-full bg-white/[0.08] overflow-hidden">
@@ -1271,8 +1325,9 @@ function SwapDidField({ swap, plan, week, original, onSave }: {
   )
 }
 
-function CircuitView({ block, dayId, dayLabel, noteId, week, round, rounds, base, flash, timed, simple, onChange, onClose, swaps, onSwapEx }: {
+function CircuitView({ block, dayId, dayLabel, noteId, week, round, rounds, base, flash, timed, simple, onChange, onClose, swaps, onSwapEx, onSwapNumbers }: {
   swaps?: SessionAdjust['swaps']
+  onSwapNumbers: (ex: ExerciseRow, kg: number | null, reps: number | null) => void
   /** ⇄ on one row: change just that exercise of the circuit */
   onSwapEx?: (ex: ExerciseRow) => void
   block: Block; dayId: string; dayLabel: string; noteId: string; week: number; round: number; rounds: number; base: number; flash: number; timed: boolean; simple?: boolean
@@ -1299,7 +1354,7 @@ function CircuitView({ block, dayId, dayLabel, noteId, week, round, rounds, base
         </div>
       )}
 
-      <div className="space-y-2">
+      <div className="cq space-y-2">
         {block.exercises.map((ex, idx) => {
           const sw = swaps?.[ex.id]
           const was = sw ? (liftName(ex) || ex.name) : ex.inPlaceOf?.name
@@ -1307,7 +1362,7 @@ function CircuitView({ block, dayId, dayLabel, noteId, week, round, rounds, base
           <div key={ex.id} className={`rounded-card border p-2.5 ${was ? 'relay-card bg-gold/[0.05] border-gold/30' : 'bg-white/[0.04] border-white/10'}`}>
             <div className="flex items-center gap-3">
               <span className="text-gold/70 font-black text-sm w-3 shrink-0">{idx + 1}</span>
-              <AnimatedExercise key={sw?.name ?? ex.name} name={sw?.name ?? ex.name} pattern={ex.pattern} size="thumb" />
+              <span className="ex-thumb"><AnimatedExercise key={sw?.name ?? ex.name} name={sw?.name ?? ex.name} pattern={ex.pattern} size="thumb" /></span>
               <div className="flex-1 min-w-0">
                 {was && <div key={`w${sw?.name ?? ''}`} className="relay-out text-[0.62rem] text-white/40 truncate"><s className="decoration-white/35">{was}</s></div>}
                 <div key={sw?.name ?? ex.id} className={`flex items-start gap-1.5 min-w-0 ${was ? 'relay-in' : ''}`}>
@@ -1325,7 +1380,9 @@ function CircuitView({ block, dayId, dayLabel, noteId, week, round, rounds, base
               )}
             </div>
             {/* accessories in a superset/circuit can now record the weight they used */}
-            <DidField ex={ex} dayId={dayId} dayLabel={dayLabel} week={week} showSets={false} compact />
+            {sw
+              ? <SwapDidField swap={sw} plan={{ kg: null, reps: resolveWeek(ex, week).reps, sets: null }} week={week} original={liftName(ex) || ex.name} onSave={(kg, reps) => onSwapNumbers(ex, kg, reps)} />
+              : <DidField ex={ex} dayId={dayId} dayLabel={dayLabel} week={week} showSets={false} compact />}
           </div>
           )
         })}
@@ -1708,7 +1765,7 @@ function Finish({ day, week, lastWeek, prHits, prCards, simple, startedAt, readi
   // once only: Modo Simple calls this from an effect, and a double-run (React dev
   // StrictMode, a fast double tap) must not log two Seguimiento rows
   const finished = useRef(false)
-  const finish = (withRpe: boolean) => { if (finished.current) return; finished.current = true; persist(withRpe); clearSessionProgress(); setQueue(pausa ? [] : [...prCards, ...computeUnlockCards()]); setPhase('celebrate') }
+  const finish = (withRpe: boolean) => { if (finished.current) return; finished.current = true; persist(withRpe); syncOutbox(getToken()).catch(() => {}); clearSessionProgress(); setQueue(pausa ? [] : [...prCards, ...computeUnlockCards()]); setPhase('celebrate') }
   const save = () => finish(true)
   const skip = () => finish(false)
   // Modo Simple skips the "¿Cómo te fue?" step entirely — the session is still

@@ -13,7 +13,11 @@
 const KEY = 'force.restTimer'
 
 export type RestStatus = 'idle' | 'running' | 'paused' | 'done'
-interface RestState { status: RestStatus; endsAt: number | null; remaining: number | null }
+interface RestState {
+  status: RestStatus; endsAt: number | null; remaining: number | null
+  /** the whole pause, +30s included: what the dials measure against */
+  total?: number
+}
 
 function load(): RestState {
   try { const r = JSON.parse(localStorage.getItem(KEY) || 'null'); if (r && r.status) return r } catch { /* no-op */ }
@@ -103,7 +107,7 @@ function scheduleChime(sec: number) {
 
 export function startRest(sec: number) {
   ensureAudio(); requestNotify(); scheduleChime(sec)
-  set({ status: 'running', endsAt: Date.now() + sec * 1000, remaining: null })
+  set({ status: 'running', endsAt: Date.now() + sec * 1000, remaining: null, total: sec })
 }
 export function pauseRest() {
   if (state.status !== 'running') return
@@ -121,7 +125,7 @@ export function extendRest(sec = 30) {
   ensureAudio()
   const remaining = restRemaining() + sec
   scheduleChime(remaining)
-  set({ endsAt: Date.now() + remaining * 1000 })
+  set({ endsAt: Date.now() + remaining * 1000, ...(state.total ? { total: state.total + sec } : {}) })
 }
 export function resetRest() { clearScheduled(); set({ status: 'idle', endsAt: null, remaining: null }) }
 export function completeRest() { if (state.status === 'done') return; set({ status: 'done', endsAt: null, remaining: 0 }); fireAlert() }

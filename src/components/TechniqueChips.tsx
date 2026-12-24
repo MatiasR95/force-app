@@ -55,7 +55,7 @@ function timeLabel(r: ReturnType<typeof resolveWeek>): string {
  *  ramp/complex rows. e.g. "5 × 4" = 5 reps in 4 series. */
 export function setsReps(ex: ExerciseRow, week = 1): string {
   if (ex.isWarmupRamp) {
-    const ord = ex.setOrdinal ? `${ex.setOrdinal}ª` : 'aprox'
+    const ord = ex.setOrdinal ? `${ex.rampPos ?? ex.setOrdinal}ª` : 'aprox'
     return `${ord} · ${ex.repsRaw || (ex.reps != null ? String(ex.reps) : '—')}`
   }
   const r = resolveWeek(ex, week)
