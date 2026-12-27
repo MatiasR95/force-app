@@ -9,7 +9,7 @@ import { planWeek, parseStartDate, liftOfWeek } from '../lib/week'
 import { planStartRaw } from '../lib/planStart'
 import { getToken, getSessions, getCycleBaseline, getStartWeek, localDate } from '../lib/store'
 import { weekFocus, weekRange, fmtRange, fmtDay, fiestasIn, headlineRow } from '../lib/cycle'
-import { liftName } from '../components/TechniqueChips'
+import { liftTitle } from '../components/TechniqueChips'
 import { fiestas } from '../lib/fiestas'
 import { Capsule, WeekStrip, WeekCard, DayBar, type WeekChip } from './plan/Explore'
 import { ChevronLeft, ChevronRight, History, Target, CalendarRange, CornerUpLeft, Eye, Lock } from 'lucide-react'
@@ -114,7 +114,7 @@ export function Semana({ routine, currentWk, setWeek, initialDay = 0 }: {
   const day = routine.days[selD] ?? routine.days[0]
   const isToday = (!cycle || selW === cur) && selD === todayIdx
   const head = day ? headlineRow(day) : null
-  const headName = head ? liftName(liftOfWeek(head, selW)) : ''
+  const headName = head ? liftTitle(liftOfWeek(head, selW)) : ''
   const nEx = day ? day.blocks.filter((b) => b.tag !== 'warmup' && b.tag !== 'ramp').reduce((k, b) => k + b.exercises.length, 0) : 0
   const ctx = (() => {
     const done = cycle ? trained(selW, selD) : false

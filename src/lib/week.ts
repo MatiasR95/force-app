@@ -1,8 +1,8 @@
-import type { ExerciseRow, Block, Load, Routine, WeekCell } from './types'
+import type { ExerciseRow, Block, Load, Routine, Technique, WeekCell } from './types'
 import { getStartWeek, localDate, getSessions, getCycleBaseline, getStartDay, getStartDayAfter } from './store'
 import { isHangingLoad } from './plates'
 import { parseStartDate, planStartRaw } from './planStart'
-import { slugify, classifyPattern } from './normalize'
+import { slugify, classifyPattern, deburr } from './normalize'
 import { expandPulled, currentRotation } from './pull'
 
 // Resolve an exercise's effective prescription for a given week. Week 1 = base
@@ -17,6 +17,8 @@ export interface Resolved {
   load: Load
   complexRaw: string | null // set when the week cell couldn't be split (show as-is)
   plan: number[] | null     // non-linear per-series reps ("4X1+3X3" → [4,3,3,3])
+  planKg: number[] | null   // …and the load of each one, when the coach split it ("3X3 50kg + 5X1 45kg")
+  specs: Technique[]        // how to do it THIS week, from the week cell ("Tempo 3¨", "c/1¨")
   timeSec: number | null    // HIIT/timed work-time in seconds for this week ("25¨X4" → 25)
   name: string              // the lift to train THIS week (a variation week swaps it)
   slug: string              // media/animation key for `name`
@@ -28,25 +30,31 @@ export interface Resolved {
 function mergeLoad(w: WeekCell, prev: Resolved): Load {
   const l = w.load
   if (!l) return prev.load
+  if (l.none) return l // "sin carga": the weight comes off, it isn't last week's
   // The cell names no weight and no band — it prescribes reps/series only ("2X4 ↑kg
   // x lado", "6X4"). Keep last week's weight instead of blanking it: showing "—" for
   // a lift the member has been loading all cycle is worse than repeating the weight.
-  if (l.value == null && !l.band) return prev.load
+  if (l.value == null && !l.band && !l.label) return prev.load
   if (!l.delta || l.value == null) return l
   if (prev.load.value == null) return { ...l, delta: false } // nothing to add to
-  return { ...l, value: prev.load.value + l.value, perSide: l.perSide || prev.load.perSide, delta: false }
+  return { ...l, shown: undefined, value: prev.load.value + l.value, perSide: l.perSide || prev.load.perSide, delta: false }
 }
 
 // Merge one "Semana N" cell onto the previous week's resolved prescription.
 function applyCell(w: WeekCell, prev: Resolved): Resolved {
   if (w.inherit) return prev // "Mismo semana ant."
+  // a cell of its own says how THIS week goes: last week's tempo doesn't stick to it
+  // (a blank week repeats the previous one whole, tempo included)
+  const specs = w.specs ?? []
   if (w.complex) {
     // a non-linear per-series plan ("4X1+3X3"): the series count IS the plan length,
     // and the raw scheme stays as the label. (timeSec carries through via ...prev.)
     if (w.plan && w.plan.length) {
-      return { ...prev, sets: w.plan.length, plan: w.plan, load: mergeLoad(w, prev), complexRaw: w.raw }
+      return { ...prev, specs, sets: w.plan.length, plan: w.plan, planKg: w.planKg ?? null, load: mergeLoad(w, prev),
+        // with a load per series the scheme reads on its own: "3 × 3 + 5 × 1", then the kilos
+        complexRaw: w.planKg ? groupPlan(w.plan, w.planKg) : w.raw }
     }
-    return { ...prev, sets: w.sets ?? prev.sets, load: mergeLoad(w, prev), complexRaw: w.raw }
+    return { ...prev, specs, planKg: null, sets: w.sets ?? prev.sets, load: mergeLoad(w, prev), complexRaw: w.raw }
   }
   // a partial cell (e.g. "5X4" with no weight) inherits the missing fields from
   // the previous week, per the repeat-previous rule.
@@ -58,12 +66,23 @@ function applyCell(w: WeekCell, prev: Resolved): Resolved {
     setsRaw: w.sets != null ? String(w.sets) : prev.setsRaw,
     load: mergeLoad(w, prev),
     complexRaw: null,
-    plan: null,
+    plan: null, planKg: null, specs,
     // a timed HIIT override ("25¨X4") carries new seconds; a plain cell inherits.
     // …and a reps prescription ends a timed one ("15X3 Swing" after "17¨X4" iso weeks)
     timeSec: w.timeSec ?? (w.reps != null || w.repsRaw != null ? null : prev.timeSec),
     name: prev.name, slug: prev.slug, substitution: prev.substitution, variant: prev.variant,
   }
+}
+
+/** [3,3,3,5] at [50,50,50,45] → "3 × 3 + 5 × 1": consecutive equal series, folded. */
+function groupPlan(plan: number[], kg?: number[]): string {
+  const groups: Array<[number, number, number | undefined]> = []
+  plan.forEach((r, i) => {
+    const last = groups[groups.length - 1]
+    if (last && last[0] === r && last[2] === kg?.[i]) last[1]++
+    else groups.push([r, 1, kg?.[i]])
+  })
+  return groups.map(([r, n]) => `${r} × ${n}`).join(' + ')
 }
 
 /** The label of a base per-series plan: the coach's own scheme when one column holds
@@ -72,13 +91,7 @@ function applyCell(w: WeekCell, prev: Resolved): Resolved {
 function planLabel(ex: ExerciseRow): string {
   const own = [ex.raw.series, ex.raw.reps].find((v) => /\d\s*[xX]\s*\d|\d\s*-\s*\d/.test(v))
   if (own) return own
-  const groups: Array<[number, number]> = []
-  for (const r of ex.plan ?? []) {
-    const last = groups[groups.length - 1]
-    if (last && last[0] === r) last[1]++
-    else groups.push([r, 1])
-  }
-  return groups.map(([r, n]) => `${r} × ${n}`).join(' + ')
+  return groupPlan(ex.plan ?? [])
 }
 
 /**
@@ -93,7 +106,7 @@ function carryTo(ex: ExerciseRow, week: number): Resolved {
     reps: ex.reps, sets: ex.sets, repsRaw: ex.repsRaw, setsRaw: ex.setsRaw,
     load: ex.load,
     complexRaw: ex.plan && ex.plan.length ? planLabel(ex) : null,
-    plan: ex.plan ?? null,
+    plan: ex.plan ?? null, planKg: null, specs: [],
     timeSec: ex.timeSec,
     name: ex.name, slug: ex.slug, substitution: false, variant: false,
   }
@@ -116,7 +129,7 @@ function carryTo(ex: ExerciseRow, week: number): Resolved {
   // "Búlgaras Naranjas" week must not leave the Hatfield squat on an orange band).
   // If it carries none (or if the swap was a misread), dropping it would strand later
   // weeks on an older, lighter load, so the prescription still flows through.
-  const ownLoad = w.load != null && (w.load.value != null || !!w.load.band)
+  const ownLoad = w.load != null && (w.load.value != null || !!w.load.band || !!w.load.label)
   if (w.name && !w.variant && ownLoad) return carryTo(ex, week - 1)
   const prev = carryTo(ex, week - 1)
   if (w.variation && isVariationOnly(w, prev)) return prev
@@ -137,9 +150,19 @@ function carryTo(ex: ExerciseRow, week: number): Resolved {
  */
 function isVariationOnly(w: WeekCell, prev: Resolved): boolean {
   if (w.name) return true
+  // "5X4 45kg Sentadillas Tempo 3¨" is that week's stimulus, never the new working weight
+  if (w.specs?.length) return true
   if (w.complex && !(w.plan && w.plan.length) && !(w.sets != null && w.load == null)) return true
   const kg = w.load?.value
   return kg != null && !w.load?.delta && prev.load.value != null && kg < prev.load.value
+}
+
+// The substitute is the base lift with something added ("Sentadillas" → "Sentadillas al
+// banco"), so the base lift's weight still says something about it.
+function sameFamily(base: string, swap: string): boolean {
+  const stems = (v: string) => new Set(deburr(v).split(/[^a-z0-9]+/).filter((t) => t.length > 2).map((t) => t.replace(/(?:es|s)$/, '')))
+  const b = stems(base), s = stems(swap)
+  return b.size > 0 && ([...b].every((t) => s.has(t)) || [...s].every((t) => b.has(t)))
 }
 
 function resolveRaw(ex: ExerciseRow, week: number): Resolved {
@@ -149,12 +172,22 @@ function resolveRaw(ex: ExerciseRow, week: number): Resolved {
     // progression up to the previous week (so a swap cell with no weight still
     // inherits something sane), and the substituted name/animation/cues.
     const own = applyCell(w, carryTo(ex, week - 1))
+    // a DIFFERENT lift with no weight of its own must not wear the base lift's: "15X4
+    // Band Pull apart" on the upright-row line was showing 15 kg per side
+    if (!w.variant && !(w.load && (w.load.value != null || w.load.band || w.load.label || w.load.none)) && !sameFamily(ex.raw.exercise, w.name))
+      own.load = { value: null, perSide: false, unit: 'kg', raw: '' }
     return { ...own, name: w.name, slug: slugify(w.name), substitution: true, variant: !!w.variant }
   }
   // a variation week's own cell still applies to THAT week ("4X4 40kg x lado +1¨" is
   // what the member trains on Semana 8) — `carryTo` only keeps it out of later weeks
   if (w?.variation && !w.inherit) return applyCell(w, carryTo(ex, week - 1))
   return carryTo(ex, week)
+}
+
+/** What the coach asks of series `i` (0-based). A series past the plan repeats its last one. */
+export function seriesTarget(r: Resolved, i: number): { kg: number | null; reps: number | null } {
+  const at = <T,>(xs: T[] | null): T | undefined => xs?.[i] ?? xs?.[xs.length - 1]
+  return { kg: at(r.planKg) ?? r.load.value, reps: at(r.plan) ?? r.reps }
 }
 
 export function resolveWeek(ex: ExerciseRow, week: number): Resolved {
@@ -190,12 +223,22 @@ export function resolveWeek(ex: ExerciseRow, week: number): Resolved {
  */
 export function liftOfWeek(ex: ExerciseRow, week: number): ExerciseRow {
   const r = resolveWeek(ex, week)
-  if (!r.substitution || !r.name) return ex
+  if (!r.substitution || !r.name) {
+    // same lift, done a certain way this week ("Tempo 3¨"): the name stays, the how joins it
+    return r.specs.length ? { ...ex, techniques: mergeSpecs(ex.techniques, r.specs), how: mergeSpecs(ex.how ?? [], r.specs) } : ex
+  }
   // a different lift (not just another implement) names what it replaces, so the
   // member reads "en lugar de Z Press" instead of thinking the plan went back a cycle
   const swappedFrom = r.variant ? undefined : (ex.swappedFrom ?? ex.name)
-  return { ...ex, name: r.name, slug: r.slug, pattern: classifyPattern(r.name), ...(swappedFrom ? { swappedFrom } : {}) }
+  // …and a different lift brings its own instructions: the base row's pause, band or
+  // coach note were written about the lift it replaces
+  const own = r.variant ? { techniques: mergeSpecs(ex.techniques, r.specs), how: mergeSpecs(ex.how ?? [], r.specs) } : { techniques: r.specs, how: r.specs, notes: '' }
+  return { ...ex, name: r.name, slug: r.slug, pattern: classifyPattern(r.name), ...own, ...(swappedFrom ? { swappedFrom } : {}) }
 }
+
+/** This week's tempo/pause over the base row's (same kind: this week's wins). */
+const mergeSpecs = (base: Technique[], week: Technique[]): Technique[] =>
+  [...week, ...base.filter((t) => !week.some((w) => w.type === t.type))]
 
 /** The base lift this week's substitute replaces, or null when nothing was swapped. */
 export function substitutedFrom(ex: ExerciseRow, week: number): string | null {

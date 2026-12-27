@@ -116,11 +116,16 @@ const SCHEME = /\d+\s*[xX]\s*\d+/g
 
 // Resistance-band colours as coaches actually write them — any gender, singular or
 // plural ("Naranjas", "Violetas", "GRISES"): the load IS the band.
-const BAND = /\b(banda[s]?\s+(?!(?:en|de|del|la|el|los|las|con|y|a|al|para)\b)\w+|gris(?:es)?|verdes?|roj[ao]s?|negr[ao]s?|azul(?:es)?|amarill[ao]s?|violetas?|naranjas?|celestes?|marron(?:es)?)\b/i
+const BAND = /\b(banda[s]?\s+(?!(?:en|de|del|la|el|los|las|con|y|a|al|para)\b)\w+|gris(?:es)?|verdes?|roj[ao]s?|negr[ao]s?|azul(?:es)?|amarill[ao]s?|violetas?|naranjas?|rosas?|celestes?|marron(?:es)?)\b/i
 // the colour alone — preferred over "banda <word>" when both appear: "Swing c/banda KB
 // Roja" is a red band, not a band called "KB"
 // ("Banda Azul" keeps its word)
-const BAND_COLOR = /\b((?:bandas?\s+)?(?:gris(?:es)?|verdes?|roj[ao]s?|negr[ao]s?|azul(?:es)?|amarill[ao]s?|violetas?|naranjas?|celestes?|marron(?:es)?))\b/i
+// ("Rosa/Celeste" is one kettlebell of each: both stay)
+const COLOR = '(?:gris(?:es)?|verdes?|roj[ao]s?|negr[ao]s?|azul(?:es)?|amarill[ao]s?|violetas?|naranjas?|rosas?|celestes?|marron(?:es)?)'
+const BAND_COLOR = new RegExp(String.raw`\b((?:bandas?\s+)?${COLOR}(?:\s*(?:/{1,2}|[-–+]|\by\b)\s*${COLOR})?(?:\s+(?:agua|pastel))?)\b`, 'i')
+
+/** "5kg + semana 1", "2kg - Semana 1": a weight told as a difference against another week. */
+export const RELATIVE_LOAD = /(\d+(?:[.,]\d+)?)\s*(?:kgs?|kilos?)\s*([+\-–])[^\d]*?\bsemana\s*(\d+)/i
 
 export function parseLoad(obs: string): Load {
   const raw = obs.trim()
@@ -146,19 +151,26 @@ export function parseLoad(obs: string): Load {
   // barra con 7,5kg x lado e hice 8 repeticiones"), unless the bracket opens on the
   // weight itself: a week cell's "3X5 (40kg)" reaches here as just "(40kg)")
   const bracketIsLoad = !!outside.trim() || /^\(\s*\d+(?:[.,]\d+)?(?:\s*[-–/]\s*\d+(?:[.,]\d+)?)*\s*kg/i.test(raw)
-  const scan = !outsideHasLoad && bracketIsLoad && /\d\s*kg/i.test(raw) ? raw.replace(/[()]/g, ' ') : outside
+  const scan = (!outsideHasLoad && bracketIsLoad && /\d\s*kg/i.test(raw) ? raw.replace(/[()]/g, ' ') : outside)
+    // "RIR:1 - 32 1/2kg" is 32,5 (it read 1), "Mismos kg semana 1/ 30 kg" is 30
+    .replace(/\brir\s*:?\s*\d(?:\s*-\s*\d(?![\d.,]))?(?!\d)\s*[-–/]?/gi, ' ')
+    .replace(/\bsemana\s*\d+\s*\/?/gi, ' ')
+    .replace(/(\d)\s+1\/2(?=\s*kg)/gi, '$1.5')
   // (a leading "-" is a sign only when no number sits right before it: "22,5-20kg"
   // is a descending dumbbell range that starts at 22,5, not a -20 kg load)
   // A slash range reads the same way: "MC 22,5/25kg", "8/10kg x lado" start at the
   // first (lighter) weight — prefilling the heavier one is the riskier mistake.
   const range = scan.match(/(\d+(?:[.,]\d+)?)\s*[-–/]\s*\d+(?:[.,]\d+)?\s*kg/i)
-  const kg = range ? ['', '', range[1]] : scan.match(/([+↑↓]?)\s*(-?\d+(?:[.,]\d+)?)\s*kg/i)
+  const single = scan.match(/([+↑↓]?)\s*(-?\d+(?:[.,]\d+)?)\s*kg/i)
+  const kg = range ? ['', '', range[1]] : single
   let value: number | null = null
   let delta = false
   if (kg) {
     value = toNum(kg[2])
     // "+5kg" / "↑2,5kg" is an INCREMENT on last week's weight, not the weight itself
-    delta = kg[1] === '+' || kg[1] === '↑' || kg[1] === '↓'
+    // (…but "9+8kg" is a drop set and "Verde+10kg" a band plus ten: nothing to add there)
+    const before = scan.replace(SCHEME, (m) => ' '.repeat(m.length)).slice(0, range ? 0 : single?.index ?? 0)
+    delta = (kg[1] === '+' && !new RegExp(`(?:\\d(?:\\s*kg)?|${COLOR})\\s*$`, 'i').test(before)) || kg[1] === '↑' || kg[1] === '↓'
     if (kg[1] === '↓' && value != null) value = -value
   } else {
     // (a two-part rep count "8+8" isn't a weight either)
@@ -186,14 +198,64 @@ export function parseLoad(obs: string): Load {
     }
   }
   const load: Load = { value, perSide, unit: 'kg', raw }
+  // "5kg + semana 1": five more than what the member lifted in week 1. The app showed a
+  // 5 kg deadlift. It can't do that sum, so it says what the coach said.
+  const rel = raw.match(RELATIVE_LOAD)
+  if (rel) {
+    load.value = null
+    load.label = `${rel[1].replace('.', ',')} kg ${rel[2] === '+' ? '+' : '–'} semana ${rel[3]}`
+    return load
+  }
+  // "8/9kg", "12,5 - 10 kg", "10kg+9kg": every number is the coach's, not just the first
+  const many = value != null && !delta
+    ? scan.replace(SCHEME, ' ').match(/\d+(?:[.,]\d+)?(?:\s*(?:kg)?\s*(?:[-–/+]|\b[aoy]\b)\s*\d+(?:[.,]\d+)?)+(?=\s*(?:kg|g\b)|\s*(?:x|por)\s*lado|\s*$)/i) : null
+  if (many) {
+    const nums = many[0].match(/\d+(?:[.,]\d+)?/g)!.map((n) => String(toNum(n)).replace('.', ','))
+    const drop = /\+/.test(many[0]) || /\by\b/i.test(many[0])
+    const first = toNum(nums[0])
+    if (new Set(nums).size > 1 && nums.length <= 4 && nums.some((n) => toNum(n) === value)) {
+      load.shown = nums.join(drop ? ' + ' : '/')
+      load.value = first // a drop set opens on it, and a range is safer from its start
+    }
+  }
   if (delta) load.delta = true
   if (bandMatch && value == null) load.band = bandMatch[0]
+  // "8x4 sin carga" takes the weight off; read as "no weight written" it kept last week's
+  if (value == null && !load.band && /^\(?\s*sin\s+(?:carga|peso|kg|lastre)\s*\)?$/i.test(raw)) load.none = true
+  // "10X3 5 ladrillos": the stack moved up a brick. ("1 ladrillo más" is an increment, not the load.)
+  const bricks = !load.none && value == null && !load.band ? raw.match(/\d+(?:\s*[/a]\s*\d+)?\s*(?:ladrillos?|placas?)\b(?!\s*(?:m[aá]s\b|\+))/i) : null
+  if (bricks) load.label = bricks[0]
   return load
 }
 
 // A pause/hold mark: "+1\"", "+ 2¨", "+5\" finales". It rides on a lift or a rep count —
 // never a separate exercise, and never a HIIT work-time.
 const PAUSE_MARK = /\+\s*\d+\s*(?:["¨'’´″”]|seg\b|s\b)/gi
+
+const SEC = String.raw`["¨'’´″”]{1,2}`
+const TEMPO_FULL = /(?:tempo\s*:?\s*)?\b(\d)\s*:\s*(\d)\s*:\s*(\d)\b|tempo\s*:?\s*(\d)\s*[-.]\s*(\d)\s*[-.]\s*(\d)\b/i
+const TEMPO_ONE = new RegExp(String.raw`tempo\s*:?\s*(\d{1,2})(?!\s*[:\d])|(\d{1,2})\s*${SEC}\s*(?:de\s*)?tempo`, 'i')
+const PAUSE_SPEC = new RegExp(String.raw`pausas?\s*(?:de\s*)?(\d+)\s*(?:${SEC}|seg)|(\d+)\s*${SEC}\s*(?:de\s*)?pausa|\bc\/\s*(\d+)\s*${SEC}`, 'i')
+const ONE_HALF = /\b1\s*(?:[.,]\s*5|½|1\/2)\s*reps?\b/i
+
+/**
+ * HOW to do the lift, as opposed to how much: "Sentadillas Tempo 3¨", "Pausa 2¨",
+ * "5X4 c/1¨", "1,5 reps". Coaches write it inside the "Semana N" cell, and until Dec
+ * 2026 only the base row was read for it — on Matías' variation week the app said
+ * "Sentadillas" for a tempo squat. A HIIT cell's "15" de Pausa" is rest, not a spec.
+ */
+export function parseSpecs(text: string): Technique[] {
+  if (/trabajo|entre\s+series/i.test(text)) return []
+  const out: Technique[] = []
+  const full = text.match(TEMPO_FULL)
+  const one = full ? null : text.match(TEMPO_ONE)
+  if (full) out.push({ type: 'tempo', value: [full[1] ?? full[4], full[2] ?? full[5], full[3] ?? full[6]].join(':') })
+  else if (one) out.push({ type: 'tempo', value: `${one[1] ?? one[2]}″` })
+  const pause = text.match(PAUSE_SPEC)
+  if (pause) out.push({ type: 'pause', seconds: parseInt(pause[1] ?? pause[2] ?? pause[3], 10) })
+  if (ONE_HALF.test(text)) out.push({ type: 'oneHalf' })
+  return out
+}
 
 export function parseTechniques(name: string, reps: string, obs: string): Technique[] {
   const hay = `${name} ${reps} ${obs}`
@@ -203,6 +265,7 @@ export function parseTechniques(name: string, reps: string, obs: string): Techni
   // "+1\"" on the lift or the reps, or bracketed on the reps: "10 (2\")"
   const pause = hay.match(/\+\s*(\d+)\s*["¨'’´″”]/) ?? reps.match(/\(\s*\+?\s*(\d+)\s*["¨'’´″”][^)]*\)/)
   if (pause) t.push({ type: 'pause', seconds: parseInt(pause[1], 10) })
+  for (const s of parseSpecs(hay)) if (!t.some((x) => x.type === s.type)) t.push(s)
   if (/myo\s*reps?/i.test(hay)) t.push({ type: 'myoreps' })
   const cluster = hay.match(/cluster\s*(\d+)?\s*["¨'']?/i)
   if (cluster) t.push({ type: 'cluster', restSeconds: cluster[1] ? parseInt(cluster[1], 10) : null })
@@ -250,6 +313,21 @@ export function parseSeriesPlan(raw: string): { plan: number[]; rest: string } |
     if (plan.length >= 3) return { plan, rest: dash[2].trim() }
   }
   return null
+}
+
+/** Series at different loads in one cell: "3X3 50kg + 5X1 45kg x lado" is three triples
+ *  at 50 and a back-off set of five at 45. The app used to keep the first weight and
+ *  the PREVIOUS week's series count, so the back-off work never showed. */
+export function parseLoadedPlan(raw: string): { plan: number[]; kg: number[] } | null {
+  const segs = raw.split('+').map((s) => s.trim())
+  if (segs.length < 2) return null
+  const plan: number[] = [], kg: number[] = []
+  for (const s of segs) {
+    const m = s.match(/^(\d+)\s*[xX]\s*(\d{1,2})\s+(?:a\s+)?(\d+(?:[.,]\d+)?)\s*kg\s*(?:(?:x|\/|por)\s*lado)?$/i)
+    if (!m) return null
+    for (let k = 0; k < parseInt(m[2], 10); k++) { plan.push(parseInt(m[1], 10)); kg.push(parseFloat(m[3].replace(',', '.'))) }
+  }
+  return plan.length <= 20 ? { plan, kg } : null
 }
 
 // ---- per-week exercise substitutions ------------------------------------
@@ -332,7 +410,8 @@ export function detectSwap(raw: string, base: string): string | null {
   }
   for (const t of tokens) {
     if (isSoftToken(t)) { if (run.length) run = [...run, t]; continue }
-    if (NOISE_WORD.test(deburr(t))) { flush(); continue }
+    // ("Banda Verde+10kg Buenos Días": the colour keeps its "+" and still isn't the name)
+    if (NOISE_WORD.test(deburr(t).replace(/\++$/, ''))) { flush(); continue }
     run = [...run, t]
   }
   flush()
@@ -469,16 +548,26 @@ export function parseWeekCell(raw: string, week: number, col = -1, base = ''): W
     return cell
   }
   const swap = base ? detectSwap(s, base) : null
+  // "Gemelos KB+2¨": the pause rides on the substitute's NAME, so it is how the lift is
+  // done ("Gemelos KB · Pausa 2″"), not part of the reps ("15 + 2″")
+  const at = swap ? s.indexOf(swap) : -1
+  const mark = at >= 0 ? s.slice(at + swap!.length).match(new RegExp(String.raw`^\s*\+\s*\d+\s*${SEC}`)) : null
+  const specs = parseSpecs(s)
+  if (mark && !specs.some((x) => x.type === 'pause')) specs.push({ type: 'pause', seconds: parseInt(mark[0].replace(/\D+/g, ''), 10) })
   // same lift, other implement/range/resistance ("… Mancuernas", "c/bandas", "al banco")
   const variant = !swap && base ? detectVariant(s, base) : null
-  const withSwap = (c: WeekCell): WeekCell =>
-    swap ? { ...c, name: swap }
+  const withSwap = (cell: WeekCell): WeekCell => {
+    const c = specs.length ? { ...cell, specs } : cell
+    return swap ? { ...c, name: swap }
       : variant ? { ...c, name: `${base.trim()} ${variant}`, variant: true } : c
+  }
   // With the lift's NAME lifted out, what's left is an ordinary prescription — so
   // "Sentadillas al banco 6X4 40kg x lado" reads as 6×4 @ 40 kg per side instead of
   // falling into the unparseable "complex" bucket. Same when the coach merely RESTATES
   // the base lift ("Sentadilla +1\" 5x4 21,25kg x lado" — real case, Marisol).
-  const body = (swap ? s.replace(swap, ' ') : stripLeadingName(s, base))
+  const body = (swap ? s.replace(swap + (mark?.[0] ?? ''), ' ') : stripLeadingName(s, base))
+    // "10 c/1¨X4" is 10 reps with a 1″ pause, four times (it read as one second × 4)
+    .replace(new RegExp(String.raw`\bc\/\s*\d+\s*${SEC}(?:\s*(?:de\s*)?pausa)?`, 'gi'), ' ')
     .replace(/\b(\d+)\s*pasos(?:\s*totales)?\s*(?=[xX]\s*\d)/i, '$1') // "16 pasos X3" = 16 × 3
     .replace(/\s+/g, ' ').trim()
     // load written BEFORE the scheme ("32,5kg x lado 2X5") → the usual "2X5 32,5kg x lado"
@@ -529,6 +618,12 @@ export function parseWeekCell(raw: string, week: number, col = -1, base = ''): W
   // count silently stayed on the previous week's (real case: Marisol's Skater squats
   // showed 3 series for the whole cycle while the coach wrote 4). A hold can ride on
   // the second part: "6 + 2\"X4", "10+2\"c/uX4" = 6 reps with a 2″ pause.
+  // …twice, with different targets: "7+7X3+ 6+6X1" is three sets of 7+7 and one of 6+6
+  // (asymmetric pull-ups). Read as one pair, the last set disappeared.
+  const twoPairs = body.match(/^\d+\s*\+\s*\d+\s*[xX]\s*(\d{1,2})\s*\+\s*\d+\s*\+\s*\d+\s*[xX]\s*(\d{1,2})(?![\d.,]|\s*kg)\s*(.*)$/)
+  if (twoPairs) {
+    return withSwap({ week, reps: null, sets: parseInt(twoPairs[1], 10) + parseInt(twoPairs[2], 10), load: twoPairs[3].trim() ? parseLoad(twoPairs[3]) : null, raw: s, complex: true, inherit: false, col })
+  }
   const pair = body.match(/^(\d+)\s*\+\s*(\d+)\s*(["¨'’´″”]\s*(?:c\/u)?)?\s*[xX]\s*(\d+)\s*(.*)$/)
   if (pair) {
     const rest = pair[5].trim()
@@ -602,6 +697,11 @@ export function parseWeekCell(raw: string, week: number, col = -1, base = ''): W
     return withSwap({ week, reps: null, sets: parseInt(ladder[3], 10), load, raw: s, complex: false, inherit: false, col, repsRaw: `${ladder[1]} a ${ladder[2]}` })
   }
   // a non-linear per-series plan ("4X1+3X3", "10-10-8-8") → expand to per-set reps
+  const lp = parseLoadedPlan(body)
+  if (lp) {
+    const top = Math.max(...lp.kg)
+    return withSwap({ week, reps: null, sets: lp.plan.length, load: { value: top, perSide: PER_SIDE.test(body), unit: 'kg', raw: s }, raw: s, complex: true, inherit: false, col, plan: lp.plan, planKg: lp.kg })
+  }
   const sp = parseSeriesPlan(body)
   if (sp) {
     const load = /kg|banda|gris|verde|roja|negra|azul|amarill|violet|naranj/i.test(sp.rest) ? parseLoad(sp.rest) : null
@@ -620,9 +720,13 @@ export function parseWeekCell(raw: string, week: number, col = -1, base = ''): W
     // and the round count then sits before it instead of at the end
     const band = body.match(BAND)
     const rounds = body.match(band ? /[x×]\s*(\d+)/i : /[x×]\s*(\d+)\s*$/i)
+      ?? body.match(new RegExp(String.raw`^\d+\s*${SEC}\s*(\d)\s*$`)) // "30"3": the X fell off
+    // "25" de Trabajo 10" de Pausa 20" Entre Series": THIS week's times, not last week's
+    const times = body.match(new RegExp(String.raw`\d+\s*${SEC}`, 'g'))
+    const timesRaw = times && times.length > 1 ? times.join(' ') : null
     // …and so is a weight: "15\" 17,5kg x lado" (a loaded hold, Emanuel Fernandez)
     const load = band ? parseLoad(band[0]) : /\d\s*kg/i.test(body) ? parseLoad(body) : null
-    return withSwap({ week, reps: null, sets: rounds ? parseInt(rounds[1], 10) : null, load, raw: s, complex: false, inherit: false, col, timeSec: secs })
+    return withSwap({ week, reps: null, sets: rounds ? parseInt(rounds[1], 10) : null, load, raw: s, complex: false, inherit: false, col, timeSec: secs, ...(timesRaw ? { repsRaw: timesRaw } : {}) })
   }
   // A target in words or symbols, then the series: "4 - 6 - FX3 VERDE" (4, 6, then to
   // failure), "80%Fx3", "RIR:0X2", "ida, vuelta, idax3", "3 Rosas + 3X2". The label is
@@ -804,6 +908,7 @@ export function parseRoutine(rows: string[][], title = 'Rutina', notes?: Array<[
       plan: basePlan,
       load,
       techniques: parseTechniques(b, c, e),
+      ...(parseSpecs(`${b} ${e}`).length ? { how: parseSpecs(`${b} ${e}`) } : {}),
       notes: extractNote(e, load),
       weeks,
       raw: { exercise: b, reps: c, series: d, obs: e },

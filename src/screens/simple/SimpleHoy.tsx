@@ -1,6 +1,6 @@
 import type { Routine, ExerciseRow } from '../../lib/types'
 import { AnimatedExercise } from '../../components/AnimatedExercise'
-import { setsReps, loadText } from '../../components/TechniqueChips'
+import { LiftName, setsReps, loadText } from '../../components/TechniqueChips'
 import { liftOfWeek } from '../../lib/week'
 import { getSession, localDate, getClientName } from '../../lib/store'
 import { useUiPrefs } from '../../lib/UiPrefsContext'
@@ -67,7 +67,7 @@ export function SimpleHoy({ routine, week, suggestedDay, onTrain }: {
             <AnimatedExercise name={ex.name} pattern={ex.pattern} size="thumb" />
             <div className="min-w-0 flex-1">
               {/* the exercise name is the biggest thing on the card, on purpose */}
-              <div className="text-white font-black text-xl leading-tight">{ex.name || '—'}</div>
+              <div className="text-white font-black text-xl leading-tight"><LiftName ex={ex} /></div>
               <div className="flex flex-wrap gap-2 mt-2">
                 <Chip>{setsReps(ex, week)}</Chip>
                 <Chip gold>{loadText(ex, week)}</Chip>

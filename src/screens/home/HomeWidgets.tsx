@@ -151,6 +151,8 @@ export function HomeWidgets({ h, nav }: { h: HomeData; nav: HomeNav }) {
           <div className="heading lift-fit text-white mt-3 line-clamp-3" style={{ ['--tw' as string]: longestWord(title) }}>
             <Words text={title} start={5} />
           </div>
+          {/* how the coach wants it this week ("Tempo 3″"), part of the lift's name */}
+          {h.bigSpec && <div className="heading text-gold text-[1.05rem] leading-tight mt-1 rise" style={{ ['--d' as string]: '620ms' }}>{h.bigSpec}</div>}
           <div className="hero-row mt-3">
             <div className="hero-stats relative z-[1] flex gap-6 pb-1">
               <Stat n={h.work.length} label="ejercicios" delay={650} />

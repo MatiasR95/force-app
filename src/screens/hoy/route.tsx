@@ -3,7 +3,8 @@ import type { Block, ExerciseRow, RoutineDay } from '../../lib/types'
 import { resolveWeek, liftOfWeek } from '../../lib/week'
 import { detectImpl } from '../../lib/exerciseMotion'
 import { planPlates, isHangingLoad } from '../../lib/plates'
-import { liftName, setsReps } from '../../components/TechniqueChips'
+import { SheetSays } from '../../components/SheetSays'
+import { LiftName, liftName, setsReps, loadText } from '../../components/TechniqueChips'
 import { ExerciseFigure } from '../../components/AnimatedExercise'
 import { CountUp } from '../../components/NumberTicker'
 import { PlainBlock, CircuitCard, SwapNote } from '../../components/DayView'
@@ -237,6 +238,9 @@ export function BigOneCard({ ex: row, week, on, tip, onPick, tag, kicker }: {
   const ex = liftOfWeek(row, week)
   const r = resolveWeek(row, week)
   const kg = r.load.value
+  // a colour, a machine's bricks, a range or a drop set: a load that isn't one number
+  // still is the load (the card used to leave "KB Amarilla" out)
+  const words = kg == null ? !!(r.load.band || r.load.label || r.load.none) : !!r.load.shown
   const simple = r.complexRaw == null && r.timeSec == null && r.sets != null && (r.reps != null || !!r.plan)
   const repsLabel = r.plan ? r.plan.join('·') : null
   const barbell = kg != null && r.load.perSide && detectImpl(ex.name) === 'barbell' && !isHangingLoad(ex.name)
@@ -248,23 +252,25 @@ export function BigOneCard({ ex: row, week, on, tip, onPick, tag, kicker }: {
   return (
     <button onClick={() => onPick(ex)} className="widget widget-hero press w-full text-left p-4 block">
       <div className="kicker flex items-center gap-2">{kicker ?? 'Serie principal'}{tag && <span className="pull-tag">{tag}</span>}</div>
-      <div className="heading text-[1.45rem] leading-tight text-white mt-1">{liftName(ex)}</div>
+      <div className="heading text-[1.45rem] leading-tight text-white mt-1"><LiftName ex={ex} /></div>
       <SwapNote ex={ex} />
       <div className="lift-stage relative h-[7.5rem] w-[8.5rem] mx-auto -mt-1">
         <ExerciseFigure name={ex.name} pattern={ex.pattern} className="relative h-full w-full" />
       </div>
       {simple ? (
-        <div className="hoy-stats">
+        <div className={`hoy-stats ${words ? 'hoy-stats--words' : ''}`}>
           <div><div className="v">{on ? <CountUp to={r.sets!} duration={700} /> : r.sets}</div><div className="l">Series</div></div>
           <div><div className="v">{repsLabel ?? (on ? <CountUp to={r.reps!} duration={700} delay={80} /> : r.reps)}</div><div className="l">Reps</div></div>
-          {kg != null && (
+          {words && <div className="hoy-load"><div className="v">{loadText(row, week)}</div><div className="l">Carga</div></div>}
+          {kg != null && !words && (
             <div><div className="v">{on ? <CountUp to={kg} decimals={dec(kg)} duration={900} delay={160} /> : kg.toLocaleString('es-AR')}<small>kg</small></div>
               <div className="l">{r.load.perSide ? 'Por lado' : 'Carga'}</div></div>
           )}
         </div>
       ) : (
-        <div className="hoy-stats"><div className="col-span-3 text-white font-extrabold text-lg">{setsReps(row, week)}{kg != null ? ` · ${kg.toLocaleString('es-AR')} kg${r.load.perSide ? ' /lado' : ''}` : ''}</div></div>
+        <div className="hoy-stats"><div className="col-span-3 text-white font-extrabold text-lg">{setsReps(row, week)}{kg != null || words ? ` · ${loadText(row, week)}` : ''}</div></div>
       )}
+      <SheetSays ex={row} week={week} className="mt-3" />
       {plates && plates.length > 0 && (
         <div className="flex items-center gap-3 mt-3 rounded-2xl bg-black/30 px-3 py-2.5 text-xs text-white/60">
           <span className="hoy-plates flex items-center h-11 shrink-0" aria-hidden>

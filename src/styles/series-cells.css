@@ -1,0 +1,52 @@
+/* Two Big Ones as a pair: one row of series per lift. The series you're on is the same
+   column in both rows, so the pair reads top to bottom like the set itself. */
+.sc-row { display: grid; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); gap: .35rem; margin-top: .6rem; }
+.sc-cell {
+  position: relative; min-height: 3.5rem; min-width: 0; padding: .95rem .15rem .4rem;
+  display: grid; place-items: center; border-radius: .8rem;
+  border: 1px solid rgb(var(--fg-rgb) / .12); background: rgb(var(--fg-rgb) / .035);
+  transition: background-color .3s var(--ease-out), border-color .3s var(--ease-out);
+}
+.sc-cell[data-state='done'] { border-color: rgb(var(--gold-rgb) / .35); background: rgb(var(--gold-rgb) / .1); }
+.sc-cell[data-state='now'] { border-color: rgb(var(--gold-rgb) / .8); background: rgb(var(--gold-rgb) / .14); }
+.sc-cell[data-state='now']::after {
+  content: ''; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none;
+  box-shadow: 0 0 0 1px rgb(var(--gold-rgb) / .55), 0 0 1rem rgb(var(--gold-rgb) / .28);
+  animation: scBreath 2.6s ease-in-out infinite;
+}
+.sc-cell[data-extra] { border-style: dashed; animation: seriesRow .4s var(--ease-spring) backwards; }
+@keyframes scBreath { 50% { opacity: .35; } }
+
+.sc-n {
+  position: absolute; top: .28rem; left: .42rem; font-size: min(.6rem, 3.4cqi); line-height: 1; font-weight: 900;
+  color: rgb(var(--fg-rgb) / .5);
+}
+.sc-cell[data-state='now'] .sc-n, .sc-cell[data-state='done'] .sc-n { color: rgb(var(--gold-ink-rgb)); }
+
+.sc-v { display: grid; justify-items: center; gap: .16rem; font-variant-numeric: tabular-nums; max-width: 100%; }
+.sc-v b { font-size: min(1.2rem, 7cqi); line-height: 1; font-weight: 900; color: rgb(var(--fg-rgb)); }
+.sc-v b[data-long] { font-size: min(.8rem, 4.2cqi); text-align: center; overflow-wrap: anywhere; }
+.sc-v i { font-style: normal; font-size: min(.72rem, 4.2cqi); line-height: 1; font-weight: 800; color: rgb(var(--fg-rgb) / .6); white-space: nowrap; }
+.sc-v small { font-size: .78em; margin-left: .1em; opacity: .7; }
+/* what the member wrote over the plan */
+.sc-v .mine { color: rgb(var(--gold-ink-rgb)); }
+.sc-cell[data-edited]::before {
+  content: ''; position: absolute; top: .4rem; right: .45rem; width: .34rem; height: .34rem; border-radius: 9999px;
+  background: rgb(var(--gold-rgb));
+}
+.sc-v--in { animation: scWrite .42s var(--ease-spring); }
+@keyframes scWrite { from { translate: 0 45%; opacity: 0; } }
+
+/* the coach's "how", part of the lift's name: "Sentadillas Tempo 3″" */
+.lift-spec { color: rgb(var(--gold-ink-rgb)); white-space: nowrap; }
+
+/* the coach's own words, when the screen above doesn't carry all of them */
+.sheet-says {
+  display: flex; gap: .45rem; font-size: .75rem; line-height: 1.4; font-weight: 600; color: rgb(var(--fg-rgb) / .8);
+  animation: swapIn .3s var(--ease-out) backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sc-cell[data-state='now']::after, .sc-cell[data-extra], .sc-v--in, .sheet-says { animation: none; }
+  .sc-cell { transition: none; }
+}

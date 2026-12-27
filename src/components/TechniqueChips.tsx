@@ -1,10 +1,11 @@
 import type { ExerciseRow, Technique } from '../lib/types'
 import { resolveWeek } from '../lib/week'
 
-function label(t: Technique): string {
+export function techLabel(t: Technique): string {
   switch (t.type) {
     case 'tempo': return `Tempo ${t.value}`
     case 'pause': return `Pausa ${t.seconds}″`
+    case 'oneHalf': return '1½ reps'
     case 'myoreps': return 'Myo-reps'
     case 'cluster': return t.restSeconds ? `Cluster ${t.restSeconds}″` : 'Cluster'
     case 'band': return t.color.replace(/^\w/, (c) => c.toUpperCase())
@@ -27,17 +28,40 @@ export function liftName(ex: ExerciseRow): string {
   return ex.name.replace(/\s*TEMPO\s*\d\s*:\s*\d\s*:\s*\d\s*/i, ' ').replace(/\s{2,}/g, ' ').trim() || ex.name
 }
 
-export function TechniqueChips({ ex, hideTempo = false }: { ex: ExerciseRow; hideTempo?: boolean }) {
+/** HOW the coach wants it done, when the name doesn't already say so: "Tempo 3″",
+ *  "Pausa 2″ · 1½ reps". Empty for a lift with no instruction. */
+export function liftSpec(ex: ExerciseRow): string {
+  const name = liftName(ex)
+  return (ex.how ?? []).filter((t) =>
+    (t.type === 'tempo' && !/tempo/i.test(name))
+    || (t.type === 'pause' && !/pausa|(?:\+|c\/|\()\s*\d+\s*["¨'’´″”]/i.test(name))
+    || (t.type === 'oneHalf' && !/reps?\b/i.test(name)),
+  ).map(techLabel).join(' · ')
+}
+
+/** The whole thing as one string, for tight spots: "Sentadillas · Tempo 3″". */
+export const liftTitle = (ex: ExerciseRow): string => [liftName(ex), liftSpec(ex)].filter(Boolean).join(' · ')
+
+/** The lift as it's trained: its name, and the coach's "how" beside it in gold. */
+export function LiftName({ ex }: { ex: ExerciseRow }) {
+  const spec = liftSpec(ex)
+  return <>{liftName(ex) || '—'}{spec && <> <span className="lift-spec">{spec}</span></>}</>
+}
+
+export function TechniqueChips({ ex, week = 1 }: { ex: ExerciseRow; week?: number }) {
   // Drop the "Por lado" chip when the load already shows "/lado" (avoid the duplicate),
-  // and the "Tempo" chip when the pacer below is already showing the same numbers.
+  // the ones the title already says in gold (LiftName), and a band that isn't this
+  // week's (or is the load itself, already shown as such).
+  const load = resolveWeek(ex, week).load
   const techs = ex.techniques
-    .filter((t) => !(t.type === 'perSide' && ex.load.value != null))
-    .filter((t) => !(hideTempo && t.type === 'tempo'))
+    .filter((t) => !ex.how?.some((h) => h.type === t.type))
+    .filter((t) => !(t.type === 'perSide' && load.value != null))
+    .filter((t) => !(t.type === 'band' && (load.value == null || !load.raw.toLowerCase().includes(t.color.toLowerCase()))))
   if (!techs.length) return null
   return (
     <div className="flex flex-wrap gap-1.5 mt-2">
       {techs.map((t, i) => (
-        <span key={i} className="chip">{label(t)}</span>
+        <span key={i} className="chip">{techLabel(t)}</span>
       ))}
     </div>
   )
@@ -81,7 +105,16 @@ export function repsText(ex: ExerciseRow, week = 1): string {
 
 export function loadText(ex: ExerciseRow, week = 1): string {
   const load = resolveWeek(ex, week).load
-  if (load.value != null) return `${load.value.toLocaleString('es-AR')} kg${load.perSide ? ' /lado' : ''}`
-  if (load.band) return load.band.replace(/^\w/, (c) => c.toUpperCase())
+  const plan = resolveWeek(ex, week).planKg
+  // a different load per block of series: "50 → 45 kg /lado"
+  if (plan) return `${plan.filter((k, i) => k !== plan[i - 1]).map((k) => k.toLocaleString('es-AR')).join(' → ')} kg${load.perSide ? ' /lado' : ''}`
+  if (load.value != null) return `${load.shown ?? load.value.toLocaleString('es-AR')} kg${load.perSide ? ' /lado' : ''}`
+  // a short load written in words stays whole: "Mini-Band Negra", "KB Verde Banda Azul",
+  // "Rosa (en tobillos)" lost everything but the colour
+  if (load.band && load.raw.length <= 26 && !/\d/.test(load.raw)) return load.raw.replace(/[.\s]+$/, '').replace(/^\S/, (c) => c.toUpperCase())
+  // "KB Roja" is a kettlebell, not a red band: keep the coach's KB in front
+  if (load.band) return `${/\bkb'?s?\s*:?\s+(?:roj|verd|amarill|violet|naranj|gris|negr|azul|celest|ros|marr)/i.test(load.raw) ? 'KB ' : ''}${load.band.replace(/^\w/, (c) => c.toUpperCase())}`
+  if (load.none) return 'Sin peso'
+  if (load.label) return load.label
   return ex.notes || '—'
 }

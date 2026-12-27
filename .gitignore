@@ -14,3 +14,5 @@ docs/_preview_*.png
 
 # routine audit — contains client tokens, never commit
 scripts/audit-tokens.local.json
+scripts/audit-seen.local.json
+scripts/audit-report.local.md

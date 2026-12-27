@@ -27,7 +27,7 @@ export function Home({ routine, week, suggestedDay, onTrain, onSumar, onGoRecord
   /** the intro or a first-run gate is over Inicio */
   covered?: boolean
 }) {
-  const h = useHome(routine, suggestedDay, onRefresh)
+  const h = useHome(routine, suggestedDay, week, onRefresh)
   const [profile, setProfile] = useState(false)
   const nav: HomeNav = {
     week,

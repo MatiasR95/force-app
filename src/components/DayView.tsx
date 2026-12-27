@@ -1,8 +1,9 @@
+import type { ReactNode } from 'react'
 import type { RoutineDay, ExerciseRow, SectionTag, Block } from '../lib/types'
 import { Spine } from './ui'
-import { setsReps, loadText, repsText, liftName } from './TechniqueChips'
+import { LiftName, setsReps, loadText, repsText, liftName } from './TechniqueChips'
 import { AnimatedExercise } from './AnimatedExercise'
-import { circuitRounds, liftOfWeek } from '../lib/week'
+import { circuitRounds, liftOfWeek, resolveWeek } from '../lib/week'
 import { Flame, ChevronRight, Repeat, Layers, Zap, ArrowLeftRight, X } from 'lucide-react'
 import { doneFor } from '../lib/done'
 import { DoneLine } from './did/DoneBits'
@@ -72,7 +73,7 @@ export function PlainBlock({ block, week, onPick, bare = false, onSwap }: {
             {block.tag === 'big' && <Spine />}
             <span className="ex-thumb"><AnimatedExercise name={ex.name} pattern={ex.pattern} size="thumb" /></span>
             <div className="flex-1 min-w-0">
-              <RelayName row={row} name={liftName(ex) || '—'} className="font-bold text-white" />
+              <RelayName row={row} name={<LiftName ex={ex} />} className="font-bold text-white" />
               <SwapNote ex={ex} />
               {/* a week the member already trained reads as done: the coach's plan
                   in chalk, what they really did in gold */}
@@ -80,7 +81,7 @@ export function PlainBlock({ block, week, onPick, bare = false, onSwap }: {
                 const d = doneFor(ex, week)
                 return d ? <DoneLine entry={d} /> : (
                   <div className="text-xs text-white/55 mt-0.5">
-                    {setsReps(ex, week)}{showLoad(ex) ? ` · ${loadText(ex, week)}` : ''}
+                    {setsReps(ex, week)}{showLoad(ex, week) ? ` · ${loadText(ex, week)}` : ''}
                   </div>
                 )
               })()}
@@ -98,7 +99,7 @@ export function PlainBlock({ block, week, onPick, bare = false, onSwap }: {
 
 /** A lift's name; when it took another lift's place, the replaced one steps down
  *  above it in chalk (the relevo) and the day it came from rides along. */
-function RelayName({ row, name, className }: { row: ExerciseRow; name: string; className: string }) {
+function RelayName({ row, name, className }: { row: ExerciseRow; name: ReactNode; className: string }) {
   return (
     <>
       {row.inPlaceOf && (
@@ -153,13 +154,13 @@ export function CircuitCard({ block, week, onPick, bare = false, onSwap }: {
               <span className="text-gold/60 font-black text-xs w-3 shrink-0">{i + 1}</span>
               <span className="ex-thumb"><AnimatedExercise name={ex.name} pattern={ex.pattern} size="thumb" /></span>
               <div className="flex-1 min-w-0">
-                <RelayName row={row} name={liftName(ex) || '—'} className="font-bold text-white text-sm" />
+                <RelayName row={row} name={<LiftName ex={ex} />} className="font-bold text-white text-sm" />
                 <SwapNote ex={ex} />
                 {(() => {
                   const d = doneFor(ex, week)
                   return d ? <DoneLine entry={d} /> : (
                     <div className="text-xs text-white/55">
-                      {repsOnly(ex, week)}{showLoad(ex) ? ` · ${loadText(ex, week)}` : ''}
+                      {repsOnly(ex, week)}{showLoad(ex, week) ? ` · ${loadText(ex, week)}` : ''}
                     </div>
                   )
                 })()}
@@ -184,7 +185,8 @@ function BlockHeader({ title, big }: { title: string; big?: boolean }) {
   )
 }
 
-const showLoad = (ex: ExerciseRow) => ex.load.value != null || !!ex.load.band
+// this WEEK's load: a substitute with no weight of its own shows none
+const showLoad = (ex: ExerciseRow, week: number) => { const l = resolveWeek(ex, week).load; return l.value != null || !!l.band || !!l.none || !!l.label }
 
 // In a circuit the round count is shown once on the header; per-row we show reps only.
 // A cell that already names its reps ("8 + Myo Reps") doesn't get a second "reps".

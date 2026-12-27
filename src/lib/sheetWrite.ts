@@ -11,6 +11,7 @@
 
 import type { ExerciseRow } from './types'
 import { resolveWeek } from './week'
+import { RELATIVE_LOAD } from './parser'
 
 // `prev` = the cell text this app parsed when the routine loaded. The backend
 // refuses the write if the live cell no longer matches — the coach may have
@@ -90,11 +91,36 @@ export function fmtKg(n: number): string {
 
 const KG_RE = /-?\d+(?:[.,]\d+)?\s*kg/i
 
+// a scheme to step over ("10X4"), or a load with all its numbers ("8/9kg", "10kg+9kg")
+const LOAD_RE = /\d+\s*[xX×]\s*\d+|\d+(?:[.,]\d+)?(?:\s*(?:kg)?\s*(?:[-–/+]|\b[aoy]\b)\s*\d+(?:[.,]\d+)?)+\s*kg/gi
+
 /** Replace the kg token in `text` with `kg`, or append it if there was none. */
-export function replaceKg(text: string, kg: number): string {
+export function replaceKg(source: string, kg: number): string {
   const token = `${fmtKg(kg)}kg`
+  // "+5kg" is an increment: written as "+65kg" it would read as last week plus 65
+  const text = source.replace(/(^|\s)[+↑↓]\s*(?=\d+(?:[.,]\d+)?\s*kg)/i, '$1')
+  // "5kg + semana 1" is a difference: what was lifted takes the place of the whole phrase
+  if (RELATIVE_LOAD.test(text)) return text.replace(RELATIVE_LOAD, token)
+  // "8/9kg" done with 10 is "10kg", not "8/10kg"
+  let done = false
+  const ranged = text.replace(LOAD_RE, (m) => {
+    if (done || /^\d+\s*[xX×]/.test(m)) return m
+    done = true
+    return token
+  })
+  if (done) return ranged
   if (KG_RE.test(text)) return text.replace(KG_RE, token)
   return text.trim() ? `${text.trim()} ${token}` : token
+}
+
+/** A cell with a load per block ("3X3 50kg + 5X1 45kg"): the edit is the heaviest one. */
+function replaceTopKg(text: string, top: number, kg: number): string {
+  let done = false
+  return text.replace(/(\d+(?:[.,]\d+)?)\s*kg/gi, (m, n: string) => {
+    if (done || parseFloat(n.replace(',', '.')) !== top) return m
+    done = true
+    return `${fmtKg(kg)}kg`
+  })
 }
 
 /**
@@ -118,7 +144,7 @@ export function buildCellWrites(ex: ExerciseRow, week: number, edit: ActualEdit)
   // it; its weight is still safe to rewrite.
   if (w && w.complex) {
     if (edit.kg == null || w.col < 0) return []
-    const v = replaceKg(w.raw, edit.kg)
+    const v = w.planKg ? replaceTopKg(w.raw, Math.max(...w.planKg), edit.kg) : replaceKg(w.raw, edit.kg)
     return v === w.raw ? [] : [cellWrite(ex.row, w.col, v, w.raw)]
   }
   if (!w && ex.plan && ex.plan.length) {
@@ -154,6 +180,7 @@ function fillWeekCell(ex: ExerciseRow, week: number, edit: ActualEdit, prevRaw: 
   if (col == null || col < 0 || ex.setOrdinal != null) return []
   const r = resolveWeek(ex, week)
   if (r.timeSec != null) return [] // a timed HIIT slot: nothing a member edits here
+  if (r.planKg) return [] // two loads in one cell can't be rebuilt from one number: the coach's note tells it
   const kg = edit.kg ?? r.load.value
   const kgTok = kg != null ? ` ${fmtKg(kg)}kg${r.load.perSide ? ' x lado' : ''}` : ''
   let value: string

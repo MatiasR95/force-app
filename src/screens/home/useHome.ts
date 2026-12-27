@@ -4,6 +4,8 @@ import { getRivalPending } from '../../lib/rivalWatch'
 import { getWeather, type WeatherBundle } from '../../lib/weather'
 import { nextFeriado } from '../../lib/feriados'
 import { coachTip } from '../../lib/coachTips'
+import { liftOfWeek } from '../../lib/week'
+import { liftName, liftSpec } from '../../components/TechniqueChips'
 import { currentStreakWeeks, recentWeeks, weekStartOf, daysTrainedInWeek } from '../../lib/metrics'
 import {
   getClientName, getCheckins, getMaxStreak, localDate,
@@ -40,7 +42,7 @@ export const saludo = (d = new Date()) => {
   return h < 12 ? 'Buen día' : h < 19 ? 'Buenas tardes' : 'Buenas noches'
 }
 
-export function useHome(routine: Routine, suggestedDay: number, onRefresh?: () => Promise<unknown>) {
+export function useHome(routine: Routine, suggestedDay: number, week: number, onRefresh?: () => Promise<unknown>) {
   const ahora = useAhora()
   const [weather, setWeather] = useState<WeatherBundle | null>(null)
   const [recap, setRecap] = useState(() => recapMonth())
@@ -55,9 +57,12 @@ export function useHome(routine: Routine, suggestedDay: number, onRefresh?: () =
   const name = getClientName()
   const first = name ? name.split(' ')[0] : null
   const day = routine.days[suggestedDay]
-  const bigEx = day?.blocks.find((b) => b.tag === 'big')?.exercises[0]
-    ?? day?.blocks.find((b) => b.tag !== 'warmup' && b.tag !== 'ramp')?.exercises[0]
-  const bigOne = day?.blocks.find((b) => b.tag === 'big')?.exercises[0]?.name
+  const bigRow = day?.blocks.find((b) => b.tag === 'big')?.exercises[0]
+  const mainRow = bigRow ?? day?.blocks.find((b) => b.tag !== 'warmup' && b.tag !== 'ramp')?.exercises[0]
+  // the lift as it's trained THIS week: a variation week swaps it or changes how it's done
+  const bigEx = mainRow && liftOfWeek(mainRow, week)
+  const bigOne = bigRow && bigEx ? liftName(bigEx) : undefined
+  const bigSpec = bigRow && bigEx ? liftSpec(bigEx) : ''
   const tip = useMemo(() => coachTip(bigOne), [bigOne])
   const fer = nextFeriado(localDate())
   const streak = currentStreakWeeks(getCheckins())
@@ -125,7 +130,7 @@ export function useHome(routine: Routine, suggestedDay: number, onRefresh?: () =
   }
 
   return {
-    ahora, name, first, day, bigEx, bigOne, tip, fer, streak, best, weeks, needBw, bodyweightMissing: getBodyweight() == null,
+    ahora, name, first, day, bigEx, bigOne, bigSpec, tip, fer, streak, best, weeks, needBw, bodyweightMissing: getBodyweight() == null,
     daysTrainedThisWeek, totalDays, birthday, work, series, trainedToday, totalWeeks,
     weather, cuenta, prox, cuota, alerta, recap, setRecap, anual, setAnual, rivals, setRivals, otherBdays,
     refresh, doRefresh, style: routine.style,

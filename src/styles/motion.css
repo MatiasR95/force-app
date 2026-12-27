@@ -436,6 +436,10 @@
 .hoy-stats .v { font-size: 1.9rem; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; color: rgb(var(--fg-rgb)); }
 .hoy-stats .v small { font-size: .7rem; font-weight: 700; color: rgb(var(--fg-rgb) / .58); margin-left: .15rem; }
 .hoy-stats .l { font-size: .6rem; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; color: rgb(var(--fg-rgb) / .45); margin-top: .3rem; }
+/* a load in words doesn't fit a third of the card: it gets its own line */
+.hoy-stats--words { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.hoy-stats .hoy-load { grid-column: 1 / -1; margin-top: .8rem; }
+.hoy-stats .hoy-load .v { font-size: 1.25rem; line-height: 1.15; overflow-wrap: anywhere; }
 .hoy-plates i { display: block; margin-left: 2px; border-radius: 3px; background: linear-gradient(90deg, rgb(var(--gold-pale-rgb)), rgb(var(--gold-deep-rgb)));
   translate: 0 -1.1rem; opacity: 0; transition: translate .7s var(--ease-spring), opacity .4s; }
 .hoy-node[data-on='1'] .hoy-plates i { translate: 0 0; opacity: 1; }

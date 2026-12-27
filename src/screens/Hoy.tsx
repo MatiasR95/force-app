@@ -5,10 +5,10 @@ import { ExerciseSheet } from './ExerciseSheet'
 import { Dumbbell, History, TriangleAlert, Repeat, CheckCircle2, Circle, ArrowRight, Flag, Quote, Plus, Undo2, ArrowLeftRight } from 'lucide-react'
 import { lastSession, localDate, getSessions, getSession, getPullPlan, setPullPlan, getCycleBaseline } from '../lib/store'
 import { weekStartOf } from '../lib/metrics'
-import { planWeek, resolveWeek } from '../lib/week'
+import { liftOfWeek, planWeek, resolveWeek } from '../lib/week'
 import { nextQuote } from '../lib/quotes'
 import { coachTip } from '../lib/coachTips'
-import { liftName } from '../components/TechniqueChips'
+import { liftName, liftSpec, liftTitle } from '../components/TechniqueChips'
 import { Words } from './home/parts'
 import { buildStops, useRouteScroll, Node, JumpBar, WarmChips, RampLadder, BigOneCard, OtherBlock } from './hoy/route'
 import { expandPulled, mergeDay, pendingDays, togglePick, replaceWith } from '../lib/pull'
@@ -93,7 +93,7 @@ export function Hoy({ routine, currentWk, suggestedDay, onPickWeek, onTrain, ope
   const dayLabel = [day.label.replace('DÍA', 'Día'), ...pulledLabels].join(' + ')
   const bigBlocks = day.blocks.filter((b) => b.tag === 'big')
   const bigRows = bigBlocks.flatMap((b) => b.exercises)
-  const title = bigRows.map((e) => liftName(e)).join(' + ') || day.blocks.flatMap((b) => b.exercises)[0]?.name || 'Entrenamiento'
+  const title = bigRows.map((e) => { const x = liftOfWeek(e, effWeek); return [liftName(x), liftSpec(x)].filter(Boolean).join(' ') }).join(' + ') || day.blocks.flatMap((b) => b.exercises)[0]?.name || 'Entrenamiento'
   const bigName = bigRows[0]?.name
   const tip = useMemo(() => coachTip(bigName).tip, [bigName])
 
@@ -365,7 +365,7 @@ export function Hoy({ routine, currentWk, suggestedDay, onPickWeek, onTrain, ope
                     <div className="flex-1 min-w-0">
                       <div className={`font-bold text-sm truncate ${done ? 'text-white/50' : 'text-white'}`}>{d.label.replace('DÍA', 'Día')}</div>
                       <div className="text-xs text-white/45 truncate">
-                        {d.blocks.find((b) => b.tag === 'big')?.exercises[0]?.name ?? d.blocks.flatMap((b) => b.exercises)[0]?.name ?? '—'}
+                        {(() => { const e = d.blocks.find((b) => b.tag === 'big')?.exercises[0] ?? d.blocks.flatMap((b) => b.exercises)[0]; return e ? liftTitle(liftOfWeek(e, effWeek)) : '—' })()}
                         {done ? ' · hecho esta semana' : ''}
                       </div>
                     </div>

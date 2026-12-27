@@ -13,6 +13,8 @@ see `.claude/launch.json`. For terminal commands, prefix PATH:
 - `npm run dev` — demo mode (uses the bundled sample routine)
 - `npm test` — parser + metrics + records unit tests (Vitest)
 - `npm run build` — typecheck + production build
+- `npm run audit` — reads every member's live routine and lists what a coach wrote that the app doesn't
+  show (`src/lib/coverage.ts`); only new/edited cells, `-- --todo` for all. Local only: never in Actions
 
 ## Architecture
 - **Frontend:** React + Vite + TypeScript + Tailwind, PWA. GitHub Pages

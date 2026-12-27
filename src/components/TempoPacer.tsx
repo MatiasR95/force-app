@@ -17,7 +17,8 @@ interface Phase { word: string; sec: number }
 /** "3:1:0" → the phases actually worth pacing. A 0 on the concentric means
  *  "as fast as you can", which still needs a beat on screen, not a skip. */
 export function parseTempo(value: string): Phase[] | null {
-  const n = value.split(':').map((s) => Number(s.trim()))
+  // "3″" alone is the way down ("Sentadillas Tempo 3¨"); the rest of the rep is free
+  const n = /^\d+″$/.test(value) ? [parseInt(value, 10), 0, 0] : value.split(':').map((s) => Number(s.trim()))
   if (n.length !== 3 || n.some((v) => !Number.isFinite(v) || v < 0)) return null
   const [ecc, hold, con] = n
   const out: Phase[] = []
@@ -63,7 +64,7 @@ export function TempoPacer({ value }: { value: string }) {
 
   return (
     <div className="rounded-card glass p-3.5">
-      <div className="flex items-center gap-2 mb-2.5">
+      <div className="flex flex-wrap items-center gap-2 mb-2.5">
         <Gauge size={15} className="text-gold" />
         <span className="kicker">Tempo {value}</span>
         {reps > 0 && (
