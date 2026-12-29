@@ -14,6 +14,7 @@
 @import './pull.css';
 @import './rotate.css';
 @import './dock.css';
+@import './lift.css';
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -686,6 +687,7 @@ body::before {
   color: var(--gold-pale); font-weight: 900; font-size: 0.72rem; white-space: nowrap;
   pointer-events: none; animation: volPop .9s ease-out forwards;
 }
+[data-theme='light'] .vol-pop { color: rgb(var(--gold-ink-rgb)); }
 @keyframes volPop {
   0%   { opacity: 0; transform: translate(-50%, 8px); }
   25%  { opacity: 1; }

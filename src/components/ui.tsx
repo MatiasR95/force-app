@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 
@@ -83,13 +83,42 @@ export function Pill({ active, children, onClick }: {
   )
 }
 
+/** Matches .sheet-panel--out (motion.css). */
+const SHEET_OUT_MS = 230
+
 export function BottomSheet({ open, onClose, label = 'Panel', children }: {
   open: boolean; onClose: () => void; label?: string; children: ReactNode
 }) {
   const [dragY, setDragY] = useState(0)
-  const startY = useRef<number | null>(null)
+  const start = useRef<{ y: number; t: number } | null>(null)
   const dragging = useRef(false)
   const panel = useRef<HTMLDivElement>(null)
+  // It leaves the way it came: every way of dismissing it (✕, the backdrop, Escape, the
+  // swipe) plays the exit and only then tells the owner; an owner that closes it itself
+  // (saving) gets the same exit, with the last content held until it's gone.
+  const [leaving, setLeaving] = useState(false)
+  const wasOpen = useRef(open)
+  const held = useRef(children)
+  if (open) held.current = children
+  const timer = useRef<number | undefined>(undefined)
+  const closeRef = useRef(onClose)
+  closeRef.current = onClose
+  const calm = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  const dismiss = useRef(() => {
+    if (timer.current != null) return
+    if (calm()) { closeRef.current(); return }
+    setLeaving(true)
+    timer.current = window.setTimeout(() => { timer.current = undefined; wasOpen.current = false; closeRef.current(); setLeaving(false); setDragY(0) }, SHEET_OUT_MS)
+  }).current
+  useLayoutEffect(() => {
+    if (wasOpen.current === open) return
+    wasOpen.current = open
+    window.clearTimeout(timer.current); timer.current = undefined
+    if (open || calm()) { setLeaving(false); setDragY(0); return }
+    setLeaving(true)
+    timer.current = window.setTimeout(() => { timer.current = undefined; setLeaving(false); setDragY(0) }, SHEET_OUT_MS)
+  }, [open])
+  useEffect(() => () => window.clearTimeout(timer.current), [])
 
   // Keyboard + screen-reader parity with the swipe-down gesture: Escape closes,
   // focus moves into the sheet on open and returns to whatever opened it on close,
@@ -100,7 +129,7 @@ export function BottomSheet({ open, onClose, label = 'Panel', children }: {
     const el = panel.current
     el?.focus({ preventScroll: true })
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { e.stopPropagation(); onClose(); return }
+      if (e.key === 'Escape') { e.stopPropagation(); dismiss(); return }
       if (e.key !== 'Tab' || !el) return
       const f = [...el.querySelectorAll<HTMLElement>(
         'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
@@ -112,7 +141,7 @@ export function BottomSheet({ open, onClose, label = 'Panel', children }: {
     }
     document.addEventListener('keydown', onKey)
     return () => { document.removeEventListener('keydown', onKey); opener?.focus?.() }
-  }, [open, onClose])
+  }, [open, dismiss])
   // Freeze every scroller behind the sheet (the app shell AND full-screen
   // overlays like Entrenar): otherwise a swipe on the sheet scrolls the
   // BACKGROUND and long content (e.g. the medal story) can't reach its button.
@@ -123,14 +152,19 @@ export function BottomSheet({ open, onClose, label = 'Panel', children }: {
     els.forEach((el) => { el.style.overflow = 'hidden' })
     return () => els.forEach((el, i) => { el.style.overflow = prev[i] })
   }, [open])
-  if (!open) return null
-  const onStart = (e: React.TouchEvent) => { startY.current = e.touches[0].clientY; dragging.current = true }
+  if (!open && !leaving) return null
+  const onStart = (e: React.TouchEvent) => { start.current = { y: e.touches[0].clientY, t: performance.now() }; dragging.current = true }
   const onMove = (e: React.TouchEvent) => {
-    if (startY.current == null) return
-    const dy = e.touches[0].clientY - startY.current
-    if (dy > 0) setDragY(dy)
+    if (start.current == null) return
+    setDragY(Math.max(0, e.touches[0].clientY - start.current.y))
   }
-  const onEnd = () => { dragging.current = false; if (dragY > 90) onClose(); else setDragY(0); startY.current = null }
+  const onEnd = () => {
+    const s = start.current
+    dragging.current = false; start.current = null
+    // pulled down far enough, or flicked: a short fast swipe closes it too
+    const speed = s ? dragY / Math.max(1, performance.now() - s.t) : 0
+    if (dragY > 90 || (dragY > 24 && speed > 0.45)) dismiss(); else setDragY(0)
+  }
 
   // Portal to <body>: the app shell's screen-transition wrappers use CSS `transform`,
   // which turns any ancestor into the containing block for `position: fixed`. Rendered
@@ -139,33 +173,29 @@ export function BottomSheet({ open, onClose, label = 'Panel', children }: {
   // it fills the true screen and covers the nav while open.
   return createPortal(
     <div className="fixed inset-x-0 top-0 z-[70] flex items-end max-w-[448px] mx-auto" role="dialog" aria-modal="true"
-      aria-label={label} style={{ height: 'var(--app-vh, 100vh)', paddingTop: 'calc(var(--safe-top) + 0.75rem)' }}>
-      <div className="absolute inset-0 bg-black/70 backdrop-blur-sm animate-[fade_.2s_ease]"
-        onClick={onClose} style={{ touchAction: 'none' }} />
+      aria-label={label} style={{ pointerEvents: leaving ? 'none' : undefined, height: 'var(--app-vh, 100vh)', paddingTop: 'calc(var(--safe-top) + 0.75rem)' }}>
+      <div className={`sheet-back absolute inset-0 bg-black/70 backdrop-blur-sm ${leaving ? 'sheet-back--out' : ''}`}
+        onClick={dismiss} style={{ touchAction: 'none', ...(dragY && !leaving ? { opacity: Math.max(0.35, 1 - dragY / 480) } : {}) }} />
       {/* A tall sheet must never reach the very top of the screen: its grab handle and
           ✕ ended up under the status-bar clock (unreachable on installed Android, where
           the top inset reports 0 — see `--safe-top` in index.css). The panel is capped
           BELOW the inset plus a 12px strip of backdrop, so the close affordance always
           sits in free space — and the visible gap reads as a sheet, not a new screen. */}
-      <div ref={panel} tabIndex={-1} className="sheet-scroll relative w-full overflow-y-auto overscroll-contain rounded-t-[22px] border-t border-white/10 outline-none
-        bg-surface-2 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] animate-[slideup_.25s_ease]"
-        style={{ maxHeight: 'calc(var(--app-vh, 100vh) - var(--safe-top) - 0.75rem)', transform: dragY ? `translateY(${dragY}px)` : undefined, transition: dragging.current ? 'none' : 'transform .2s ease' }}>
+      <div ref={panel} tabIndex={-1} className={`sheet-panel ${leaving ? 'sheet-panel--out' : ''} sheet-scroll relative w-full overflow-y-auto overscroll-contain rounded-t-[22px] border-t border-white/10 outline-none
+        bg-surface-2 pb-[calc(env(safe-area-inset-bottom)+1.5rem)]`}
+        style={{ maxHeight: 'calc(var(--app-vh, 100vh) - var(--safe-top) - 0.75rem)', translate: dragY ? `0 ${dragY}px` : undefined, transition: dragging.current ? 'none' : undefined }}>
         <div className="sticky top-0 z-10 flex items-center justify-center pt-3 pb-2 bg-surface-2/95 backdrop-blur"
           onTouchStart={onStart} onTouchMove={onMove} onTouchEnd={onEnd}>
           <div className="h-1.5 w-12 rounded-full bg-white/25" />
           {/* 44px target, 32px disc: the visual weight stays light, the thumb gets
               the full WCAG hit area */}
-          <button onClick={onClose} aria-label="Cerrar"
+          <button onClick={dismiss} aria-label="Cerrar"
             className="absolute right-1 top-0 h-11 w-11 grid place-items-center text-white/60 active:scale-90">
             <span className="h-8 w-8 grid place-items-center rounded-full bg-white/8"><X size={18} /></span>
           </button>
         </div>
-        {children}
+        {open ? children : held.current}
       </div>
-      <style>{`
-        @keyframes slideup { from { transform: translateY(12%); opacity:.6 } to { transform: none; opacity:1 } }
-        @keyframes fade { from { opacity:0 } to { opacity:1 } }
-      `}</style>
     </div>,
     document.body,
   )

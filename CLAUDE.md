@@ -37,6 +37,10 @@ see `.claude/launch.json`. For terminal commands, prefix PATH:
   overwrite that week's cell in the routine sheet (tinted pale gold) and a "FORCE · lo que hizo"
   note on the lift's name cell keeps the coach's original + what was done (coaches don't read
   Seguimiento). Code: `src/lib/done.ts`, `didCommit.ts`, `sheetWrite.ts`, `annotateCells_` in Code.gs.
+- **Tu historia** (Dec 29 2026): every lift keeps its own log by NAME (`src/lib/liftLog.ts`, key `force.liftLog`), so it
+  survives a new cycle, unlike the position ids (`d1-1-x3`) that restart with each plan. Written by `snapshotItem` in
+  Entrenar when a lift closes and again on the way to the finish. UI in `src/components/lift/`. On this phone only: it is
+  not on the server yet. Kilos and series at the finish are the ones DONE, never the plan's.
 - **Records** are captured automatically when a record-eligible lift's set is completed, split by
   gender; members don't enter them manually.
 - Photos/animations must have no baked-in text or faces (brand rule); exercise demos are generated

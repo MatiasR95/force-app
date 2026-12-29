@@ -141,7 +141,7 @@ export interface Change { name: string; from: string; to: string; kind: ChangeKi
 
 
 const kgText = (v: number | null, perSide: boolean) =>
-  v == null ? '' : `${v.toLocaleString('es-AR')} kg${perSide ? ' /lado' : ''}`
+  v == null ? '' : `${v.toLocaleString('es-AR')} kg${perSide ? '/lado' : ''}`
 
 /** Every working exercise of every day, w-1 → w. Duplicates (same lift, same move) fold. */
 export function weekChanges(routine: Routine, w: number): Change[] {

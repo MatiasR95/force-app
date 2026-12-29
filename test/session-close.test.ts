@@ -109,3 +109,41 @@ describe('closeAbandonedSession', () => {
     expect(store.closeAbandonedSession(DAY)?.kg).toBeUndefined()
   })
 })
+
+// The coach loads December's plan while November's last day is still open. The reset
+// retired the marks with the old plan, and "Registrar" had nothing left to register.
+describe('closeSessionOfOldPlan', () => {
+  it('logs the open day under its own date before the plan is reset', () => {
+    put(progress({ dayLabel: 'DÍA 1', bigOne: 'Sentadillas' }))
+    expect(store.closeSessionOfOldPlan()).toMatchObject({ date: '2026-09-05', dayLabel: 'DÍA 1', bigOne: 'Sentadillas', kg: 420, week: 12 })
+    store.resetForNewRoutine()
+    expect(store.getSessions()).toHaveLength(1)
+    expect(store.getCycleBaseline()).toBe(1) // it belongs to the cycle that ended
+  })
+
+  it('names the day from its id when the marks come from an older build', () => {
+    put(progress({ dayId: 'd4-4' }))
+    expect(store.closeSessionOfOldPlan()?.dayLabel).toBe('DÍA 4')
+  })
+
+  it('leaves alone a session of today, and a day with only the warm-up ticked', () => {
+    put(progress({ done: { warmup: 1 } }))
+    expect(store.closeSessionOfOldPlan()).toBeNull()
+    put(progress({ date: store.localDate() }))
+    expect(store.closeSessionOfOldPlan()).toBeNull()
+    expect(store.getSessions()).toHaveLength(0)
+  })
+})
+
+describe('damaged storage', () => {
+  it('a stored null or a wrong shape reads as nothing stored', () => {
+    for (const bad of ['null', '{}', '"x"', '{{']) {
+      mem.setItem('force.sessions', bad)
+      expect(store.getSessions()).toEqual([])
+    }
+    for (const bad of ['null', '[]', '3']) {
+      mem.setItem('force.lastDone', bad)
+      expect(store.getLastDone('d1-1-x1')).toBeUndefined()
+    }
+  })
+})

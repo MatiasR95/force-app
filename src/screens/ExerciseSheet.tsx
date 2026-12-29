@@ -1,9 +1,12 @@
+import { useId } from 'react'
 import type { ExerciseRow } from '../lib/types'
 import { BottomSheet } from '../components/ui'
 import { TechniqueChips, LiftName, setsReps, loadText, liftTitle } from '../components/TechniqueChips'
 import { SheetSays } from '../components/SheetSays'
 import { PlateCalc } from '../components/PlateCalc'
 import { LastTime } from '../components/LastTime'
+import { StoryCard } from '../components/lift/LiftStory'
+import { liftHist } from '../lib/liftLog'
 import { DoneCard } from '../components/did/DoneBits'
 import { isDeadliftName } from '../lib/plates'
 import { ExerciseMedia } from '../components/ExerciseMedia'
@@ -13,6 +16,7 @@ import { resolveWeek, liftOfWeek } from '../lib/week'
 export function ExerciseSheet({ ex: row, week = 1, onClose }: {
   ex: ExerciseRow | null; week?: number; onClose: () => void
 }) {
+  // (closing keeps the last one on screen: BottomSheet holds its content while it leaves)
   // a variation week trains a different lift — show THAT one (name, media, cues)
   const ex = row ? liftOfWeek(row, week) : null
   const res = ex ? resolveWeek(ex, week) : null
@@ -33,13 +37,13 @@ export function ExerciseSheet({ ex: row, week = 1, onClose }: {
           </div>
 
           <div className="grid grid-cols-2 gap-3">
-            <Mini label="Series × reps" value={setsReps(ex, week)} />
+            <Mini label="Reps × series" value={setsReps(ex, week)} />
             <Mini label="Carga" value={loadText(ex, week)} />
           </div>
 
           <DoneCard ex={ex} week={week} />
 
-          <div><LastTime exId={ex.id} /></div>
+          {liftHist(ex.name) ? <StoryCard name={ex.name} /> : <div><LastTime ex={ex} /></div>}
 
           <SheetSays ex={ex} week={week} className="mt-3" />
           <TechniqueChips ex={ex} week={week} />
@@ -70,6 +74,7 @@ export function ExerciseSheet({ ex: row, week = 1, onClose }: {
 // member sees the planned climb across the cycle ("te vas haciendo más fuerte").
 // Only shown for weekly plans where the load actually changes.
 function LoadProgression({ ex }: { ex: ExerciseRow }) {
+  const uid = 'lp' + useId().replace(/[^a-zA-Z0-9-]/g, '')
   const maxWeek = Math.max(1, ...Object.keys(ex.weeks).map(Number))
   if (maxWeek < 2) return null
   const pts: Array<{ w: number; v: number }> = []
@@ -93,22 +98,22 @@ function LoadProgression({ ex }: { ex: ExerciseRow }) {
 
   return (
     <div className="mt-4 rounded-card bg-black/30 border border-white/10 p-3">
-      <div className="flex items-baseline justify-between mb-1">
-        <div className="kicker">Progresión de carga</div>
-        <div className="text-white/40 text-[0.6rem] font-bold">por semana{perSide ? ' · por lado' : ''}</div>
+      <div className="flex items-baseline justify-between gap-3 mb-1">
+        <div className="kicker">El plan</div>
+        <div className="text-white/50 text-[0.65rem] font-bold">{perSide ? 'kg por lado' : 'kg'}, semana a semana</div>
       </div>
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full" style={{ height: 92 }}>
         <defs>
-          <linearGradient id="lp-fill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#C6AE78" stopOpacity="0.35" />
-            <stop offset="100%" stopColor="#C6AE78" stopOpacity="0" />
+          <linearGradient id={uid} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" className="text-gold-ink" stopColor="currentColor" stopOpacity="0.32" />
+            <stop offset="100%" className="text-gold-ink" stopColor="currentColor" stopOpacity="0" />
           </linearGradient>
         </defs>
-        <path d={area} fill="url(#lp-fill)" />
-        <path d={line} fill="none" stroke="#C6AE78" strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
+        <path d={area} fill={`url(#${uid})`} className="spark-area" />
+        <path d={line} pathLength={1} fill="none" className="stroke-gold-ink spark-draw" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
         {xy.map((p, i) => (
           <g key={i}>
-            <circle cx={p.x} cy={p.y} r={3} fill="#C6AE78" />
+            <circle cx={p.x} cy={p.y} r={3} className="fill-gold-ink" />
             <text x={p.x} y={p.y - 7} textAnchor="middle" fontSize="9" fontWeight="700" className="fill-white/80">{p.v.toLocaleString('es-AR')}</text>
             <text x={p.x} y={H - 4} textAnchor="middle" fontSize="8" className="fill-white/55">S{p.w}</text>
           </g>

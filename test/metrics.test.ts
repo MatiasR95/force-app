@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { planPlates, groupPlates } from '../src/lib/plates'
 import { parseRoutine } from '../src/lib/parser'
 import { ENERO_2026 } from '../src/data/fixtureEnero2026'
-import { bigThreeE1RM, epley1RM, exerciseLoadKg, attendanceThisMonth, currentStreak, currentStreakWeeks, recentWeeks } from '../src/lib/metrics'
+import { bigThreeE1RM, cycleTonnage, dayWork, epley1RM, exerciseLoadKg, routineTonnage, seriesOf, weeklySetVolume, attendanceThisMonth, currentStreak, currentStreakWeeks, recentWeeks } from '../src/lib/metrics'
 
 describe('planPlates', () => {
   it('decomposes 27.5/side on a 20kg bar with the fewest discs (20·15·10·5 + micros)', () => {
@@ -45,6 +45,41 @@ describe('metrics on real routine', () => {
     expect(order).toEqual([...order].sort((a, b) => a - b))
     // accessories and non-big-three lifts never appear on the strength card
     expect(names.some((n) => /curl|biceps|hombro|militar|remo|hip/.test(n))).toBe(false)
+  })
+})
+
+// The Panel read every row's own numbers, which are its WEEK 1: two months into a cycle
+// "Fuerza estimada" was still the first week's.
+describe('plan metrics follow the week', () => {
+  const r = parseRoutine(ENERO_2026, 'Enero 2026')
+  const big = r.days[0].blocks.find((b) => b.tag === 'big')!.exercises[0]
+  const plan = {
+    ...r, totalWeeks: 3,
+    days: [{ ...r.days[0], blocks: [{ ...r.days[0].blocks.find((b) => b.tag === 'big')!, exercises: [{
+      ...big, name: 'Press Plano', reps: 5, sets: 3, plan: null, weeks: {
+        2: { raw: '5X4 30kg x lado', reps: 5, sets: 4, load: { value: 30, perSide: true, unit: 'kg', raw: '30' } },
+        3: { raw: '3X2+1X2 35kg x lado', complex: true, plan: [3, 3, 1, 1], reps: null, sets: null, load: { value: 35, perSide: true, unit: 'kg', raw: '35' } },
+      },
+    }] }] }],
+  } as never as typeof r
+  const row = plan.days[0].blocks[0].exercises[0]
+
+  it('estimated strength uses this week top series', () => {
+    expect(bigThreeE1RM(plan, 1)[0].topSetKg).toBe(75)
+    expect(bigThreeE1RM(plan, 2)[0]).toMatchObject({ topSetKg: 80, reps: 5 })
+    expect(bigThreeE1RM(plan, 3)[0]).toMatchObject({ topSetKg: 90, reps: 3 })
+  })
+
+  it('series counts and volume too', () => {
+    expect([1, 2, 3].map((w) => seriesOf(row, w))).toEqual([3, 4, 4])
+    expect(dayWork(plan.days[0], 2).series).toBe(4)
+    expect(weeklySetVolume(plan, 2).push).toBe(4)
+  })
+
+  it('the cycle tonnage adds up every week, not the first one', () => {
+    expect(routineTonnage(plan, 1)).toBe(75 * 5 * 3)
+    expect(routineTonnage(plan, 3)).toBe(90 * (3 + 3 + 1 + 1))
+    expect(cycleTonnage(plan)).toBe(75 * 15 + 80 * 20 + 90 * 8)
   })
 })
 

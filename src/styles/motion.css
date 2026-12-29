@@ -20,6 +20,18 @@
   --dur-3: 620ms;  /* entrances */
 }
 
+/* ---- Sheets -----------------------------------------------------------------
+   Every BottomSheet (ui.tsx) rises from the edge on the platform's own sheet curve and
+   goes back down the way it came, from wherever the finger left it. It used to vanish. */
+.sheet-panel { animation: sheetUp .44s cubic-bezier(.32, .72, 0, 1); transition: translate .3s var(--ease-out); will-change: translate; }
+.sheet-panel--out { animation: sheetDown .23s cubic-bezier(.4, 0, .9, .6) forwards; }
+.sheet-back { animation: sheetFade .3s ease; transition: opacity .2s ease; }
+.sheet-back--out { animation: sheetFadeOut .23s ease forwards; }
+@keyframes sheetUp { from { translate: 0 100%; } }
+@keyframes sheetDown { to { translate: 0 100%; } }
+@keyframes sheetFade { from { opacity: 0; } }
+@keyframes sheetFadeOut { to { opacity: 0; } }
+
 /* ---- Screen choreography -----------------------------------------------------
    Put `.stagger` on a screen's root: its direct children rise in one after the
    other (55ms apart, capped) the moment the tab opens. Reads as one composed
@@ -206,6 +218,7 @@
 [data-theme='light'] .pass-back { border-color: rgb(var(--gold-rgb) / 0.55); }
 
 @media (prefers-reduced-motion: reduce) {
+  .sheet-panel, .sheet-panel--out, .sheet-back, .sheet-back--out,
   .stagger > *, .rise, .word-rise > span, .screen-in-right, .screen-in-left, .screen-in,
   .swap-in, .plate-drop, .bezel-tick, .bezel-hand, .bezel-arc, .copied-pop { animation: none !important; }
   .pass-glint, .live-dot::after { display: none; }
@@ -343,7 +356,7 @@
   display: inline-flex; align-items: center; gap: 0.2rem; height: 1.65rem; padding: 0 0.45rem 0 0.5rem;
   border-radius: 9999px; flex-shrink: 0;
   background: rgb(var(--fg-rgb) / 0.06); border: 1px solid rgb(var(--fg-rgb) / 0.10);
-  color: rgb(var(--gold-rgb));
+  color: rgb(var(--gold-ink-rgb));
   transition: background-color var(--dur-2) ease, border-color var(--dur-2) ease, translate var(--dur-1) var(--ease-out);
 }
 .go-chip-arrow { transition: translate var(--dur-2) var(--ease-spring); }

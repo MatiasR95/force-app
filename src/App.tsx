@@ -6,7 +6,7 @@ import { lazyScreen } from './lib/lazyScreen'
 import { SavedCopy } from './components/SavedCopy'
 import { runRivalWatch } from './lib/rivalWatch'
 import { shouldAutoRestore, restoreFromServer } from './lib/restore'
-import { getToken, setToken, getClientName, setClientName, getSessions, localDate, getGender, setGender, getStartDay, setStartDay, setStartWeek, getSessionProgress, sessionIdleMin, getIntroSeen, setIntroSeen, extractToken, routineFingerprint, legacyFingerprint, renameRoutineId, getRoutineId, setRoutineId, resetForNewRoutine, dropStaleWeekAnchor, closeAbandonedSession, clearSessionProgress, relDay } from './lib/store'
+import { getToken, setToken, getClientName, setClientName, getSessions, localDate, getGender, setGender, getStartDay, setStartDay, setStartWeek, getSessionProgress, sessionIdleMin, getIntroSeen, setIntroSeen, extractToken, routineFingerprint, legacyFingerprint, renameRoutineId, getRoutineId, setRoutineId, resetForNewRoutine, dropStaleWeekAnchor, closeAbandonedSession, closeSessionOfOldPlan, clearSessionProgress, relDay } from './lib/store'
 import type { Gender } from './lib/records'
 import { memberCurrentWeek, suggestedDayIndex, parseStartDate } from './lib/week'
 import { planStartRaw } from './lib/planStart'
@@ -28,6 +28,8 @@ import { VuelveOro } from './components/friccion/VuelveOro'
 import { Sellada, paseDeHoy } from './components/friccion/Sellada'
 import { getOroVisto, setOroVisto, getReserva, liberarReserva } from './lib/store'
 import type { RecordEntry } from './lib/records'
+import { Fireworks } from './components/Fireworks'
+import { seedLiftLog } from './lib/liftLog'
 import { EventDecor } from './components/EventDecor'
 import { RestTimerHost } from './components/RestTimerHost'
 import { InstallSheet, armInstallCapture, canPromptInstall } from './components/InstallSheet'
@@ -193,7 +195,7 @@ export default function App() {
     if (training != null || getSessionProgress()?.date === localDate()) return
     const fp = routineFingerprint(routine)
     const prev = getRoutineId()
-    if (prev !== fp && prev === legacyFingerprint(routine)) { renameRoutineId(prev, fp); return }
+    if (prev !== fp && prev === legacyFingerprint(routine)) { renameRoutineId(prev, fp); seedLiftLog(routine); return }
     setRoutineId(fp)
     if (prev == null) {
       // first run on this build: no fingerprint stored yet, so we can't compare — but
@@ -202,10 +204,15 @@ export default function App() {
       if (dropStaleWeekAnchor(parseStartDate(routine.meta.startDate)?.getTime() ?? null)) {
         setWeek(null); setNewCycle(true); setAskStartDay(true)
       }
+      seedLiftLog(routine)
       return
     }
-    if (prev === fp) return
+    if (prev === fp) { seedLiftLog(routine); return }
+    // a session left unfinished on the old plan is registered before that plan goes
+    if (closeSessionOfOldPlan()) syncOutbox(getToken()).catch(() => {})
+    setOrphan(null)
     resetForNewRoutine()
+    seedLiftLog(routine) // after the reset: the old plan's positions name other lifts here
     setWeek(null)
     setNewCycle(true)
     setAskStartDay(true)
@@ -394,6 +401,7 @@ export default function App() {
   // Only SET the var during an event. Left unset, every `var(--event-accent, …)`
   // falls back to the theme's own readable gold — and the light theme can darken
   // event accents (celeste is ≈2:1 on paper) without touching ordinary days.
+  const fireworks = eventTheme?.effect === 'fireworks'
   const eventAccent = eventTheme?.accent
   // Dec 8 → Jan 6 the whole app is dressed for Christmas (lights, baubles, hats,
   // the advent calendar). Components read it from `[data-fiestas]` in CSS.
@@ -422,6 +430,7 @@ export default function App() {
       <div className="aurora-mesh" aria-hidden />
       {/* Christmas snow falls behind the glass cards, so it never sits on top of text */}
       {snowing(season) && training == null && <div className="absolute inset-0 z-0 pointer-events-none" aria-hidden><Snowfall className="fx-snow-soft" /></div>}
+      {fireworks && training == null && <div className="absolute inset-0 z-0 pointer-events-none" aria-hidden><Fireworks className="fx-fireworks" /></div>}
       {prefs.simple && <EventDecor />}
       {prefs.simple ? (
         <Suspense fallback={null}>

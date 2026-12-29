@@ -4,7 +4,7 @@ import { BottomSheet } from '../components/ui'
 import { ExerciseSheet } from './ExerciseSheet'
 import { Dumbbell, History, TriangleAlert, Repeat, CheckCircle2, Circle, ArrowRight, Flag, Quote, Plus, Undo2, ArrowLeftRight } from 'lucide-react'
 import { lastSession, localDate, getSessions, getSession, getPullPlan, setPullPlan, getCycleBaseline } from '../lib/store'
-import { weekStartOf } from '../lib/metrics'
+import { dayWork, weekStartOf } from '../lib/metrics'
 import { liftOfWeek, planWeek, resolveWeek } from '../lib/week'
 import { nextQuote } from '../lib/quotes'
 import { coachTip } from '../lib/coachTips'
@@ -98,8 +98,7 @@ export function Hoy({ routine, currentWk, suggestedDay, onPickWeek, onTrain, ope
   const tip = useMemo(() => coachTip(bigName).tip, [bigName])
 
   // the day's shape — same count as Inicio's Hoy card (work exercises and sets, ramps excluded)
-  const work = day.blocks.filter((b) => b.tag !== 'warmup' && b.tag !== 'ramp').flatMap((b) => b.exercises)
-  const series = work.reduce((n, e) => n + (e.isWarmupRamp ? 0 : e.sets ?? 0), 0)
+  const { exercises: work, series } = dayWork(day, effWeek)
 
   const stops = useMemo(() => buildStops(day, effWeek), [day, effWeek])
   const { rootRef, routeRef, fillRef, ctaRef, jumpRef, st, jumpTo } = useRouteScroll(stops.length)

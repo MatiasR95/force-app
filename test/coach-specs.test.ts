@@ -49,7 +49,7 @@ describe('two loads in one cell', () => {
     const r = resolveWeek(ex, 2)
     expect([0, 1, 2, 3].map((i) => seriesTarget(r, i))).toEqual([
       { reps: 3, kg: 50 }, { reps: 3, kg: 50 }, { reps: 3, kg: 50 }, { reps: 5, kg: 45 }])
-    expect(load(ex, 2)).toBe('50 → 45 kg /lado')
+    expect(load(ex, 2)).toBe('50 → 45 kg/lado')
     expect(seriesMismatch(ex, 2)).toBe(null)
   })
   it('an edit rewrites the heaviest one only', () => {
@@ -61,9 +61,9 @@ describe('two loads in one cell', () => {
 describe('loads with more than one number', () => {
   const text = (obs: string) => load(lift('Press Hombros', '8', '4', obs), 1)
   it('shows a range and a drop set whole', () => {
-    expect(text('8/9kg x lado')).toBe('8/9 kg /lado')
-    expect(text('12,5 - 10 kg x lado')).toBe('12,5/10 kg /lado')
-    expect(text('9+8kg x lado')).toBe('9 + 8 kg /lado')
+    expect(text('8/9kg x lado')).toBe('8/9 kg/lado')
+    expect(text('12,5 - 10 kg x lado')).toBe('12,5/10 kg/lado')
+    expect(text('9+8kg x lado')).toBe('9 + 8 kg/lado')
     expect(text('10kg+9kg')).toBe('10 + 9 kg')
     expect(text('Rosa/Celeste')).toBe('Rosa/Celeste')
   })

@@ -36,7 +36,7 @@ export function PlateCalc({ perSideKg, barKg = DEFAULT_BAR_KG, deadlift = false,
   return (
     <div className="rounded-card bg-black/30 border border-white/10 p-4">
       <div className="flex items-baseline justify-between mb-3 gap-2">
-        <span className="kicker truncate">Cómo cargar la barra</span>
+        <span className="kicker truncate">La barra</span>
         <span className="text-white/50 text-xs font-bold shrink-0 tabular-nums">
           Total {plan.totalKg.toLocaleString('es-AR')} kg · barra {barKg}
         </span>

@@ -22,7 +22,7 @@ import { TelonGlyph } from './TelonGlyph'
 // Cuota owes → ember instead of gold, always first, can't be dismissed from the capsule.
 
 const SEEN_KEY = 'force.telon.seen'
-const readSeen = (): Record<string, string> => { try { return JSON.parse(localStorage.getItem(SEEN_KEY) || '{}') } catch { return {} } }
+const readSeen = (): Record<string, string> => { try { return JSON.parse(localStorage.getItem(SEEN_KEY) || '{}') ?? {} } catch { return {} } }
 const writeSeen = (s: Record<string, string>) => { try { localStorage.setItem(SEEN_KEY, JSON.stringify(s)) } catch { /* private mode */ } }
 
 /** the drop: a spring with one soft overshoot (WAAPI can't read CSS vars) */

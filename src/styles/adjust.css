@@ -16,7 +16,7 @@
   color: rgb(var(--ink-rgb)); background: rgb(var(--gold-rgb));
 }
 .series-ghost { transition: translate .38s var(--ease-out), border-color .2s, color .2s; }
-.series-ghost:active { border-color: rgb(var(--gold-rgb) / .7); color: rgb(var(--gold-rgb)); }
+.series-ghost:active { border-color: rgb(var(--gold-rgb) / .7); color: rgb(var(--gold-ink-rgb)); }
 .series-delta { animation: swapIn .3s var(--ease-out) backwards; }
 
 /* ledger: the dashed "+ Sumar serie" row */
@@ -60,7 +60,7 @@
 .stepper--close { animation: closeIn .32s var(--ease-out) backwards; }
 @keyframes closeIn { from { opacity: 0; scale: .97; } }
 .stepper-why { animation: swapIn .3s var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 40ms + 80ms); }
-.stepper-why:active { background: rgb(var(--gold-rgb) / .2); border-color: rgb(var(--gold-rgb) / .55); color: rgb(var(--gold-rgb)); }
+.stepper-why:active { background: rgb(var(--gold-rgb) / .2); border-color: rgb(var(--gold-rgb) / .55); color: rgb(var(--gold-ink-rgb)); }
 /* a series dropped from the plan: an empty chalk notch, folded in */
 .series-dot--cut { animation: cutFold .3s var(--ease-out) backwards; }
 @keyframes cutFold { from { scale: 1.15; border-color: rgb(var(--fg-rgb) / .3); } }

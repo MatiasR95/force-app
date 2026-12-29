@@ -44,6 +44,11 @@ return {
       devOptions: { enabled: false },
     }),
   ],
+  build: {
+    // React changes once a year, the app every week: kept apart, an update only
+    // downloads what changed.
+    rollupOptions: { output: { manualChunks: { react: ['react', 'react-dom'] } } },
+  },
   server: { host: true },
 }
 })

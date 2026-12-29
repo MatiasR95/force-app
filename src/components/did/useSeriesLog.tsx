@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from 'react'
 import type { ExerciseRow } from '../../lib/types'
 import { resolveWeek, seriesTarget, type Resolved } from '../../lib/week'
-import { actualForSet, getActual, getLastDone, localDate, saveSetActual, setsDetail, type SetActual } from '../../lib/store'
+import { actualForSet, getActual, localDate, saveSetActual, setsDetail, type SetActual } from '../../lib/store'
+import { lastTimeOf } from '../../lib/liftLog'
 import { commitDid, planNumbers } from '../../lib/didCommit'
 import { liftTitle } from '../TechniqueChips'
 import { DidSheet } from './DidSheet'
@@ -30,7 +31,7 @@ export function useSeriesLog({ ex, dayId, dayLabel, week, count, onEdit }: {
 
   // last session's shape, for the per-series ghost. Suppressed when it was recorded
   // today (re-entering a session you already finished shouldn't chase its own tail).
-  const last = getLastDone(ex.id)
+  const last = lastTimeOf(ex)
   const ghostOn = !!last && last.date !== localDate()
 
   const rows = Array.from({ length: count }, (_, i): SeriesRow => {

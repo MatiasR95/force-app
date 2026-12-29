@@ -8,7 +8,7 @@ import { FairyLights } from './fiestas/Adornos'
 //   patria   → flag guirnalda + drifting escarapelas
 //   fiestas  → a string of tree lights across the top (Dec 8 → Jan 6); the snow
 //              falls BEHIND the content, from App.tsx (see lib/fiestas.ts)
-//   fin-de-año → looping fireworks
+//   fin-de-año → fireworks, BEHIND the content like the snow (Fireworks.tsx, App.tsx)
 //   malvinas → a few flags drifting slowly, low-key (solemn, no festivity)
 
 const CELESTE = '#74ACDF'
@@ -23,7 +23,6 @@ export function EventDecor() {
       {t?.effect === 'flags' && <PatriaLayer />}
       {/* 9 de Julio gets its signature: a faceless Sol de Mayo rising, gold on dark */}
       {t?.id === 'independencia' && <SolDeMayo />}
-      {t?.effect === 'fireworks' && <FireworksLayer />}
       {t?.effect === 'map' && <SolemnLayer />}
       {f && <FairyLights />}
       <style>{`
@@ -31,17 +30,13 @@ export function EventDecor() {
         @keyframes evEsc { 0%{transform:translateY(-10vh) rotate(0)} 8%{opacity:.9} 92%{opacity:.9} 100%{transform:translateY(112vh) rotate(540deg);opacity:0} }
         .ev-guir { animation: evSway 5s ease-in-out infinite; transform-origin: top center; }
         @keyframes evSway { 0%,100%{transform:rotate(-.8deg)} 50%{transform:rotate(.8deg)} }
-        .ev-snow { animation: evSnow linear infinite; will-change: transform; }
-        @keyframes evSnow { 0%{transform:translateY(-6vh) translateX(0);opacity:0} 10%{opacity:.85} 90%{opacity:.85} 100%{transform:translateY(110vh) translateX(14px);opacity:0} }
-        .ev-fw { animation: evFw 2.2s ease-out infinite; will-change: transform, opacity; }
-        @keyframes evFw { 0%{transform:scale(.2);opacity:0} 25%{opacity:1} 100%{transform:scale(1.4);opacity:0} }
         .ev-drift { animation: evDrift linear infinite; will-change: transform; }
         @keyframes evDrift { 0%{transform:translateY(-8vh) rotate(-3deg);opacity:0} 12%{opacity:.5} 88%{opacity:.5} 100%{transform:translateY(112vh) rotate(3deg);opacity:0} }
         .ev-sol { animation: evSol 44s linear infinite; transform-origin: center; will-change: transform; }
         @keyframes evSol { from { transform: rotate(0deg) } to { transform: rotate(360deg) } }
         @media (prefers-reduced-motion: reduce) {
-          .ev-esc,.ev-snow,.ev-fw,.ev-drift,.ev-guir,.ev-sol { animation: none; }
-          .ev-esc,.ev-snow,.ev-drift { opacity: .6; }
+          .ev-esc,.ev-drift,.ev-guir,.ev-sol { animation: none; }
+          .ev-esc,.ev-drift { opacity: .6; }
         }
       `}</style>
     </div>
@@ -119,23 +114,6 @@ function SolDeMayo() {
       <circle cx="100" cy="100" r="26" fill="none" stroke={GOLD} strokeWidth="3" />
       <circle cx="100" cy="100" r="13" fill={GOLD} opacity="0.85" />
     </svg>
-  )
-}
-
-// ---- fin de año -----------------------------------------------------------
-const BURSTS = [
-  { x: '16%', y: '18%', d: '0s', c: GOLD }, { x: '80%', y: '14%', d: '.6s', c: '#EADEB4' },
-  { x: '50%', y: '30%', d: '1.1s', c: CELESTE }, { x: '30%', y: '42%', d: '1.7s', c: GOLD },
-  { x: '70%', y: '46%', d: '2.3s', c: '#fff' },
-]
-function FireworksLayer() {
-  return (
-    <>
-      {BURSTS.map((b, i) => (
-        <span key={i} className="ev-fw absolute rounded-full"
-          style={{ left: b.x, top: b.y, width: 70, height: 70, background: `radial-gradient(circle, ${b.c} 0%, transparent 62%)`, animationDelay: b.d }} />
-      ))}
-    </>
   )
 }
 

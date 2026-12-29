@@ -7,7 +7,7 @@
 .pull-tag {
   display: inline-flex; align-items: center; padding: .12rem .45rem; border-radius: 9999px;
   font-size: .6rem; font-weight: 900; letter-spacing: .04em; text-transform: none; vertical-align: middle;
-  color: rgb(var(--gold-rgb)); background: rgb(var(--gold-rgb) / .12); border: 1px solid rgb(var(--gold-rgb) / .45);
+  color: rgb(var(--gold-ink-rgb)); background: rgb(var(--gold-rgb) / .12); border: 1px solid rgb(var(--gold-rgb) / .45);
 }
 
 /* the sheet ------------------------------------------------------------------ */

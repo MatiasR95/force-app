@@ -87,7 +87,7 @@
   --grad-dark-stage: radial-gradient(125% 90% at 72% 8%, rgb(var(--stage-in-rgb)) 0%, rgb(var(--stage-out-rgb)) 70%);
   --grad-gold-rule:  linear-gradient(180deg,var(--gold-deep),var(--gold) 18%,var(--gold) 82%,var(--gold-deep));
   --grad-gold-fill:  linear-gradient(90deg,var(--gold),var(--gold-deep));
-  --grad-photo:      linear-gradient(180deg, rgba(0,0,0,0.30) 0%, rgba(0,0,0,0.40) 45%, rgba(0,0,0,0.80) 100%);
+  --grad-photo:      linear-gradient(180deg, rgb(var(--bg-rgb) / 0.10) 0%, rgb(var(--bg-rgb) / 0.30) 45%, rgb(var(--bg-rgb) / 0.85) 100%);
 
   /* ---- Type ---- */
   --font-primary: 'Montserrat', system-ui, sans-serif;
@@ -125,6 +125,8 @@
   --fg-rgb:        20 18 14;
   --bg-rgb:        246 242 234;
   --gold-ink-rgb:  122 92 40;
+  /* re-declared: a custom property that reads another one is resolved where it's written */
+  --grad-photo:    linear-gradient(180deg, rgb(var(--bg-rgb) / 0) 0%, rgb(var(--bg-rgb) / 0.25) 45%, rgb(var(--bg-rgb) / 0.9) 100%);
   --gold-deep-rgb: 122 92 40;
   --surface-1-rgb: 255 253 249;
   --surface-2-rgb: 246 241 232;

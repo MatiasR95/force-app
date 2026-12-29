@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { ExerciseRow } from '../../lib/types'
 import { getActual, saveActual } from '../../lib/store'
 import { doneFor, readPrescription } from '../../lib/done'
@@ -11,10 +11,12 @@ import { SlidersHorizontal, PenLine } from 'lucide-react'
 // one line: a quiet prompt, or — once logged — the correction itself (coach's
 // number struck in chalk, yours in gold). Tapping opens the drum sheet.
 // `showSets` is off inside circuits (the round count sets the series there).
-export function DidField({ ex, dayId, dayLabel, week, showSets = true, compact = false, onSets }: {
+export function DidField({ ex, dayId, dayLabel, week, showSets = true, compact = false, onSets, aside }: {
   ex: ExerciseRow; dayId: string; dayLabel: string; week: number; showSets?: boolean; compact?: boolean
   /** the series drum moved — Entrenar's series rail follows it */
   onSets?: (n: number) => void
+  /** rides at the right of the closed prompt (a circuit row's "la vez pasada") */
+  aside?: ReactNode
 }) {
   const [open, setOpen] = useState(false)
   const [played, setPlayed] = useState(0) // bumps after a save → the mark animates once
@@ -59,11 +61,14 @@ export function DidField({ ex, dayId, dayLabel, week, showSets = true, compact =
           </span>
         </button>
       ) : (
-        <button onClick={() => setOpen(true)}
-          className={`press min-h-[44px] -ml-2 px-2 flex items-center gap-2 font-bold text-white/55 ${compact ? 'mt-1 text-xs' : 'mt-2 text-sm'}`}>
-          <SlidersHorizontal size={compact ? 14 : 16} className="text-gold/70" />
-          {compact ? 'Anotar peso / reps' : 'Ajustar lo que hiciste'}
-        </button>
+        <div className={`flex flex-wrap items-center justify-between gap-x-2 ${compact ? 'mt-1' : 'mt-2'}`}>
+          <button onClick={() => setOpen(true)}
+            className={`press min-h-[44px] -ml-2 px-2 flex items-center gap-2 font-bold text-white/55 ${compact ? 'text-xs' : 'text-sm'}`}>
+            <SlidersHorizontal size={compact ? 14 : 16} className="text-gold/70" />
+            {compact ? 'Anotar peso / reps' : 'Ajustar lo que hiciste'}
+          </button>
+          {aside}
+        </div>
       )}
       <DidSheet open={open} onClose={() => setOpen(false)}
         kicker={`Lo que hiciste · Semana ${week}`} title={ex.name}

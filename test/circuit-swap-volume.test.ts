@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { beatsMark, itemKgDone } from '../src/screens/Entrenar'
+import { beatsMark, bigOneRows, itemKgDone, itemSeriesDone } from '../src/screens/Entrenar'
 import { parseRoutine } from '../src/lib/parser'
 import { ENERO_2026 } from '../src/data/fixtureEnero2026'
 
@@ -17,6 +17,33 @@ describe('volume of a circuit with a swapped lift', () => {
     expect(plan).toBeGreaterThan(0)
     expect(light).toBeLessThan(plan)
     expect(heavy - light).toBeCloseTo(2 * (1000 - 1), 0)
+  })
+})
+
+// A timed block has one "Finalizado" button: it counted as ONE round of kilos.
+describe('a timed block marked once', () => {
+  const timed = { ...item, block: { ...block, timed: true, rounds: 4, exercises: block.exercises.map((e) => ({ ...e, sets: 4, weeks: {} })) } as never }
+  const plain = { ...timed, block: { ...(timed.block as object), timed: false } as never }
+  it('is worth all its rounds', () => {
+    expect(itemKgDone(timed, 1, 1)).toBe(itemKgDone(plain, 1, 4))
+    expect(itemSeriesDone(timed, 1, 1)).toBe(4 * block.exercises.length)
+    expect(itemSeriesDone(timed, 1, 0)).toBe(0)
+  })
+  it('a normal round is one series of each exercise', () => {
+    expect(itemSeriesDone(plain, 1, 2)).toBe(2 * block.exercises.length)
+    expect(itemSeriesDone({ type: 'single', ex, section: 'big' } as never, 1, 3)).toBe(3)
+  })
+})
+
+describe('the Big Ones on the share card', () => {
+  const none = new Set<string>()
+  it('are only the ones trained', () => {
+    expect(bigOneRows([ex], 1, none, () => 3)).toHaveLength(1)
+    expect(bigOneRows([ex], 1, none, () => 0)).toEqual([])
+  })
+  it('go by the lift that was done when it was changed', () => {
+    expect(bigOneRows([ex], 1, none, () => 0, { [ex.id]: { name: 'Prensa', kg: 120, reps: 8 } }))
+      .toEqual([{ name: 'Prensa', detail: '120 kg × 8', record: false }])
   })
 })
 

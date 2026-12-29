@@ -80,10 +80,18 @@ const KEYS = {
   pullNudge: 'force.pullNudgeOff',
 }
 
+// A stored `null`, or a value of the wrong shape (an older build, a half-written key),
+// reads as "nothing stored". Handing it back as-is broke the caller far from here:
+// one null in a map took the whole Inicio down.
 function read<T>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(key)
-    return raw ? (JSON.parse(raw) as T) : fallback
+    if (!raw) return fallback
+    const v = JSON.parse(raw) as unknown
+    if (v == null) return fallback
+    if (Array.isArray(fallback)) return Array.isArray(v) ? (v as T) : fallback
+    if (fallback !== null && typeof fallback === 'object') return typeof v === 'object' && !Array.isArray(v) ? (v as T) : fallback
+    return v as T
   } catch {
     return fallback
   }
@@ -115,7 +123,9 @@ export function relDay(date: string): string {
   if (days === 1) return 'ayer'
   if (days < 7) return `hace ${days} días`
   if (days < 14) return 'hace 1 semana'
-  return `hace ${Math.floor(days / 7)} semanas`
+  if (days < 61) return `hace ${Math.floor(days / 7)} semanas`
+  const months = Math.floor(days / 30.4)
+  return months < 12 ? `hace ${months} meses` : days < 730 ? 'hace más de un año' : `hace ${Math.floor(days / 365)} años`
 }
 
 // ---- identity -------------------------------------------------------------
@@ -647,6 +657,9 @@ export interface LastDone {
    *  that exact series — a member working up 100 → 105 → 107,5 needs to beat the
    *  third series' 107,5, not the exercise's average. Older records have none. */
   perSet?: Record<string, SetActual>
+  /** the lift that was trained in this slot: a variation week swaps it, and a coach who
+   *  inserts a row moves every id below it. Older snapshots have none. */
+  n?: string
 }
 type LastDoneMap = Record<string, LastDone>
 export const getLastDone = (exerciseId: string): LastDone | undefined =>
@@ -654,6 +667,13 @@ export const getLastDone = (exerciseId: string): LastDone | undefined =>
 export function setLastDone(exerciseId: string, v: LastDone): void {
   const m = read<LastDoneMap>(KEYS.lastDone, {})
   m[exerciseId] = v
+  write(KEYS.lastDone, m)
+}
+/** Take back a snapshot made today (its series were all unmarked). */
+export function dropLastDone(exerciseId: string): void {
+  const m = read<LastDoneMap>(KEYS.lastDone, {})
+  if (m[exerciseId]?.date !== localDate()) return
+  delete m[exerciseId]
   write(KEYS.lastDone, m)
 }
 
@@ -667,6 +687,8 @@ export interface SessionProgress {
   i: number
   done: Record<string, number>
   week?: number          // so the app can reopen Entrenar on the right week
+  dayLabel?: string      // "DÍA 1" and its Big One: enough to log the session once
+  bigOne?: string        // the plan it belongs to is gone (closeSessionOfOldPlan)
   ts?: string            // ISO of the last write — drives the 45-min resume window
   prHits?: string[]      // exercise ids that set a PR (drives the finish celebration)
   prCards?: ShareData[]  // shareable "récord" cards earned this session
@@ -738,6 +760,23 @@ export function closeAbandonedSession(
   if (!getCheckins().includes(p.date)) addCheckin(p.date)
   clearSessionProgress()
   return entry
+}
+
+/**
+ * The coach loaded a new plan while an earlier session was still unfinished. The reset
+ * retires `progress` with the rest of the old plan, so the "¿Cerramos el Día 3?" card
+ * would have nothing left to register: that day of training was lost. It is logged for
+ * its own date first, before the old plan goes. Ticking only the warm-up is not a session.
+ */
+export function closeSessionOfOldPlan(): SessionLog | null {
+  const p = getSessionProgress()
+  if (!p || p.date === localDate()) return null
+  if (!Object.entries(p.done ?? {}).some(([k, n]) => k !== 'warmup' && n > 0)) return null
+  const n = /^d(\d+)/.exec(p.dayId)?.[1]
+  return closeAbandonedSession({
+    id: p.dayId, label: p.dayLabel ?? (n ? `DÍA ${n}` : 'Sesión'),
+    blocks: p.bigOne ? [{ tag: 'big', exercises: [{ name: p.bigOne }] }] : [],
+  })
 }
 
 /** Minutes since the in-progress session was last touched (Infinity if none). */

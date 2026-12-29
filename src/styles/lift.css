@@ -1,0 +1,45 @@
+/* "Tu historia" (components/lift/LiftStory): one lift across every cycle. */
+
+.story-top {
+  font-weight: 900; font-size: 1.45rem; line-height: 1.1; letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.story-top small { font-size: .8rem; font-weight: 700; letter-spacing: 0; color: rgb(var(--fg-rgb) / .6); }
+
+/* the line is a slider: horizontal drags are its own, vertical ones scroll the sheet */
+.story-line { display: block; width: 100%; height: auto; overflow: visible; touch-action: pan-y; cursor: pointer; outline-offset: 4px; }
+.story-cursor { transition: transform var(--dur-1) var(--ease-out); }
+.story-line[data-held] .story-cursor { transition-duration: .06s; }
+.story-ring { fill: rgb(var(--gold-rgb) / .2); transform-box: fill-box; transform-origin: center; transition: transform .28s var(--ease-spring); }
+.story-line[data-held] .story-ring { transform: scale(1.7); }
+
+.story-bests { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.6rem, 1fr)); gap: .5rem; }
+.story-best {
+  padding: .65rem .7rem; border-radius: 12px;
+  background: rgb(var(--fg-rgb) / .045); border: 1px solid rgb(var(--fg-rgb) / .08);
+  animation: storyIn .42s var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 45ms + 120ms);
+}
+@keyframes storyIn { from { opacity: 0; transform: translateY(8px); } }
+
+/* Texto grande on a small phone: the extras step aside before anything overlaps */
+.story, .lift-list { container-type: inline-size; }
+.story-side { text-align: right; }
+.story-axis { display: flex; justify-content: space-between; gap: .5rem; }
+.story-axis > * { white-space: nowrap; }
+@container (max-width: 17rem) {
+  .story-side { text-align: left; }
+  .story-axis { flex-wrap: wrap; }
+  .story-diff { order: 3; width: 100%; white-space: normal; }
+  .story-bests { grid-template-columns: 1fr; }
+  .story-best { display: flex; align-items: baseline; justify-content: space-between; padding: .55rem .7rem; }
+  .lift-spark { display: none; }
+}
+
+/* a full-width list row answers the finger with light, not by shrinking */
+.press-row { transition: background-color .2s ease; }
+.press-row:active { background: rgb(var(--fg-rgb) / .06); transition-duration: 0s; }
+
+@media (prefers-reduced-motion: reduce) {
+  .story-best { animation: none; }
+  .story-cursor, .story-ring { transition: none; }
+}

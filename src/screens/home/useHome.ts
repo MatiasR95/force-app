@@ -6,7 +6,7 @@ import { nextFeriado } from '../../lib/feriados'
 import { coachTip } from '../../lib/coachTips'
 import { liftOfWeek } from '../../lib/week'
 import { liftName, liftSpec } from '../../components/TechniqueChips'
-import { currentStreakWeeks, recentWeeks, weekStartOf, daysTrainedInWeek } from '../../lib/metrics'
+import { currentStreakWeeks, recentWeeks, weekStartOf, daysTrainedInWeek, dayWork } from '../../lib/metrics'
 import {
   getClientName, getCheckins, getMaxStreak, localDate,
   isBirthdayToday, bodyweightAgeDays, getBodyweight, getSessions, getBirthday, getToken,
@@ -91,8 +91,7 @@ export function useHome(routine: Routine, suggestedDay: number, week: number, on
   ), [day, trainedToday, !!pullPlan, nudgeOff, turnoDias?.join(), pullRev, routine])
 
   // the day's shape, for readouts: work exercises and work sets (ramps excluded)
-  const work = (day?.blocks ?? []).filter((b) => b.tag !== 'warmup' && b.tag !== 'ramp').flatMap((b) => b.exercises)
-  const series = work.reduce((n, e) => n + (e.isWarmupRamp ? 0 : e.sets ?? 0), 0)
+  const { exercises: work, series } = dayWork(day ?? { blocks: [] }, week)
 
   // ONE attention slot. The cuota no longer competes for it: it has its own
   // always-on summary now, which goes quiet on the member's birthday.

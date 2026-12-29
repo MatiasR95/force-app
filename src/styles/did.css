@@ -16,10 +16,10 @@
   fill: none; stroke: rgb(var(--fg-rgb) / .62); stroke-width: 1.6; stroke-linecap: round;
   stroke-dasharray: 1; stroke-dashoffset: 0;
 }
-.fix-did { color: rgb(var(--gold-rgb)); font-weight: 900; white-space: nowrap; }
+.fix-did { color: rgb(var(--gold-ink-rgb)); font-weight: 900; white-space: nowrap; }
 .fix-delta {
   align-self: center; border-radius: 9999px; padding: .05em .45em; font-size: .72em; font-weight: 900;
-  background: rgb(var(--gold-rgb) / .15); color: rgb(var(--gold-rgb));
+  background: rgb(var(--gold-rgb) / .15); color: rgb(var(--gold-ink-rgb));
 }
 .fix-delta[data-down] { background: rgb(var(--fg-rgb) / .08); color: rgb(var(--fg-rgb) / .55); }
 
@@ -38,7 +38,7 @@
 .did-seal {
   display: inline-flex; align-items: center; gap: .3em; border-radius: 9999px;
   padding: .12em .55em; font-size: .56rem; font-weight: 900; letter-spacing: .08em; text-transform: uppercase;
-  color: rgb(var(--gold-rgb)); border: 1px solid rgb(var(--gold-rgb) / .45); background: rgb(var(--gold-rgb) / .08);
+  color: rgb(var(--gold-ink-rgb)); border: 1px solid rgb(var(--gold-rgb) / .45); background: rgb(var(--gold-rgb) / .08);
 }
 
 /* ---- drum wheels ------------------------------------------------------------ */
@@ -64,7 +64,7 @@
   color: rgb(var(--fg-rgb) / .9); transform-origin: 50% 50%; will-change: transform, opacity;
   -webkit-tap-highlight-color: transparent;
 }
-.drum-item[data-on] { color: rgb(var(--gold-rgb)); }
+.drum-item[data-on] { color: rgb(var(--gold-ink-rgb)); }
 /* the coach's number: a small chalk dot riding on it, so you can always roll back */
 .drum-num { position: relative; }
 .drum-item[data-plan] .drum-num::after {
@@ -75,7 +75,7 @@
 .drum-input {
   position: absolute; inset-inline: .25rem; top: 50%; translate: 0 -50%; height: var(--drum-item);
   border-radius: .7rem; background: rgb(var(--surface-3-rgb)); border: 1px solid rgb(var(--gold-rgb) / .6);
-  text-align: center; font-weight: 900; font-size: 1.55rem; color: rgb(var(--gold-rgb)); outline: none;
+  text-align: center; font-weight: 900; font-size: 1.55rem; color: rgb(var(--gold-ink-rgb)); outline: none;
   font-variant-numeric: tabular-nums;
 }
 

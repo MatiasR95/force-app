@@ -80,7 +80,9 @@ function timeLabel(r: ReturnType<typeof resolveWeek>): string {
 export function setsReps(ex: ExerciseRow, week = 1): string {
   if (ex.isWarmupRamp) {
     const ord = ex.setOrdinal ? `${ex.rampPos ?? ex.setOrdinal}ª` : 'aprox'
-    return `${ord} · ${ex.repsRaw || (ex.reps != null ? String(ex.reps) : '—')}`
+    const reps = ex.repsRaw || (ex.reps != null ? String(ex.reps) : '—')
+    // "1ª · 6 · 15 kg" read as three loose numbers
+    return `${ord} · ${/^\d+$/.test(reps.trim()) ? `${reps.trim()} ${reps.trim() === '1' ? 'rep' : 'reps'}` : reps}`
   }
   const r = resolveWeek(ex, week)
   // timed HIIT/isometrics: show the WEEK's work-time (Semana 6 = 25″, not the base 20″)
@@ -106,9 +108,9 @@ export function repsText(ex: ExerciseRow, week = 1): string {
 export function loadText(ex: ExerciseRow, week = 1): string {
   const load = resolveWeek(ex, week).load
   const plan = resolveWeek(ex, week).planKg
-  // a different load per block of series: "50 → 45 kg /lado"
-  if (plan) return `${plan.filter((k, i) => k !== plan[i - 1]).map((k) => k.toLocaleString('es-AR')).join(' → ')} kg${load.perSide ? ' /lado' : ''}`
-  if (load.value != null) return `${load.shown ?? load.value.toLocaleString('es-AR')} kg${load.perSide ? ' /lado' : ''}`
+  // a different load per block of series: "50 → 45 kg/lado"
+  if (plan) return `${plan.filter((k, i) => k !== plan[i - 1]).map((k) => k.toLocaleString('es-AR')).join(' → ')} kg${load.perSide ? '/lado' : ''}`
+  if (load.value != null) return `${load.shown ?? load.value.toLocaleString('es-AR')} kg${load.perSide ? '/lado' : ''}`
   // a short load written in words stays whole: "Mini-Band Negra", "KB Verde Banda Azul",
   // "Rosa (en tobillos)" lost everything but the colour
   if (load.band && load.raw.length <= 26 && !/\d/.test(load.raw)) return load.raw.replace(/[.\s]+$/, '').replace(/^\S/, (c) => c.toUpperCase())

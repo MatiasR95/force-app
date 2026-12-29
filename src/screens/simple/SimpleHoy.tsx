@@ -36,7 +36,7 @@ export function SimpleHoy({ routine, week, suggestedDay, onTrain }: {
 
   return (
     <div className="px-4 pt-4 pb-8">
-      <p className="text-white/60 text-base capitalize">{TODAY()}</p>
+      <p className="text-white/60 text-base first-letter:uppercase">{TODAY()}</p>
       <h2 className="heading text-3xl text-white mt-1">{day.label.replace('DÍA', 'Día')}</h2>
       {name && <p className="text-gold text-lg font-black mt-1">¡Dale, {name}!</p>}
 

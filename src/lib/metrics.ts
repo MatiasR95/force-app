@@ -1,23 +1,24 @@
 import type { Routine, RoutineDay, ExerciseRow, MovementPattern } from './types'
 import { DEFAULT_BAR_KG } from './plates'
-import { matchRecordLift } from './records'
+import { matchRecordLift, recordKg, recordTotal } from './records'
+import { liftOfWeek, resolveWeek, seriesTarget } from './week'
+import { detectImpl } from './exerciseMotion'
 
 // ---------------------------------------------------------------------------
 // S&C metrics. All computed from the routine + the client's own logs — no
 // external data. Assumptions are explicit and surfaced in the UI ("cómo se
 // calcula"): bar = 20 kg; "x lado" = value loaded on each side.
+//
+// Everything read from the plan takes a WEEK. A row's own reps/sets/load are its
+// week 1; reading them directly kept the Panel on the first week of the cycle for
+// two months while the plan (and the member) moved on.
 // ---------------------------------------------------------------------------
 
-const isBarbell = (e: ExerciseRow): boolean =>
-  (e.section === 'big' || e.section === 'ramp') &&
-  (e.pattern === 'squat' || e.pattern === 'hinge' || e.pattern === 'push' || e.pattern === 'pull')
-
-/** Total external load moved per rep, in kg. */
-export function exerciseLoadKg(e: ExerciseRow, barKg = DEFAULT_BAR_KG): number {
-  const v = e.load.value
-  if (v == null) return 0
-  const external = e.load.perSide ? v * 2 : v
-  return external + (isBarbell(e) && e.load.perSide ? barKg : 0)
+/** Total external load moved per rep, in kg. Same rule as a session's kilos and the
+ *  records board: the bar counts when the lift is done with one. */
+export function exerciseLoadKg(e: ExerciseRow, week = 1, barKg = DEFAULT_BAR_KG): number {
+  const r = resolveWeek(e, week)
+  return r.load.value == null ? 0 : recordKg(r.load.value, r.load.perSide, detectImpl(r.name) === 'barbell', barKg)
 }
 
 /** Epley estimated 1RM from a single set. */
@@ -26,22 +27,45 @@ export function epley1RM(totalKg: number, reps: number): number {
   return totalKg * (1 + reps / 30)
 }
 
-const setsOf = (e: ExerciseRow): number => e.sets ?? 1
-const repsOf = (e: ExerciseRow): number => e.reps ?? 0
-
-/** Volume load (tonnage) for one exercise = load × reps × sets. */
-export function exerciseTonnage(e: ExerciseRow, barKg = DEFAULT_BAR_KG): number {
-  return exerciseLoadKg(e, barKg) * repsOf(e) * setsOf(e)
+/** Series a row asks for in a week (a per-series scheme is as many as it lists). */
+export function seriesOf(e: ExerciseRow, week = 1): number {
+  const r = resolveWeek(e, week)
+  return r.plan?.length || r.sets || 1
 }
 
-export function dayTonnage(day: RoutineDay, barKg = DEFAULT_BAR_KG): number {
-  return day.blocks
-    .flatMap((b) => b.exercises)
-    .reduce((sum, e) => sum + exerciseTonnage(e, barKg), 0)
+/** The working series of a day (approach sets and the warm-up don't count): the one
+ *  number Inicio, Hoy and Plan all show. */
+export function dayWork(day: Pick<RoutineDay, 'blocks'>, week = 1): { exercises: ExerciseRow[]; series: number } {
+  const exercises = day.blocks.filter((b) => b.tag !== 'warmup' && b.tag !== 'ramp').flatMap((b) => b.exercises)
+  return { exercises, series: exercises.reduce((n, e) => n + (e.isWarmupRamp ? 0 : seriesOf(e, week)), 0) }
 }
 
-export function routineTonnage(r: Routine, barKg = DEFAULT_BAR_KG): number {
-  return r.days.reduce((s, d) => s + dayTonnage(d, barKg), 0)
+/** Volume load (tonnage) for one exercise in a week: kilos × reps, series by series. */
+export function exerciseTonnage(e: ExerciseRow, week = 1, barKg = DEFAULT_BAR_KG): number {
+  const r = resolveWeek(e, week)
+  const bar = detectImpl(r.name) === 'barbell'
+  let kg = 0
+  for (let i = 0; i < seriesOf(e, week); i++) {
+    const t = seriesTarget(r, i)
+    if (t.kg != null) kg += recordKg(t.kg, r.load.perSide, bar, barKg) * (t.reps ?? 0)
+  }
+  return kg
+}
+
+export function dayTonnage(day: RoutineDay, week = 1, barKg = DEFAULT_BAR_KG): number {
+  return day.blocks.flatMap((b) => b.exercises).reduce((sum, e) => sum + exerciseTonnage(e, week, barKg), 0)
+}
+
+/** One week of the plan. */
+export function routineTonnage(r: Routine, week = 1, barKg = DEFAULT_BAR_KG): number {
+  return r.days.reduce((s, d) => s + dayTonnage(d, week, barKg), 0)
+}
+
+/** The whole cycle, each week at its own loads. */
+export function cycleTonnage(r: Routine, barKg = DEFAULT_BAR_KG): number {
+  let kg = 0
+  for (let w = 1; w <= Math.max(1, r.totalWeeks || 1); w++) kg += routineTonnage(r, w, barKg)
+  return kg
 }
 
 // ---- lifetime tonnage (the Panel odometer) ---------------------------------
@@ -112,22 +136,24 @@ const BIG_THREE_GROUP: Record<string, BigThreeGroup> = {
 }
 const BIG_THREE_ORDER: BigThreeGroup[] = ['squat', 'deadlift', 'bench']
 
-export function bigThreeE1RM(r: Routine, barKg = DEFAULT_BAR_KG): BigLiftE1RM[] {
+export function bigThreeE1RM(r: Routine, week = 1, barKg = DEFAULT_BAR_KG): BigLiftE1RM[] {
   const best = new Map<BigThreeGroup, BigLiftE1RM>()
   for (const day of r.days) {
     for (const b of day.blocks) {
       // warm-up ramps are approach sets, not a strength number
       if (b.tag === 'ramp' || b.tag === 'warmup') continue
-      for (const e of b.exercises) {
+      for (const row of b.exercises) {
+        const e = liftOfWeek(row, week)
         const lift = matchRecordLift(e.name)
         const group = lift ? BIG_THREE_GROUP[lift] : undefined
-        if (!group) continue
-        const kg = exerciseLoadKg(e, barKg)
-        const e1 = epley1RM(kg, repsOf(e))
-        if (e1 <= 0) continue
-        const prev = best.get(group)
-        if (!prev || e1 > prev.e1rm) {
-          best.set(group, { name: e.name, slug: e.slug, topSetKg: kg, reps: repsOf(e), e1rm: e1 })
+        if (!lift || !group) continue
+        const p = resolveWeek(row, week)
+        for (let i = 0; i < seriesOf(row, week); i++) {
+          const t = seriesTarget(p, i)
+          if (t.kg == null) break
+          const kg = recordTotal(lift, t.kg, p.load.perSide, detectImpl(e.name) === 'barbell', barKg)
+          const e1 = epley1RM(kg, t.reps ?? 0)
+          if (e1 > (best.get(group)?.e1rm ?? 0)) best.set(group, { name: e.name, slug: e.slug, topSetKg: kg, reps: t.reps ?? 0, e1rm: e1 })
         }
       }
     }
@@ -136,14 +162,14 @@ export function bigThreeE1RM(r: Routine, barKg = DEFAULT_BAR_KG): BigLiftE1RM[] 
 }
 
 /** Working sets per movement pattern (excludes warm-up ramp). */
-export function weeklySetVolume(r: Routine): Record<MovementPattern, number> {
+export function weeklySetVolume(r: Routine, week = 1): Record<MovementPattern, number> {
   const acc: Record<MovementPattern, number> = {
     squat: 0, hinge: 0, push: 0, pull: 0, core: 0, carry: 0, other: 0,
   }
   for (const day of r.days)
     for (const b of day.blocks)
       if (b.tag !== 'ramp' && b.tag !== 'warmup')
-        for (const e of b.exercises) acc[e.pattern] += setsOf(e)
+        for (const e of b.exercises) if (!e.isWarmupRamp) acc[liftOfWeek(e, week).pattern] += seriesOf(e, week)
   return acc
 }
 

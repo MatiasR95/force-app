@@ -2,11 +2,12 @@ import type { Routine } from '../lib/types'
 import type { MovementPattern } from '../lib/types'
 import { StatHero, Spine } from '../components/ui'
 import {
-  bigThreeE1RM, weeklySetVolume, routineTonnage, attendanceThisMonth, currentStreakWeeks, fmtTonnage, fmtKg,
+  bigThreeE1RM, weeklySetVolume, cycleTonnage, attendanceThisMonth, currentStreakWeeks, fmtTonnage, fmtKg,
   lifetimeKg, tonnageComparison,
 } from '../lib/metrics'
 import { PATTERN_LABEL } from '../lib/media'
 import { getCheckins, getSessions, getMyRecords } from '../lib/store'
+import { memberCurrentWeek, planWeek } from '../lib/week'
 import { epley1RM, liftLabel } from '../lib/records'
 import { useId, useState } from 'react'
 import { Medallero } from '../components/Medallero'
@@ -15,6 +16,7 @@ import { Reveal, useInView } from '../components/Reveal'
 import { CountUp } from '../components/NumberTicker'
 import { Flame, TrendingUp, Dumbbell, Activity, LineChart, ArrowUp, Award, Trophy, PenLine, ChevronDown } from 'lucide-react'
 import { DoneLog } from '../components/did/DoneBits'
+import { LiftList } from '../components/lift/LiftStory'
 import { useFriccion } from '../lib/useFriccion'
 import { Records } from './Records'
 import { TuAnio } from '../components/fiestas/TuAnio'
@@ -34,7 +36,7 @@ export function Dashboard({ routine, view = 'progreso', onView }: {
           options={[['progreso', 'Progreso', <TrendingUp key="p" size={15} />], ['hecho', 'Hecho', <PenLine key="h" size={15} />], ['records', 'Récords', <Trophy key="r" size={15} />]]} />
       </div>
       <div key={view} className="swap-in mt-5">
-        {view === 'records' ? <Records embedded /> : view === 'hecho' ? <DoneLog routine={routine} /> : velo ? (
+        {view === 'records' ? <Records embedded /> : view === 'hecho' ? <Hecho routine={routine} /> : velo ? (
           <div className="friccion-velo friccion-velo-arriba">
             <div className="friccion-velo-fondo" aria-hidden><Progreso routine={routine} /></div>
             <div className="friccion-velo-texto">
@@ -45,6 +47,22 @@ export function Dashboard({ routine, view = 'progreso', onView }: {
         ) : <Progreso routine={routine} />}
       </div>
     </div>
+  )
+}
+
+/** Lo que hiciste: cada ejercicio con su historia, y abajo lo que cambiaste del plan. */
+function Hecho({ routine }: { routine: Routine }) {
+  return (
+    <>
+      <Reveal>
+        <SectionTitle icon={<LineChart size={14} />}>Tus ejercicios</SectionTitle>
+        <LiftList />
+      </Reveal>
+      <div className="mt-7">
+        <SectionTitle icon={<PenLine size={14} />}>Lo que ajustaste del plan</SectionTitle>
+        <DoneLog routine={routine} />
+      </div>
+    </>
   )
 }
 
@@ -76,9 +94,11 @@ function Progreso({ routine }: { routine: Routine }) {
   const sessions = getSessions()
   const asistencia = attendanceThisMonth(checkins)
   const racha = currentStreakWeeks(checkins)
-  const big = bigThreeE1RM(routine)
-  const vol = weeklySetVolume(routine)
-  const tonnage = routineTonnage(routine)
+  // the plan as it stands THIS week, not as it was on week 1
+  const week = planWeek(routine, memberCurrentWeek(routine))
+  const big = bigThreeE1RM(routine, week)
+  const vol = weeklySetVolume(routine, week)
+  const tonnage = cycleTonnage(routine)
   const month = new Date().toLocaleDateString('es-AR', { month: 'long' })
 
   const patterns = (Object.entries(vol) as Array<[MovementPattern, number]>)
