@@ -1,0 +1,84 @@
+<!doctype html>
+<!-- Print pieces of the Reglamento (poster, stickers) and its link preview. Not part of the app build.
+     Export: npm run dev, then py docs/reglamento/exportar.py -->
+<html lang="es-AR"><head><meta charset="utf-8"><title>Impresos del reglamento</title>
+<style>
+@page { size: 210mm 297mm; margin: 0 }
+html, body { background: #fff !important; font-size: 16px !important; overflow: visible !important }
+* { -webkit-print-color-adjust: exact; print-color-adjust: exact }
+[data-pieza]:not(.va) { display: none !important }
+h1, h2 { text-wrap: initial !important }
+.x { font-family: Archivo; font-weight: 900; font-stretch: 125%; text-transform: uppercase; line-height: .94; letter-spacing: -.015em }
+.logo { display: flex; align-items: center }
+/* poster */
+#cartel { position: relative; width: 210mm; height: 297mm; overflow: hidden; background: #f5f4f2; color: #0e0e0f }
+#cartel .n { position: absolute; inset: 0 0 auto; height: 176mm; background: radial-gradient(80% 60% at 72% 42%, #2a2415, #000 72%); clip-path: polygon(0 0, 100% 0, 100% 153mm, 0 100%) }
+#cartel canvas { position: absolute; left: 32mm; top: -4mm; width: 190mm; height: 176mm; clip-path: polygon(0 0, 100% 0, 100% 156.5mm, 0 176mm) }
+#cartel .logo { position: absolute; left: 14mm; top: 14mm; gap: 3.2mm; color: #fff } #cartel .emb { height: 9mm; color: #c6ae78 } #cartel .wor { height: 5.6mm }
+#cartel .tit { position: absolute; left: 14mm; top: 103mm; color: #fff }
+#cartel h1 { font-size: 20.4mm; margin-top: 4mm } #cartel h1 span { display: block }
+.peg { display: inline-block; font: 800 4.4mm/1 Archivo; font-stretch: 112%; background: #c6ae78; color: #0e0e0f; padding: 2.2mm 4mm; border-radius: 9mm; border: .6mm solid #fff; transform: rotate(-3deg) }
+.pal { color: #dcc898 } /* flat: a gradient clipped to text prints with a hairline box */
+#cartel .qr1 { position: absolute; left: 14mm; top: 184mm; width: 68mm } #cartel .qr1 img { width: 68mm; display: block }
+#cartel .qr1 p { font: 800 5mm/1.2 Archivo; font-stretch: 112%; margin-top: 4.5mm }
+#cartel .qr1 i { display: block; white-space: nowrap; font: 700 5.7mm/1 Caveat; color: #7d5f31; margin-top: 2mm }
+#cartel ol { position: absolute; left: 93mm; top: 172mm; width: 105mm }
+#cartel li { display: flex; gap: 4mm; align-items: center; padding: 1.85mm 0; border-bottom: .25mm solid rgb(14 14 15 / .16); font: 500 3.75mm/1.3 Montserrat } #cartel li:last-child { border: 0 }
+#cartel li b { display: block; font: 900 4.7mm/1.15 Archivo; font-stretch: 122% }
+#cartel li u { flex: none; width: 5.4mm; height: 10.5mm; border-radius: 1.3mm; background: var(--c) }
+#cartel .pie { position: absolute; inset: auto 0 0; height: 21mm; background: #c6ae78; clip-path: polygon(0 7mm, 100% 0, 100% 100%, 0 100%); display: flex; justify-content: space-between; align-items: end; padding: 0 14mm 5mm; color: #0e0e0f; font: 700 3.7mm/1 Montserrat }
+/* stickers: 6 of 90 x 90 mm on an A4, thin cut marks */
+#stickers { width: 210mm; height: 297mm; padding: 10mm 12mm; display: grid; grid-template-columns: 90mm 90mm; grid-auto-rows: 90mm; gap: 3.5mm 6mm; background: #fff }
+.st { position: relative; overflow: hidden; border-radius: 5mm; outline: .15mm dashed #999; outline-offset: 1.2mm; color: var(--f); background: var(--b) }
+.st .corte { position: absolute; inset: 0; background: var(--b2); clip-path: polygon(0 47%, 100% 36%, 100% 100%, 0 100%) }
+.st canvas { position: absolute; right: -9mm; top: -4mm; width: 55mm; height: 49mm } .st.e-orden canvas { right: -8mm; top: 3mm; width: 53mm; height: 44mm }
+.st h2 { position: absolute; left: 6mm; top: 7mm; font-size: 5.4mm; line-height: 1.02; width: 40mm } 
+.st .q { position: absolute; left: 6mm; bottom: 6mm; width: 38mm; height: 38mm; padding: 2.5mm; background: #fff; border-radius: 3mm } .st .q img { width: 100%; display: block }
+.st p { position: absolute; left: 49mm; right: 5mm; bottom: 17mm; font: 600 3.35mm/1.38 Montserrat; color: var(--f2) }
+.st .logo { position: absolute; left: 49mm; bottom: 6.5mm; gap: 1.6mm; color: var(--f2) } .st .emb { height: 4.4mm; color: var(--e) } .st .wor { height: 2.8mm }
+/* link preview 1200 x 630 */
+#og { position: relative; width: 1200px; height: 630px; overflow: hidden; background: radial-gradient(70% 90% at 74% 45%, #2a2415, #000 72%); color: #fff }
+#og canvas { position: absolute; left: 440px; top: -30px; width: 800px; height: 690px } #og .logo { position: absolute; left: 60px; top: 54px; gap: 14px } #og .emb { height: 42px; color: #c6ae78 } #og .wor { height: 26px }
+#og .tit { position: absolute; left: 60px; top: 262px } #og h1 { font-size: 88px; margin-top: 22px } #og h1 span { display: block } #og .peg { font-size: 23px; padding: 12px 20px; border-width: 3px }
+#og p { font: 600 27px/1.4 Montserrat; margin-top: 22px; color: rgb(255 255 255 / .85) }
+</style></head><body>
+<div id="cartel" data-pieza="cartel"><div class="n"></div><canvas data-esc="tapa" data-w="2300"></canvas><div class="logo"></div>
+  <div class="tit"><span class="peg">Temporada 2027</span><h1 class="x"><span>Reglamento</span><span class="pal">interno</span></h1></div>
+  <div class="qr1"><img src="/reglamento/qr.svg" alt=""><p>Escaneá con la cámara y leelo en tu celu</p><i>también está en la app, en Cuenta</i></div>
+  <ol>
+    <li style="--c:#1d2a4d"><u></u><span><b>Horarios</b>Elegí tu hora y hacela tuya.</span></li>
+    <li style="--c:#1d2a4d"><u></u><span><b>Puntualidad</b>Podés entrar 15 minutos antes.</span></li>
+    <li style="--c:#b5832a"><u></u><span><b>Feriados</b>Avisamos en el grupo al menos 5 días antes.</span></li>
+    <li style="--c:#b5832a"><u></u><span><b>Cuota</b>Del 1 al 10. También si te vas de vacaciones.</span></li>
+    <li style="--c:#1d6b48"><u></u><span><b>Orden y limpieza</b>Todo lo que usás vuelve a su lugar.</span></li>
+    <li style="--c:#1d6b48"><u></u><span><b>Tu plan</b>Es personal mientras lo cuides.</span></li>
+    <li style="--c:#141414"><u></u><span><b>El método</b>Fuerza para vivir mejor.</span></li>
+  </ol>
+  <div class="pie"><span>Gracias por ser parte de Force.</span><span>@force.ok</span></div>
+</div>
+<div id="stickers" data-pieza="stickers"></div>
+<div id="og" data-pieza="og"><canvas data-esc="tapa" data-w="1600"></canvas><div class="logo"></div><div class="tit"><span class="peg">Temporada 2027</span><h1 class="x"><span>Reglamento</span><span class="pal">interno</span></h1><p>Siete acuerdos para que cada<br>turno en Force salga bien.</p></div></div>
+<script type="module">
+import '/src/reglamento/reglamento.css'
+import { Taller } from '/src/reglamento/taller.ts'
+const pieza = new URLSearchParams(location.search).get('pieza') || 'cartel'
+const D = [
+  ['orden', 'Todo vuelve a su lugar', 'Discos, barras y mancuernas. Gracias por dejarlo listo para quien sigue.', '/docs/reglamento/qr-orden.svg', '#c6ae78,#0e0e0f,#0e0e0f,#fff,#c6ae78'],
+  ['cuota', 'Tu cuota guarda tu lugar', 'Se paga del 1 al 10, también si te vas de vacaciones.', '/docs/reglamento/qr-cuota.svg', '#f5f4f2,#c6ae78,#0e0e0f,#0e0e0f,#0e0e0f'],
+  ['tapa', 'El reglamento, en tu celu', 'Horarios, feriados, cuota y orden. Escaneá y listo.', '/reglamento/qr.svg', '#0b0a07,#f5f4f2,#fff,#0e0e0f,#7d5f31'],
+]
+document.getElementById('stickers').innerHTML = [...D, ...D].map(([e, t, p, q, c]) => { const [b, b2, f, f2, a] = c.split(',')
+  return `<div class="st e-${e}" style="--b:${b};--b2:${b2};--f:${f};--f2:${f2};--e:${a}"><div class="corte"></div><canvas data-esc="${e}" data-w="900"></canvas><h2 class="x">${t}</h2><div class="q"><img src="${q}" alt=""></div><p>${p}</p><div class="logo"></div></div>` }).join('')
+document.querySelector(`#${pieza}`).classList.add('va')
+const html = new DOMParser().parseFromString(await (await fetch('/reglamento/index.html')).text(), 'text/html')
+document.querySelectorAll('.logo').forEach((l) => { l.innerHTML = html.querySelector('.marca').innerHTML })
+await document.fonts.ready
+const t = new Taller(true)
+document.querySelectorAll(`#${pieza} canvas`).forEach((c) => {
+  const r = c.getBoundingClientRect(); c.width = +c.dataset.w; c.height = Math.round(c.width * r.height / r.width)
+  const id = c.dataset.esc
+  t.pintar(id, c.getContext('2d'), c.width, c.height, { p: id === 'tapa' ? 0 : .62, k: 1, tx: 0, ty: 0, aire: 1.02, guardados: [0, 0, 0, 0] })
+})
+await Promise.all([...document.images].map((i) => i.decode().catch(() => 0)))
+document.title = 'listo'
+</script></body></html>

@@ -49,6 +49,11 @@ see `.claude/launch.json`. For terminal commands, prefix PATH:
   exported 1080×1920 PNG, so they can't differ. No emoji in images; content inside Instagram's safe zones;
   the file is built before the tap so iOS `navigator.share` keeps its permission. QA at `/share-lab.html`.
   **Tu año en FORCE** (yearly story + poster + MP4 video): `src/lib/yearRecap.ts`, `src/components/year/`.
+- **Reglamento interno** (Dec 2026, "La Barra"): a public page of its own, `/force-app/reglamento/` (second Vite entry
+  `reglamento/index.html`, code in `src/reglamento/`, three.js + vanilla TS, no React). Linked from Cuenta and Modo Simple.
+  All the copy lives in the HTML. Kept out of the app's precache (`vite.config.ts`). `?sala` = self-playing loop with QR for a
+  screen at the gym. Prices are never written there. Print pieces + link preview: `docs/reglamento/` (`exportar.py`).
+  New season: change the year in the HTML, in `main.ts` / `Cuenta.tsx` (`force.reglamento`) and in `impresos.html`, then re-export.
 
 ## Screens
 `Inicio` (Dec 2026 "widget stack": sky-glyph greeting + name + one smart line, status rings

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   BadgeCheck, Banknote, CalendarPlus, Check, ChevronDown, ChevronRight, Copy, MessageCircle,
-  RefreshCw, RotateCcw, Users, Clock3, CalendarClock,
+  RefreshCw, ScrollText, RotateCcw, Users, Clock3, CalendarClock,
 } from 'lucide-react'
 import emblem from '../assets/logo/emblem_gold_t.png'
 import { FoilTilt } from '../components/FoilTilt'
@@ -126,6 +126,8 @@ export function Cuenta({ abrirPago = false, onAbierto, onFeriado }: { abrirPago?
       )}
 
       {!!pago?.precios?.length && !meLaPagan && <Precios pago={pago} />}
+
+      <ReglamentoFila />
 
       <p className="mt-7 px-1 text-white/40 text-[0.7rem] leading-relaxed">
         Turnos y cuota salen de lo que cargan los coaches.
@@ -687,6 +689,27 @@ function DemoSwitch() {
         {roles.map(([v, l]) => <button key={v} onClick={() => set({ rol: v })} className={pill(s.rol === v)}>{l}</button>)}
       </div>
     </div>
+  )
+}
+
+/** Way into the Reglamento interno: a public page of its own (src/reglamento), same address as
+ *  the QR at the gym. That page saves the edition read when the member closes the lock. */
+function ReglamentoFila() {
+  const leido = (() => { try { return localStorage.getItem('force.reglamento') === '2027' } catch { return false } })()
+  return (
+    <a href={`${import.meta.env.BASE_URL}reglamento/?desde=app`}
+      onClick={() => { try { sessionStorage.setItem('force.volverA', 'cuenta') } catch { /* no storage: back lands on Inicio */ } }}
+      className="press tap mt-6 w-full card flex items-center gap-3 px-4 py-3.5 text-left">
+      <span className="grid place-items-center h-10 w-10 shrink-0 rounded-[0.8rem] bg-gold/10 text-gold"><ScrollText size={18} /></span>
+      <span className="flex-1 min-w-0">
+        <span className="block text-white font-bold text-[0.92rem]">Reglamento interno</span>
+        <span className="block text-white/55 text-[0.75rem] mt-0.5">Horarios, cuota, feriados y orden</span>
+      </span>
+      {leido
+        ? <span className="shrink-0 inline-flex items-center gap-1 text-white/60 text-[0.72rem] font-semibold"><Check size={14} className="text-gold" /> Leído</span>
+        : <span className="shrink-0 rounded-full bg-gold-fill text-ink px-2 py-[3px] text-[0.62rem] font-black">2027</span>}
+      <ChevronRight size={17} className="text-gold/70 shrink-0" />
+    </a>
   )
 }
 

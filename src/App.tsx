@@ -98,7 +98,11 @@ export default function App() {
   const [savedAt, setSavedAt] = useState<number | null>(null)
   // an app left open overnight must know it's another day even if the sheet didn't change
   const [, setToday] = useState(localDate)
-  const [tab, setTab] = useState<Tab>('inicio')
+  // coming back from the Reglamento (a page of its own, linked in Cuenta) lands on Cuenta again
+  const [tab, setTab] = useState<Tab>(() => {
+    try { return sessionStorage.getItem('force.volverA') === 'cuenta' ? 'cuenta' : 'inicio' } catch { return 'inicio' }
+  })
+  useEffect(() => { try { sessionStorage.removeItem('force.volverA') } catch { /* no storage */ } }, [])
   const [navDir, setNavDir] = useState(0) // -1 back, +1 forward, 0 first paint
   const [panelView, setPanelView] = useState<PanelView>('progreso')
   const [pagarAlAbrir, setPagarAlAbrir] = useState(false) // Cuenta opens on the back of the pass
