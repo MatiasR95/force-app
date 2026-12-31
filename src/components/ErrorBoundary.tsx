@@ -7,7 +7,7 @@ import { RefreshCw, RotateCcw } from 'lucide-react'
 // Used at the root (whole app) and around each screen (so one screen's crash
 // doesn't take down the nav).
 
-interface Props { children: ReactNode; fallbackTitle?: string; onReset?: () => void }
+interface Props { children: ReactNode; fallbackTitle?: string; onReset?: () => void; /** an extra, not a screen: on error it leaves without a word (and calls onReset) */ silent?: boolean }
 interface State { error: Error | null }
 
 export class ErrorBoundary extends Component<Props, State> {
@@ -21,6 +21,7 @@ export class ErrorBoundary extends Component<Props, State> {
     // surface for debugging; never throws
     // eslint-disable-next-line no-console
     console.error('[FORCE] render error:', error, info)
+    if (this.props.silent) this.props.onReset?.()
   }
 
   reset = () => {
@@ -45,6 +46,7 @@ export class ErrorBoundary extends Component<Props, State> {
 
   render() {
     if (!this.state.error) return this.props.children
+    if (this.props.silent) return null
     return (
       <div className="min-h-full flex flex-col items-center justify-center gap-4 px-8 py-16 text-center max-w-[448px] mx-auto">
         <img src={emblem} alt="FORCE" className="h-14 w-14 object-contain opacity-90" />

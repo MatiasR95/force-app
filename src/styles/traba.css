@@ -1,0 +1,88 @@
+/* =============================================================================
+   La traba — the yearly reglamento notice (components/traba). Jan 2027.
+   Flat FORCE gold in both themes: it is the one gold SHEET in the app, so it can't
+   be mistaken for a news Telón. Text in rem (Texto grande); the bar scales with --s.
+   ============================================================================= */
+.tr-root {
+  position: fixed; inset: 0 0 auto 0; z-index: 46; margin: 0 auto; max-width: 448px; overflow: clip;
+  height: var(--app-vh, 100vh); padding-top: var(--safe-top); color: #0e0e0f; --s: 1; --cae: 53px;
+  --oro: #c6ae78; --negro: #0e0e0f;
+}
+.tr-velo { position: absolute; inset: 0; background: rgb(0 0 0 / .74); animation: trVelo .5s var(--ease-out) backwards; transition: opacity .4s; }
+.tr-root[data-sale] .tr-velo { opacity: 0; }
+@keyframes trVelo { from { opacity: 0; } }
+
+.tr-hoja {
+  position: absolute; inset: auto 0 0; outline: none; display: flex; flex-direction: column;
+  max-height: calc(var(--app-vh, 100vh) - var(--safe-top) - 126px * var(--s));
+  animation: trSube .8s cubic-bezier(.2, 1.12, .3, 1) backwards;
+  user-select: none; -webkit-user-select: none;
+}
+@keyframes trSube { from { translate: 0 calc(100% + 190px); } }
+.tr-root[data-sale] .tr-hoja { translate: 0 calc(100% + 190px); transition: translate .45s cubic-bezier(.6, 0, .8, .3); }
+/* cut along the bar; runs past the bottom so the spring's overshoot never shows a gap */
+.tr-oro { position: absolute; inset: 0 0 -3rem; background: var(--oro); clip-path: polygon(0 0, 100% var(--cae), 100% 100%, 0 100%); }
+
+.tr-figura { position: relative; flex: none; height: calc(158px * var(--s)); z-index: 1; }
+.tr-figura canvas { position: absolute; left: 0; top: calc(-190px * var(--s)); width: calc(390px * var(--s)); height: calc(380px * var(--s)); touch-action: none; }
+.tr-guia {
+  position: absolute; left: calc(248px * var(--s)); top: calc(93px * var(--s)); width: calc(132px * var(--s)); text-align: right;
+  font: 700 calc(23px * var(--s)) / 1 'Caveat', cursive; opacity: 0; transition: opacity .3s; pointer-events: none;
+}
+.tr-guia[data-on] { opacity: 1; }
+.tr-guia svg { display: block; width: 28%; margin: 0 28% 0 auto; fill: none; stroke: currentColor; stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; }
+.tr-root[data-chica] .tr-guia { display: none; } /* too small to read: "Acepto" does the job */
+
+.tr-cuerpo {
+  position: relative; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
+  padding: 0 1.4rem calc(1rem + var(--safe-bottom));
+}
+.tr-cuerpo::-webkit-scrollbar { display: none; }
+.tr-texto { animation: trTexto .5s var(--ease-out) backwards; }
+@keyframes trTexto { from { opacity: 0; translate: 0 .9rem; } }
+.tr-n { font-weight: 800; font-size: .875rem; margin-bottom: .45rem; }
+.tr-hoja h2 {
+  font: 900 min(1.65rem, 6.7vw) / .98 'Archivo', 'Montserrat', sans-serif; font-variation-settings: 'wdth' 125;
+  letter-spacing: -.02em; text-transform: uppercase; text-wrap: balance;
+}
+.tr-hoja h2[data-fin] { font-size: min(2.4rem, 11vw); }
+.tr-p { font-weight: 600; font-size: 1rem; line-height: 1.4; margin: .55rem 0 .95rem; text-wrap: pretty; }
+
+.tr-acts { transition: opacity .25s; }
+.tr-root[data-corre] .tr-acts { /* Texto grande on a small phone: the text scrolls, the buttons stay */
+  position: sticky; bottom: calc(-1rem - var(--safe-bottom)); margin: 0 -1.4rem calc(-1rem - var(--safe-bottom)); padding: 1rem 1.4rem calc(1rem + var(--safe-bottom));
+  background: linear-gradient(to top, var(--oro) 88%, rgb(198 174 120 / 0));
+}
+.tr-root[data-corre] .tr-legal { display: block; line-height: 1.25; margin-top: .4rem; }
+.tr-acts[data-fin] { opacity: 0; pointer-events: none; }
+.tr-leer, .tr-dos button {
+  display: flex; align-items: center; justify-content: center; gap: .55rem; width: 100%; border-radius: 99px;
+  min-height: max(48px, 3.1rem); font-size: 1rem; font-weight: 800; transition: scale .18s var(--ease-out); -webkit-tap-highlight-color: transparent;
+}
+.tr-leer { min-height: max(54px, 3.4rem); background: var(--negro); color: #fff; padding: 0 1rem; font-size: min(1rem, 5.6vw); }
+.tr-leer svg { color: var(--oro); flex: none; }
+.tr-leer:active, .tr-dos button:active { scale: .965; }
+.tr-dos { display: flex; gap: .6rem; margin-top: .6rem; }
+.tr-si { box-shadow: inset 0 0 0 2px var(--negro); }
+.tr-hoja:focus-visible { outline: none; box-shadow: none; } /* focused only so the reader starts here */
+.tr-hoja :focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.tr-legal { font-size: .8125rem; font-weight: 600; line-height: 1.4; text-align: center; text-wrap: balance; margin-top: .65rem; }
+
+/* where it lives from now on */
+.tr-seña { position: fixed; left: var(--x); top: var(--y); width: 0; height: 0; z-index: 46; pointer-events: none; }
+.tr-seña i { position: absolute; inset: -2.1rem; border-radius: 50%; border: 3px solid rgb(var(--gold-rgb)); opacity: 0; animation: trOnda 1s cubic-bezier(.16, 1, .3, 1) .1s 2; }
+.tr-seña i + i { animation-delay: .35s; }
+@keyframes trOnda { from { scale: .3; opacity: 1; } to { scale: 1.25; opacity: 0; } }
+.tr-seña b {
+  position: fixed; right: max(1rem, calc(50vw - 224px + 1rem)); bottom: calc(var(--app-vh, 100vh) - var(--y) + 2.6rem);
+  background: #c6ae78; color: #0e0e0f; font-weight: 800; font-size: .9rem; padding: .6rem 1rem; border-radius: .9rem;
+  box-shadow: 0 .8rem 1.6rem -.6rem rgb(0 0 0 / .7); animation: trCartel 3.3s both;
+}
+@keyframes trCartel { 0% { opacity: 0; translate: 0 .8rem; } 9%, 88% { opacity: 1; translate: 0 0; } 100% { opacity: 0; translate: 0 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .tr-velo, .tr-hoja, .tr-texto { animation: none; }
+  .tr-root[data-sale] .tr-hoja { transition: none; }
+  .tr-seña i { display: none; }
+  .tr-seña b { animation: none; }
+}

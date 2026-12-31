@@ -1,9 +1,9 @@
 import './reglamento.css'
 import { FERIADOS } from '../lib/feriados'
 import { formatARS, recargoAcumulado } from '../lib/pagos'
+import { EDICION, LEIDO_KEY } from '../lib/reglamento'
 import type { Escena, Estado, Taller } from './taller'
 
-export const EDICION = '2027'
 const RECARGO = 5000
 const PESOS = [20, 20, 15, 15, 10, 10, 5]
 const $ = <T extends Element = HTMLElement>(q: string, r: ParentNode = document) => r.querySelector<T>(q)!
@@ -224,11 +224,11 @@ function trato(guarda = true) {
   panel('final').meta.k = 1; btnTrato.disabled = true
   $('span', btnTrato).textContent = 'Traba cerrada'; $('[data-hecho]').hidden = false
   barrita.classList.add('cerrada')
-  if (guarda) { toque([14, 60, 26]); try { localStorage.setItem('force.reglamento', EDICION) } catch { /* private mode */ } }
+  if (guarda) { toque([14, 60, 26]); try { localStorage.setItem(LEIDO_KEY, EDICION) } catch { /* private mode */ } }
   pedir()
 }
 btnTrato.addEventListener('click', () => trato())
-if (leer('force.reglamento') === EDICION) trato(false)
+if (leer(LEIDO_KEY) === EDICION) trato(false)
 
 // ---- share, way back ------------------------------------------------------------------------------------
 let avisoT = 0

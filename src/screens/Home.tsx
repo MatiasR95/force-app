@@ -11,7 +11,7 @@ export { saludo } from './home/useHome'
 // a HUD direction; the watch face lives on as the header's status rings).
 // Data lives in home/useHome.ts, layout in home/HomeWidgets.tsx.
 
-export function Home({ routine, week, suggestedDay, onTrain, onSumar, onGoRecords, onGoCuenta, onPagar, onFeriado, onRefresh, covered = false }: {
+export function Home({ routine, week, suggestedDay, onTrain, onSumar, onGoRecords, onGoCuenta, onPagar, onFeriado, onRefresh, covered = false, quieto = false }: {
   routine: Routine
   week: number
   suggestedDay: number
@@ -26,6 +26,8 @@ export function Home({ routine, week, suggestedDay, onTrain, onSumar, onGoRecord
   onFeriado?: () => void
   /** the intro or a first-run gate is over Inicio */
   covered?: boolean
+  /** the reglamento notice took this opening: the Telón doesn't drop too */
+  quieto?: boolean
 }) {
   const h = useHome(routine, suggestedDay, week, onRefresh)
   const [profile, setProfile] = useState(false)
@@ -39,6 +41,7 @@ export function Home({ routine, week, suggestedDay, onTrain, onSumar, onGoRecord
     onFeriado: () => onFeriado?.(),
     onSumar: (o) => onSumar?.(o),
     covered,
+    quieto,
   }
   return (
     <>

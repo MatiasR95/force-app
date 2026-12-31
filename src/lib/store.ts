@@ -32,7 +32,7 @@ export interface SessionLog {
 
 export interface OutboxItem {
   id: string
-  kind: 'checkin' | 'set' | 'session' | 'note' | 'record' | 'cell' | 'cellnote'
+  kind: 'checkin' | 'set' | 'session' | 'note' | 'record' | 'cell' | 'cellnote' | 'reglamento'
   payload: unknown
   ts: string
   /** epoch ms: not sent before this. A record waits out Entrenar's undo window here,

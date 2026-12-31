@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Routine } from './lib/types'
 import { fetchRoutine, fetchRecords, isDemo, syncOutbox, cachedRoutine, adoptRoutine, AccessError } from './lib/api'
 import { refreshCuenta, refreshCuentaIfStale } from './lib/useCuenta'
@@ -28,6 +28,7 @@ import { VuelveOro } from './components/friccion/VuelveOro'
 import { Sellada, paseDeHoy } from './components/friccion/Sellada'
 import { getOroVisto, setOroVisto, getReserva, liberarReserva } from './lib/store'
 import type { RecordEntry } from './lib/records'
+import { avisoPendiente } from './lib/reglamentoStore'
 import { Fireworks } from './components/Fireworks'
 import { seedLiftLog } from './lib/liftLog'
 import { EventDecor } from './components/EventDecor'
@@ -49,6 +50,8 @@ const Dashboard = lazyScreen(() => import('./screens/Dashboard').then((m) => ({ 
 const Cuenta = lazyScreen(() => import('./screens/Cuenta').then((m) => ({ default: m.Cuenta })))
 const Entrenar = lazyScreen(() => import('./screens/Entrenar').then((m) => ({ default: m.Entrenar })))
 const Feriado = lazyScreen(() => import('./screens/Feriado').then((m) => ({ default: m.Feriado })))
+// not lazyScreen: a notice that can't load waits for another day, it never reloads the app
+const Traba = lazy(() => import('./components/traba/Traba').then((m) => ({ default: m.Traba })))
 const SimpleShell = lazyScreen(() => import('./screens/simple/SimpleShell').then((m) => ({ default: m.SimpleShell })))
 // training first: it is the one a member can reach in a single tap
 const warm = () => { [Entrenar, Semana, Cuenta, Dashboard].reduce((p, s) => p.then(() => s.preload()), Promise.resolve<unknown>(null)).catch(() => {}) }
@@ -97,7 +100,7 @@ export default function App() {
   // the last read failed and the screen shows this phone's copy, read at `savedAt`
   const [savedAt, setSavedAt] = useState<number | null>(null)
   // an app left open overnight must know it's another day even if the sheet didn't change
-  const [, setToday] = useState(localDate)
+  const [today, setToday] = useState(localDate)
   // coming back from the Reglamento (a page of its own, linked in Cuenta) lands on Cuenta again
   const [tab, setTab] = useState<Tab>(() => {
     try { return sessionStorage.getItem('force.volverA') === 'cuenta' ? 'cuenta' : 'inicio' } catch { return 'inicio' }
@@ -383,6 +386,23 @@ export default function App() {
     const d = training != null ? routine?.days[training.dayIdx] : undefined
     return routine && d ? mergeDay(routine, d, getPullPlan(d.id)) : null
   }, [routine, training, pullRev])
+
+  // La traba: the yearly reglamento notice (lib/reglamento.ts). One per day, only over
+  // Inicio (or Modo Simple) with nothing else on screen. A day that began with the first-run
+  // questions, or that already had training in it, is left alone.
+  const trabaPrueba = useMemo(() => Number(new URLSearchParams(location.search).get('traba')) || 0, [])
+  const [traba, setTraba] = useState<{ n: number; cerrada?: boolean } | null>(null)
+  const [trabaDia, setTrabaDia] = useState<{ dia: string; salio: boolean } | null>(null)
+  const diaOcupado = useRef<string | null>(null)
+  if (training != null || askGender || askStartDay) diaOcupado.current = today
+  const trabaLibre = !!routine?.days.length && !error && (prefs.simple || tab === 'inicio') && !intro && !feriado && !puerta && !oro && !showInstall
+    && (diaOcupado.current !== today || (trabaPrueba > 0 && training == null && !askGender && !askStartDay))
+  useEffect(() => {
+    if (!trabaLibre || traba || trabaDia?.dia === today) return
+    const n = trabaPrueba ? Math.min(3, trabaPrueba) : avisoPendiente(today)
+    if (n) setTraba({ n }); else setTrabaDia({ dia: today, salio: false })
+  }, [trabaLibre, traba, trabaDia, today, trabaPrueba])
+
   if (!isDemo() && !getToken()) return <NeedLink />
   if (error) return <LoadError detail={error} onRetry={load} />
   if (!routine) return <Loading slow={slow} onRetry={load} />
@@ -475,7 +495,8 @@ export default function App() {
           <div className={navDir === 0 ? 'screen-in' : navDir > 0 ? 'screen-in-right' : 'screen-in-left'}>
             {tab === 'inicio' && <Home routine={routine} week={currentWk} suggestedDay={suggestedDay} onTrain={startTraining}
               onSumar={(sheet) => { if (sheet) setSumarEnHoy(true); go('hoy') }} onGoRecords={() => { setPanelView('records'); go('panel') }} onGoCuenta={() => go('cuenta')} onPagar={() => { setPagarAlAbrir(true); go('cuenta') }} onFeriado={() => setFeriado(true)} onRefresh={refreshNow}
-              covered={intro || feriado || askGender || (askStartDay && routine.days.length > 1)} />}
+              covered={intro || feriado || askGender || (askStartDay && routine.days.length > 1) || (traba != null && !traba.cerrada)}
+              quieto={trabaDia?.dia === today && trabaDia.salio} />}
             {fr.sellada && (tab === 'semana' || (tab === 'hoy' && !paseDeHoy())) ? (
               <Sellada f={fr} titulo={routine.title}
                 onAbrir={() => { setPaseRev((v) => v + 1); if (tab !== 'hoy') go('hoy') }} />
@@ -562,7 +583,7 @@ export default function App() {
           <NavBtn active={tab === 'inicio'} onClick={() => go('inicio')} icon={<House size={19} />} label="Inicio" />
           <NavBtn active={tab === 'hoy'} onClick={() => go('hoy')} icon={<CalendarDays size={19} />} label="Hoy" />
           <NavBtn active={tab === 'semana'} onClick={() => go('semana')} icon={<LayoutGrid size={19} />} label="Plan" />
-          <NavBtn active={tab === 'cuenta'} onClick={() => go('cuenta')} icon={<WalletCards size={19} />} label="Cuenta" />
+          <NavBtn tab="cuenta" active={tab === 'cuenta'} onClick={() => go('cuenta')} icon={<WalletCards size={19} />} label="Cuenta" />
           <NavBtn active={tab === 'panel'} onClick={() => go('panel')} icon={<BarChart3 size={19} />} label="Panel" />
         </div>
       </nav>
@@ -595,6 +616,17 @@ export default function App() {
       {feriado && training == null && (
         <ErrorBoundary onReset={() => setFeriado(false)}>
           <Suspense fallback={null}><Feriado onClose={() => setFeriado(false)} /></Suspense>
+        </ErrorBoundary>
+      )}
+
+      {traba && (
+        <ErrorBoundary silent onReset={() => { setTrabaDia({ dia: today, salio: false }); setTraba(null) }}>
+          <Suspense fallback={null}>
+            <Traba n={traba.n} prueba={trabaPrueba > 0} tab={prefs.simple ? 'progreso' : 'cuenta'} dondeQueda={prefs.simple ? 'Mi progreso' : 'Cuenta'}
+              onCerrada={() => { setTrabaDia({ dia: today, salio: true }); setTraba((t) => t && { ...t, cerrada: true }) }}
+              onFin={() => setTraba(null)}
+              onFallo={() => { setTrabaDia({ dia: today, salio: false }); setTraba(null) }} />
+          </Suspense>
         </ErrorBoundary>
       )}
 
@@ -716,11 +748,11 @@ function GateShell({ title, sub, kicker = 'Para arrancar', children }: {
   )
 }
 
-function NavBtn({ active, onClick, icon, label }: {
-  active: boolean; onClick: () => void; icon: React.ReactNode; label: string
+function NavBtn({ tab, active, onClick, icon, label }: {
+  tab?: string; active: boolean; onClick: () => void; icon: React.ReactNode; label: string
 }) {
   return (
-    <button onClick={onClick} aria-current={active ? 'page' : undefined}
+    <button onClick={onClick} data-tab={tab} aria-current={active ? 'page' : undefined}
       className="relative flex flex-col items-center gap-1 py-2.5 transition active:scale-90"
       style={{ color: active ? 'var(--nav-active-ink)' : 'rgb(var(--fg-rgb) / 0.62)' }}>
       {active ? <span className="nav-pop inline-flex">{icon}</span> : icon}

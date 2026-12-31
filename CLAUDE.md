@@ -53,7 +53,12 @@ see `.claude/launch.json`. For terminal commands, prefix PATH:
   `reglamento/index.html`, code in `src/reglamento/`, three.js + vanilla TS, no React). Linked from Cuenta and Modo Simple.
   All the copy lives in the HTML. Kept out of the app's precache (`vite.config.ts`). `?sala` = self-playing loop with QR for a
   screen at the gym. Prices are never written there. Print pieces + link preview: `docs/reglamento/` (`exportar.py`).
-  New season: change the year in the HTML, in `main.ts` / `Cuenta.tsx` (`force.reglamento`) and in `impresos.html`, then re-export.
+  New season: change the year in the HTML, `EDICION` in `src/lib/reglamento.ts` (page, Cuenta and notice read it) and `impresos.html`, then re-export.
+- **La traba** (Jan 2027): the notice that the year's reglamento is ready. Up to 3 showings, one per day from Jan 1, over Inicio
+  or Modo Simple; a gold sheet hangs from a barbell that gains a disc each time and the member slides the collar to accept; the
+  3rd accepts by itself. Rules `src/lib/reglamento.ts`, storage + the `reglamento` row in the member's Seguimiento
+  `src/lib/reglamentoStore.ts`, UI `src/components/traba/` (pre-rendered WebP pieces, no three.js). It goes before the Telón,
+  which stays in its capsule that day. `?traba=1|2|3` previews any showing without saving.
 
 ## Screens
 `Inicio` (Dec 2026 "widget stack": sky-glyph greeting + name + one smart line, status rings

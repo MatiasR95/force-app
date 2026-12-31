@@ -134,7 +134,7 @@ export function HomeWidgets({ h, nav }: { h: HomeData; nav: HomeNav }) {
 
       <div className={season ? 'mt-3.5' : 'mt-5'}>
         <Adviento />
-        <Telon cuota={h.cuota} periodo={h.cuenta.pago?.periodo} cumple={h.birthday} onPagar={nav.onPagar} held={nav.covered} />
+        <Telon cuota={h.cuota} periodo={h.cuenta.pago?.periodo} cumple={h.birthday} onPagar={nav.onPagar} held={nav.covered} quieto={nav.quieto} />
         {festejo && <Attention h={h} onGoRecords={nav.onGoRecords} />}
       </div>
 

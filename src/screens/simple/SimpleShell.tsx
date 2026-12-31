@@ -66,7 +66,7 @@ export function SimpleShell({ routine, week, suggestedDay, onTrain }: {
             const active = tab === t.key
             const Icon = t.icon
             return (
-              <button key={t.key} onClick={() => { setTab(t.key); try { navigator.vibrate?.(8) } catch { /* no-op */ } }}
+              <button key={t.key} data-tab={t.key} onClick={() => { setTab(t.key); try { navigator.vibrate?.(8) } catch { /* no-op */ } }}
                 aria-current={active ? 'page' : undefined}
                 className={`flex flex-col items-center justify-center gap-1 rounded-card py-3 min-h-[64px] font-black uppercase tracking-wide transition
                   ${active ? 'bg-gold-fill text-ink' : 'bg-white/5 text-white/70 border border-white/10'}`}>

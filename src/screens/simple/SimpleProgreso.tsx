@@ -1,6 +1,7 @@
 import type { Routine } from '../../lib/types'
 import { getSessions, getCheckins, localDate } from '../../lib/store'
 import { weekStartOf, currentStreakWeeks } from '../../lib/metrics'
+import { REGLAMENTO_URL } from '../../lib/reglamentoStore'
 import { useUiPrefs } from '../../lib/UiPrefsContext'
 import { Check, Flame, LayoutGrid, ScrollText } from 'lucide-react'
 
@@ -55,7 +56,7 @@ export function SimpleProgreso({ routine, onExit }: { routine: Routine; onExit: 
       )}
 
       {/* the gym's rules: same public page the full app links from Cuenta */}
-      <a href={`${import.meta.env.BASE_URL}reglamento/?desde=app`}
+      <a href={REGLAMENTO_URL}
         className="mt-3 w-full card rounded-card p-4 flex items-center gap-3 text-left active:scale-[0.99]">
         <ScrollText size={Math.round(26 * prefs.fontScale)} className="text-gold shrink-0" />
         <span className="flex-1 min-w-0">

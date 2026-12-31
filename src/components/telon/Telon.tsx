@@ -50,13 +50,15 @@ function cachedNews(): NewsItem[] | null {
   } catch { return null }
 }
 
-export function Telon({ cuota, periodo, cumple, onPagar, held = false }: {
+export function Telon({ cuota, periodo, cumple, onPagar, held = false, quieto = false }: {
   cuota: CuotaResumen | null
   periodo?: string
   cumple: boolean
   onPagar: () => void
   /** something covers Inicio right now (intro, first-run gates): wait for it */
   held?: boolean
+  /** another notice already took this opening: go straight to the capsule, drop next time */
+  quieto?: boolean
 }) {
   const q = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('telon') : null
   const demoNews = q === 'demo' && isDemo()
@@ -104,7 +106,7 @@ export function Telon({ cuota, periodo, cumple, onPagar, held = false }: {
   const timer = useRef<number | undefined>(undefined)
   useEffect(() => {
     if (news == null || held || open || timer.current) return
-    if (droppedThisSession) { setDecided(true); return }
+    if (droppedThisSession || quieto) { setDecided(true); return }
     const dueNow = q != null ? items : pendientes(items, readSeen(), localDate(), cumple)
     if (!dueNow.length) { setDecided(true); return }
     timer.current = window.setTimeout(() => {
@@ -116,7 +118,7 @@ export function Telon({ cuota, periodo, cumple, onPagar, held = false }: {
       droppedThisSession = true
       setIdx(it.indexOf(due[0])); setFirst(true); setOpen(true); setDecided(true)
     }, 380) // just behind Inicio's own entrance
-  }, [news, items, cumple, q, held, open])
+  }, [news, items, cumple, q, held, open, quieto])
   useEffect(() => () => { clearTimeout(timer.current); timer.current = undefined }, [])
 
   // the handwritten face is only used here: start loading it before the drop
